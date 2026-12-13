@@ -9,7 +9,7 @@ final class AdditionalUtilityTests: XCTestCase {
     }
     func testTwentyDistinctDiscoverableLocalToolsHaveWorkingExamples() throws {
         XCTAssertEqual(AdditionalUtilityKind.allCases.count, 40)
-        XCTAssertEqual(LauncherCommand.allCases.count, 61)
+        XCTAssertEqual(LauncherCommand.allCases.count, 62)
         for kind in AdditionalUtilityKind.allCases {
             XCTAssertTrue(kind.command.isDeveloperTool)
             XCTAssertNotNil(NSImage(systemSymbolName: kind.symbol, accessibilityDescription: nil), kind.title)

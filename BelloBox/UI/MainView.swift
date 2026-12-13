@@ -11,8 +11,8 @@ enum HomeCategory: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return [.screenshot, .recording, .worldClock, .json, .textTools, .qr, .ai, .snippets, .compare]
         case .developer: return LauncherCommand.allCases.filter(\.isDeveloperTool)
-        case .capture: return [.screenshot, .scrollCapture, .recording, .videoToGIF]
-        case .text: return [.ai, .textTools, .qr, .worldClock, .snippets, .compare]
+        case .capture: return [.screenshot, .scrollCapture, .recording, .videoToGIF, .transcribe]
+        case .text: return [.ai, .transcribe, .textTools, .qr, .worldClock, .snippets, .compare]
         }
     }
     var subtitle: String {

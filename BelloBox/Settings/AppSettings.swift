@@ -131,6 +131,16 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var transcriptionModel: String { didSet { defaults.set(transcriptionModel, forKey: "transcriptionModel") } }
+    @Published var captionDelay: CaptionDelay { didSet { defaults.set(captionDelay.rawValue, forKey: "captionDelay") } }
+    @Published var captionReplay: Bool { didSet { defaults.set(captionReplay, forKey: "captionReplay") } }
+
+    // Only the explicit Start action reads the OpenAI credential, even if
+    // the user has chosen a different provider for text chat.
+    func transcriptionKey() -> String {
+        providerKind == .openAI ? apiKey : apiKeyStore.get(account: KeychainStore.account(for: .openAI)) ?? ""
+    }
+
     @Published var openAIBaseURL: String { didSet { defaults.set(openAIBaseURL, forKey: Keys.openAIBase) } }
     @Published var anthropicBaseURL: String { didSet { defaults.set(anthropicBaseURL, forKey: Keys.anthropicBase) } }
     @Published var openAIModel: String { didSet { defaults.set(openAIModel, forKey: Keys.openAIModel) } }
@@ -284,6 +294,9 @@ final class AppSettings: ObservableObject {
     init(defaults: UserDefaults = .standard, apiKeyStore: APIKeyStore = KeychainAPIKeyStore()) {
         self.defaults = defaults
         self.apiKeyStore = apiKeyStore
+        transcriptionModel = defaults.string(forKey: "transcriptionModel") ?? "gpt-live-transcribe"
+        captionReplay = defaults.object(forKey: "captionReplay") as? Bool ?? true
+        captionDelay = CaptionDelay(rawValue: defaults.string(forKey: "captionDelay") ?? "") ?? .medium
         let kind = ProviderKind(rawValue: defaults.string(forKey: Keys.provider) ?? "") ?? .openAI
         providerKind = kind
         openAIBaseURL = defaults.string(forKey: Keys.openAIBase) ?? ProviderKind.openAI.defaultBaseURL

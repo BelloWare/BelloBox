@@ -39,6 +39,9 @@ struct BelloBoxApp: App {
         Button("Capture Scrolling Screenshot…") {
             appDelegate.overlay?.triggerScrollingScreenshotCapture()
         }
+        Button("Live Transcribe…") { appDelegate.overlay?.openLauncher(command: .transcribe) }
+        Button("Stop Transcribing") { appDelegate.overlay?.stopTranscription() }
+            .disabled(!(appDelegate.overlay?.canStopTranscription ?? false))
         Button("Record Screen…") {
             appDelegate.overlay?.triggerRecording()
         }

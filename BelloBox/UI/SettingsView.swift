@@ -162,8 +162,19 @@ struct SettingsView: View {
     }
 
     private var aiPage: some View {
-        settingsSection("Provider", subtitle: "Bring your own endpoint, API key, model, or local Codex app-server.", systemImage: "antenna.radiowaves.left.and.right") {
-            ProviderConfigView(settings: settings)
+        VStack(alignment: .leading, spacing: 14) {
+            settingsSection("Provider", subtitle: "Bring your own endpoint, API key, model, or local Codex app-server.", systemImage: "antenna.radiowaves.left.and.right") {
+                ProviderConfigView(settings: settings)
+            }
+            settingsSection("Live Transcribe", subtitle: "Uses the OpenAI-compatible base URL and key, even when chat uses another provider. The gateway must accept Realtime WebSockets.", systemImage: "waveform") {
+                LabeledContent("Speech model") {
+                    TextField("gpt-live-transcribe", text: $settings.transcriptionModel).textFieldStyle(ToolTextFieldStyle())
+                    Button("Reset") { settings.transcriptionModel = "gpt-live-transcribe" }.buttonStyle(SecondaryButtonStyle())
+                }
+                CaptionDelayPicker(delay: $settings.captionDelay).disabled(!settings.transcriptionModel.contains("gpt-live-transcribe"))
+                Toggle("Keep audio in memory for replay by default", isOn: $settings.captionReplay)
+                Text("Applies to new sessions. With replay off, confirmed audio is discarded. Files are only created when you export.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
+            }
         }
     }
 

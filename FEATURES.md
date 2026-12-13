@@ -172,6 +172,27 @@ covered part is filled in. Scroll-to-capture samples the live content.
 OCR text is selectable and copyable as plain text or Markdown. Local OCR can
 also show line boxes over the image without baking those boxes into the export.
 
+## Live Transcribe
+
+Open **Live Transcribe** from Home, the menu bar, or search. Check the destination,
+choose a caption delay and decide whether to keep audio in memory. Press **Start
+Transcribing** to stream the default microphone. Pause stops listening. Stop waits
+for the final words. Each session supports up to 30 minutes of microphone input.
+
+- Click a timestamp after stopping to replay from that phrase. Use the slider to
+  seek, **Save WAV** to keep audio, or **Copy** and **Save TXT** for the transcript.
+- Turn replay off before starting to discard audio as each phrase is confirmed.
+  Unfinished audio is briefly buffered in memory for automatic reconnection.
+  With replay enabled, **Retry Unfinished** can resend pending speech to the
+  same gateway. Check the transcript for gaps after an interruption.
+- Unsaved audio and text are lost on discard or quit. No automatic local files
+  or history are created. Your provider’s retention policy still applies.
+- **Settings → AI Provider** controls the speech model, delay, and default replay.
+  Live Transcribe uses the OpenAI-compatible base URL and key even if you use
+  another chat provider. The gateway must support Realtime WebSockets at
+  `/realtime?intent=transcription` under that base URL, with access to
+  `gpt-live-transcribe` or a compatible model. Use HTTPS except on localhost.
+
 ## Tool 5 — Recording ⏺
 
 Start a screen recording from the toolbar, capture chooser, menu bar, or global
@@ -253,6 +274,8 @@ Bello Box updates itself via [Sparkle](https://sparkle-project.org). Use
   replacements. It only reads the selection when you ask it to.
 - Screenshot capture needs **Screen Recording** permission. Capture, annotation,
   scrolling stitch, and Mac OCR stay on your Mac.
+- Live Transcribe requires **Microphone** permission and streams speech to the
+  configured OpenAI-compatible endpoint only after you press Start.
 - Text is sent only to the **AI endpoint you configure**. Screenshot pixels are
   sent only when you explicitly choose LLM OCR and confirm the redaction-aware
   upload. QR and Text Tools run entirely offline.
@@ -262,4 +285,5 @@ Bello Box updates itself via [Sparkle](https://sparkle-project.org). Use
 
 - macOS 13 (Ventura) or later.
 - Your own OpenAI-compatible or Anthropic-compatible endpoint + key for the AI
-  tool (the other tools work without one).
+  tool, or a local Codex app-server. Live Transcribe requires an OpenAI-compatible
+  Realtime endpoint.

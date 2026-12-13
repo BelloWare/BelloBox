@@ -155,7 +155,7 @@ struct LauncherPreview: Equatable {
                             Action(symbol: "hand.raised", text: "Nothing is sent until you choose an action"),
                             Action(symbol: "text.alignleft", text: "\(text.count.formatted()) characters selected")
                         ]))
-        case .generate, .screenshot, .scrollCapture, .recording, .videoToGIF, .settings, .home:
+        case .generate, .screenshot, .scrollCapture, .recording, .transcribe, .videoToGIF, .settings, .home:
             return staticPreview(for: command, context: context)
         case .textTools:
             return Self(title: "Text at a glance", subtitle: "Case, encoding, hashes, and line tools",
@@ -181,7 +181,7 @@ struct LauncherPreview: Equatable {
                 Action(symbol: "curlybraces", text: "Starts from a template with {{name}} and {{selection}}"),
                 snippetCountAction(context.snippetCount)
             ]))
-        case .generate, .screenshot, .scrollCapture, .recording, .videoToGIF, .settings, .home:
+        case .generate, .screenshot, .scrollCapture, .recording, .transcribe, .videoToGIF, .settings, .home:
             return staticPreview(for: command, context: context)
         }
     }
@@ -192,6 +192,7 @@ struct LauncherPreview: Equatable {
         case .generate: subtitle = "The selection is not needed"
         case .screenshot, .scrollCapture: subtitle = "Stays on this Mac · needs Screen Recording permission"
         case .recording: subtitle = "MOV or silent GIF · needs Screen Recording permission"
+        case .transcribe: subtitle = "Microphone · OpenAI-compatible gateway"
         case .videoToGIF: subtitle = "Converts locally · you choose the file"
         case .settings, .home: subtitle = "Bello Box"
         default: subtitle = ""
@@ -236,6 +237,8 @@ struct LauncherPreview: Equatable {
         case .recording: return [Action(symbol: "record.circle", text: "Record an area, window, or screen"),
                                  Action(symbol: "keyboard", text: "Audio, cursor, clicks, keys, privacy, and countdown"),
                                  Action(symbol: "photo.stack", text: "Deliver a movie or a silent GIF")]
+        case .transcribe: return [Action(symbol: "mic", text: "Stream speech after you press Start"),
+                                  Action(symbol: "play.circle", text: "Replay a segment or export your transcript")]
         case .videoToGIF: return [Action(symbol: "film", text: "Choose a movie on this Mac"),
                                   Action(symbol: "slider.horizontal.3", text: "Trim, frame rate, width, and looping"),
                                   Action(symbol: "photo.stack", text: "Preview the GIF, then save it")]

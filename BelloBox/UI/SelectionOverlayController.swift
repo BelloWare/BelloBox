@@ -9,6 +9,7 @@ final class SelectionOverlayController: NSObject {
     private let accessibility = AccessibilityService()
     private let selectionRequest = SelectionRequest()
     private let client = AIClient()
+    private let transcription = TranscriptionWindowController()
     private let monitor: SelectionMonitor
     private let screenCaptureService = ScreenCaptureService()
     private let macOCRService = MacVisionOCRService()
@@ -151,6 +152,9 @@ final class SelectionOverlayController: NSObject {
         monitor.hotkeysSuspended = active
     }
 
+    var canStopTranscription: Bool { transcription.canStop }
+    func stopTranscription() { transcription.stop() }
+
     var isRecording: Bool { recordingCoordinator.isRecording }
 
     private func applyMonitorSettings() {
@@ -280,6 +284,9 @@ final class SelectionOverlayController: NSObject {
     /// recording or GIF options, or a Settings/Home page.
     private func runLauncherCommand(_ command: LauncherCommand, selection: TextSelection, context: LauncherCommandContext = LauncherCommandContext()) {
         switch command {
+        case .transcribe:
+            transcription.show(settings: settings, replay: context.captionReplay,
+                               onSettings: { [weak self] in self?.openSettingsCategory(.ai) })
         case .ai: showAIPopup(for: selection, handoff: context.ai)
         case .qr: showQRPopup(for: selection)
         case .textTools: showTextToolsPopup(for: selection, handoff: context.textTools)

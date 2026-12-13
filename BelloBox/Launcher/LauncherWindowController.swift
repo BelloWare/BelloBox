@@ -85,7 +85,7 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
         model.onFocusSearch = { [weak self] in self?.focusSearch(force: true) }
         // Home already chose a tool; open its durable window without flashing
         // a search panel that would immediately close again.
-        if let initialCommand, initialCommand.isDeveloperTool {
+        if let initialCommand, initialCommand.isDeveloperTool || initialCommand == .transcribe {
             self.model = model
             model.open(initialCommand)
             return

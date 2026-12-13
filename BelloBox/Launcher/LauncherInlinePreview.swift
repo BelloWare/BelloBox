@@ -37,6 +37,8 @@ struct LauncherInteractivePreviewView: View {
                                        onCapture: { mode in onLaunch { $0.capture = CaptureHandoff(mode: mode) } })
         case .recording(let model)?:
             LauncherRecordingPreviewView(model: model, height: height, onStart: { options in onLaunch { $0.recording = options } })
+        case .transcribe(let options)?:
+            TranscriptionPreview(options: options, onOpen: onOpen)
         case .videoToGIF(let model)?:
             LauncherGIFPreviewView(model: model, height: height,
                                    onChoose: { options in onLaunch { $0.videoToGIF = VideoToGIFHandoff(options: options, chooseFile: true) } })

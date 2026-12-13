@@ -17,6 +17,7 @@ enum LauncherInteractivePreview {
     case ai(LauncherAIPreview)
     case capture(LauncherCapturePreview)
     case recording(LauncherRecordingPreview)
+    case transcribe(TranscriptionOptions)
     case videoToGIF(LauncherGIFPreview)
     case appStatus(LauncherAppStatusPreview)
 
@@ -32,6 +33,7 @@ enum LauncherInteractivePreview {
         case .ai(let model): return model.objectWillChange.map { _ in () }.eraseToAnyPublisher()
         case .capture(let model): return model.objectWillChange.map { _ in () }.eraseToAnyPublisher()
         case .recording(let model): return model.objectWillChange.map { _ in () }.eraseToAnyPublisher()
+        case .transcribe(let model): return model.objectWillChange.map { _ in () }.eraseToAnyPublisher()
         case .videoToGIF(let model): return model.objectWillChange.map { _ in () }.eraseToAnyPublisher()
         case .appStatus(let model): return model.objectWillChange.map { _ in () }.eraseToAnyPublisher()
         }
@@ -42,7 +44,7 @@ enum LauncherInteractivePreview {
         switch self {
         case .workbench(let model): model.cancel()
         case .clock(let model): model.cancelAI()
-        case .qr, .textTools, .ai, .capture, .recording, .videoToGIF, .appStatus: break
+        case .qr, .textTools, .ai, .capture, .recording, .videoToGIF, .transcribe, .appStatus: break
         }
     }
 
@@ -67,6 +69,7 @@ enum LauncherInteractivePreview {
             return "Screenshot, " + (model.hasScreenRecordingPermission ? "ready" : "Screen Recording permission needed") + ". Capture modes below."
         case .recording(let model):
             return "Screen Recording, " + (model.canRecordVideo ? model.summary : "Screen Recording permission needed") + ". Options and Start below."
+        case .transcribe(let options): return options.replay ? "Transcribe with in-memory replay" : "Transcribe without replay"
         case .videoToGIF(let model): return "Video to GIF, \(model.summary). Choose a movie below."
         case .appStatus(let model):
             return (model.accessibilityTrusted ? "Selection access on" : "Selection access needed") + ", "

@@ -1,0 +1,290 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+final class TranscriptionOptions: ObservableObject {
+    @Published var replay: Bool
+    init(_ settings: AppSettings) { replay = settings.captionReplay }
+}
+
+struct TranscriptionPreview: View {
+    @ObservedObject var options: TranscriptionOptions
+    var onOpen: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Start in the window to send microphone audio to your OpenAI gateway.")
+                .foregroundStyle(BoxTheme.secondaryText)
+            HStack {
+                Toggle("Keep audio in memory for replay", isOn: $options.replay)
+                Spacer()
+                Button("Open Transcribe", action: onOpen).buttonStyle(SecondaryButtonStyle())
+            }
+        }
+        .padding(12).toolSurface()
+    }
+}
+
+struct CaptionDelayPicker: View {
+    @Binding var delay: CaptionDelay
+    var body: some View {
+        ToolMenuPicker("Caption delay", value: delay.label, selection: $delay) {
+            ForEach(CaptionDelay.allCases, id: \.self) { Text($0.label).tag($0) }
+        }
+    }
+}
+
+@MainActor
+final class TranscriptionWindowController: NSObject, NSWindowDelegate {
+    private(set) var window: NSWindow?
+    private var session: TranscriptionSession?
+    var canStop: Bool {
+        guard let session else { return false }
+        return session.phase == .live || session.phase == .paused || session.phase == .preparing
+    }
+    func stop() {
+        guard canStop else { return }
+        session?.stop()
+        AppActivation.bringAppForward()
+        window?.deminiaturize(nil)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func show(settings: AppSettings, replay: Bool?, onSettings: @escaping () -> Void) {
+        if let window {
+            AppActivation.bringAppForward()
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            AppWindowChrome.place(window, on: window.screen, centered: false)
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        let session = TranscriptionSession(replay: replay ?? settings.captionReplay, delay: settings.captionDelay)
+        self.session = session
+        let minimum = NSSize(width: 630, height: 510)
+        let view = TranscriptionView(session: session, settings: settings, onSettings: onSettings,
+            onNew: { [weak self] in self?.confirmDiscard(close: false, defaults: settings) },
+            onSave: { [weak self] audio in self?.save(audio: audio) })
+        let hosting = NSHostingController(rootView: ToolViewport(minimumSize: minimum) { view }
+            .workspaceBackground().windowSurfacePreferences(settings))
+        let window = NSWindow(contentViewController: hosting)
+        AppWindowChrome.apply(to: window, title: "Live Transcribe — Bello Box")
+        window.delegate = self
+        AppWindowChrome.size(window, content: NSSize(width: 700, height: 520), minimum: minimum)
+        AppWindowChrome.place(window, centered: true)
+        self.window = window
+        AppActivation.bringAppForward()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func save(audio: Bool) {
+        guard let session, let window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [audio ? .wav : .plainText]
+        panel.nameFieldStringValue = audio ? "Recording.wav" : "Transcript.txt"
+        WindowDialogPresenter.present(panel, for: window) { [weak session] response in
+            guard response == .OK, let url = panel.url, let session,
+                  let data = audio ? session.exportAudio() : Data(session.transcript.utf8) else { return }
+            Task {
+                do {
+                    try await Task.detached { try data.write(to: url, options: .atomic) }.value
+                    session.notice = "Saved \(url.lastPathComponent)"
+                } catch { session.notice = "Couldn’t save the file. Choose another location and try again." }
+            }
+        }
+    }
+
+    private func confirmDiscard(close: Bool, defaults: AppSettings? = nil) {
+        guard let window, let session else { return }
+        if session.phase == .live { session.pauseOrResume() }
+        if session.playing { session.play() }
+        let alert = NSAlert()
+        alert.messageText = "Discard this session?"
+        alert.informativeText = "Any unsaved transcript and replay audio will be lost."
+        alert.addButton(withTitle: "Keep Session")
+        alert.addButton(withTitle: "Discard").hasDestructiveAction = true
+        WindowDialogPresenter.present(alert, for: window) { [weak window, weak session] response in
+            guard response == .alertSecondButtonReturn else { return }
+            session?.clear()
+            if let defaults {
+                session?.replay = defaults.captionReplay
+                session?.delay = defaults.captionDelay
+            }
+            if close { window?.close() }
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard let session, session.elapsed > 0 else { return true }
+        confirmDiscard(close: true)
+        return false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        session?.clear()
+        session = nil
+        window = nil
+    }
+}
+
+struct TranscriptionView: View {
+    @ObservedObject var session: TranscriptionSession
+    @ObservedObject var settings: AppSettings
+    let onSettings: () -> Void
+    let onNew: () -> Void
+    let onSave: (Bool) -> Void
+
+    private var setup: Bool { !session.active && session.elapsed == 0 && session.phase != .complete }
+    private var host: String {
+        if !setup { return session.destination }
+        return URLComponents(string: settings.openAIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines))?.host ?? "Check gateway URL"
+    }
+    private func time(_ seconds: Double) -> String {
+        String(format: "%02d:%02d", Int(seconds) / 60, Int(seconds) % 60)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                ToolBadge(symbol: "waveform", size: 36)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Live Transcribe").font(.title2.bold())
+                    Text("\(host)  ·  \(setup ? settings.transcriptionModel : session.model)")
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(BoxTheme.secondaryText)
+                }
+                Spacer()
+                Button("AI Settings", action: onSettings).buttonStyle(SecondaryButtonStyle())
+            }
+            HStack(spacing: 10) {
+                Circle().fill(session.phase == .live ? BoxTheme.danger : BoxTheme.accent).frame(width: 8, height: 8)
+                Text(session.phase.rawValue).fontWeight(.semibold)
+                Text(time(session.elapsed)).monospacedDigit()
+                if session.phase == .live {
+                    ProgressView(value: session.level).frame(width: 70).accessibilityLabel("Microphone level")
+                }
+                Spacer()
+                if session.reconnecting {
+                    Text("Reconnecting…").foregroundStyle(BoxTheme.warning)
+                } else if !setup {
+                    Label(session.replay ? "In-memory replay" : "Replay off", systemImage: session.replay ? "waveform" : "waveform.slash")
+                }
+            }.padding(12).toolSurface()
+            if setup {
+                preferences
+            } else {
+                captions
+            }
+            if let failure = session.failure {
+                HStack {
+                    Text(failure.message).foregroundStyle(BoxTheme.danger).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    if failure == .permission {
+                        Button("Microphone Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }.buttonStyle(SecondaryButtonStyle())
+                    }
+                }
+            } else if let notice = session.notice {
+                Text(notice).lineLimit(1).foregroundStyle(BoxTheme.secondaryText)
+            }
+            if session.hasAudio { playback }
+            controls
+        }
+        .padding(20)
+        .accentColor(BoxTheme.accentFill)
+        .foregroundStyle(BoxTheme.primaryText)
+        .onChange(of: settings.captionReplay) { if setup { session.replay = $0 } }
+        .onChange(of: settings.captionDelay) { if setup { session.delay = $0 } }
+    }
+
+    private var preferences: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Before you start", systemImage: "mic").font(.headline)
+            Text("Start streams your default microphone to the gateway above for up to 30 minutes. Make sure everyone agrees. Your gateway’s retention policy applies.")
+                .fixedSize(horizontal: false, vertical: true)
+            Divider()
+            Toggle("Keep audio in memory for replay and WAV export", isOn: $session.replay)
+            Text(session.replay ? "Closing or clearing this session discards the audio. Nothing saves automatically." :
+                    "Only unfinished speech is buffered for reconnects. You can still copy or save the transcript.")
+                .foregroundStyle(BoxTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
+            if settings.transcriptionModel.contains("gpt-live-transcribe") {
+                CaptionDelayPicker(delay: $session.delay)
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(20).toolSurface(cornerRadius: 12)
+    }
+
+    private var captions: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if session.segments.isEmpty {
+                        Text(session.active ? "Waiting for speech…" : "No speech transcribed.")
+                            .foregroundStyle(BoxTheme.secondaryText)
+                    }
+                    ForEach(session.segments) { segment in
+                        let start = Double(segment.id) / Double(CaptionAudio.bytesPerSecond)
+                        HStack(alignment: .firstTextBaseline, spacing: 14) {
+                            Button { session.play(from: start) } label: {
+                                HStack(spacing: 4) {
+                                    if session.hasAudio { Image(systemName: "play.fill").font(.caption2) }
+                                    Text(time(start)).monospacedDigit()
+                                }
+                            }.buttonStyle(.plain).foregroundStyle(BoxTheme.accent).disabled(!session.hasAudio)
+                            Text(segment.text).textSelection(.enabled).font(.system(size: 15))
+                                .foregroundStyle(segment.final ? BoxTheme.primaryText : BoxTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
+                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .onChange(of: session.segments.last?.text) { _ in reader.scrollTo("bottom", anchor: .bottom) }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity).toolSurface(.output, cornerRadius: 12)
+    }
+
+    private var playback: some View {
+        HStack {
+            Button { session.play() } label: {
+                Image(systemName: session.playing ? "pause.fill" : "play.fill")
+            }.buttonStyle(ToolIconButtonStyle()).accessibilityLabel(session.playing ? "Pause replay" : "Play recording")
+            Text(time(session.position)).monospacedDigit()
+            Slider(value: Binding(get: { session.position }, set: session.seek), in: 0...session.elapsed)
+                .accessibilityLabel("Playback position")
+            Text(time(session.elapsed)).monospacedDigit()
+            Button("Save WAV") { onSave(true) }.buttonStyle(SecondaryButtonStyle())
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 8) {
+            if !setup {
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(session.transcript, forType: .string)
+                    session.notice = "Transcript copied"
+                }.disabled(session.segments.isEmpty)
+                Button("Save TXT") { onSave(false) }.disabled(session.segments.isEmpty)
+            } else {
+                Text("Microphone only").foregroundStyle(BoxTheme.secondaryText)
+            }
+            Spacer()
+            switch session.phase {
+            case .preparing, .finishing:
+                ProgressView().controlSize(.small)
+                Button("Cancel") { session.stop() }
+            case .live, .paused:
+                Button(session.phase == .paused ? "Resume" : "Pause") { session.pauseOrResume() }
+                Button("Stop") { session.stop() }.buttonStyle(PrimaryButtonStyle())
+            case .complete where !setup, .failed where !setup:
+                Button("New Session", action: onNew)
+                if session.canRetry {
+                    Button("Retry Unfinished") { session.start(settings: settings) }.buttonStyle(PrimaryButtonStyle())
+                }
+            default:
+                Button("Start Transcribing") { session.start(settings: settings) }.buttonStyle(PrimaryButtonStyle())
+            }
+        }.buttonStyle(SecondaryButtonStyle())
+    }
+}

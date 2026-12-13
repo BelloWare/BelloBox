@@ -143,6 +143,7 @@ final class LauncherModel: ObservableObject {
         case .recording: return 136
         case .screenshot, .scrollCapture: return 116
         case .settings, .home: return 104
+        case .transcribe: return 90
         case .videoToGIF: return 92
         }
     }
@@ -163,7 +164,7 @@ final class LauncherModel: ObservableObject {
         switch command {
         case .calculator, .units, .numberBase, .color, .contrast, .gradient, .markdown, .jsonPointer, .jsonFlatten, .jsonCode, .sqlInsert, .xmlJSON, .unicode, .stringEscape, .extract, .listSet, .semver, .subnet, .chmod, .hmac, .jsonSchema, .jsonMerge, .jsonRedact, .jsonLines, .csvExplore, .envFile, .plist, .sqlFormat, .httpHeaders, .cookies, .certificate, .sshKey, .uuidInspect, .bitwise, .statistics, .dateMath, .aspectRatio, .bezier, .boxShadow, .textTable: return true
         case .json, .compare, .jwt, .regex, .url, .time, .cron, .convert, .snippets, .http, .qr, .textTools: return true
-        case .generate, .ai, .screenshot, .scrollCapture, .recording, .videoToGIF, .worldClock, .settings, .home: return false
+        case .generate, .ai, .screenshot, .scrollCapture, .recording, .videoToGIF, .transcribe, .worldClock, .settings, .home: return false
         }
     }
     var paletteSize: NSSize {
@@ -280,6 +281,8 @@ final class LauncherModel: ObservableObject {
             session = .recording(LauncherRecordingPreview(options: settings.recordingOptions))
         case .videoToGIF:
             session = .videoToGIF(LauncherGIFPreview(options: settings.gifExportOptions))
+        case .transcribe:
+            session = .transcribe(TranscriptionOptions(settings))
         case .settings, .home:
             session = .appStatus(LauncherAppStatusPreview(settings: settings))
         }
@@ -387,6 +390,8 @@ final class LauncherModel: ObservableObject {
                                                      decodeFormat: tools.decodeFormat, lineOp: tools.lineOp)
             }
         // Enter is Open: the prompt travels, nothing is sent.
+        case .transcribe:
+            if case .transcribe(let options)? = sessions[command] { context.captionReplay = options.replay }
         case .ai: context.ai = sessions[.ai]?.ai?.openHandoff
         case .recording: context.recording = sessions[.recording]?.recording?.options
         case .videoToGIF:

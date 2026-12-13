@@ -14,6 +14,7 @@ struct LauncherCommandContext: Equatable {
     var textTools: TextToolsHandoff?
     /// An instruction the user explicitly chose or typed for Ask AI.
     var ai: AIHandoff?
+    var captionReplay: Bool?
     /// The capture mode the user chose for Screenshot or Scrolling Screenshot.
     var capture: CaptureHandoff?
     /// Recording options adjusted in the preview; the capture overlay starts from them.

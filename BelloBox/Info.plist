@@ -33,7 +33,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Belloware. All rights reserved.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Bello Box records microphone audio only when you start a screen recording with Microphone enabled.</string>
+	<string>Bello Box uses the microphone for recordings you start and streams speech to your configured AI endpoint when you start Live Transcribe.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Bello Box records your Mac&apos;s system audio only when you start a screen recording with Mac Audio enabled.</string>
 	<key>NSPrincipalClass</key>

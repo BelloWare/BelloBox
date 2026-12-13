@@ -31,6 +31,14 @@ text. A floating toolbar still appears when selecting text in another app:
   editing, timestamps, cron, JSON/YAML/CSV conversion, snippets, HTTP/cURL, and
   generators. World Clock remains available from the palette and menu.
 
+Live Transcribe (`Transcription/`) is reachable from Home, the menu bar and
+the launcher. Only Start authorizes the microphone and opens a Realtime socket
+at the configured OpenAI base URL. Never log speech, transcripts or credentials.
+The preview only edits a session preference. Capture uses 24 kHz mono PCM16.
+Keep unconfirmed turns bounded and retry only those turns on the same gateway.
+Replay is in memory only, and WAV/TXT export requires explicit Save. Tests use
+a loopback WebSocket and synthetic audio, with no account or microphone needed.
+
 Add commands in `Launcher/LauncherCatalog.swift`; developer tools share
 `UtilityWorkbenchModel`/`UtilityWorkbenchView`, with engines in `DeveloperTools`.
 The 40 added local tools are defined by `AdditionalUtilityKind` in
