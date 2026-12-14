@@ -135,7 +135,10 @@ final class AppSettings: ObservableObject {
     @Published var captionDelay: CaptionDelay { didSet { defaults.set(captionDelay.rawValue, forKey: "captionDelay") } }
     @Published var captionReplay: Bool { didSet { defaults.set(captionReplay, forKey: "captionReplay") } }
 
-    // Only the explicit Start action reads the OpenAI credential, even if
+    @Published var dictationKey: DictationKey { didSet { defaults.set(dictationKey.rawValue, forKey: "dictationKey") } }
+    @Published var pasteDictation: Bool { didSet { defaults.set(pasteDictation, forKey: "pasteDictation") } }
+
+    // Only an explicit start or test reads the OpenAI credential, even if
     // the user has chosen a different provider for text chat.
     func transcriptionKey() -> String {
         providerKind == .openAI ? apiKey : apiKeyStore.get(account: KeychainStore.account(for: .openAI)) ?? ""
@@ -296,6 +299,8 @@ final class AppSettings: ObservableObject {
         self.apiKeyStore = apiKeyStore
         transcriptionModel = defaults.string(forKey: "transcriptionModel") ?? "gpt-live-transcribe"
         captionReplay = defaults.object(forKey: "captionReplay") as? Bool ?? true
+        dictationKey = DictationKey(rawValue: defaults.string(forKey: "dictationKey") ?? "") ?? .off
+        pasteDictation = defaults.object(forKey: "pasteDictation") as? Bool ?? true
         captionDelay = CaptionDelay(rawValue: defaults.string(forKey: "captionDelay") ?? "") ?? .medium
         let kind = ProviderKind(rawValue: defaults.string(forKey: Keys.provider) ?? "") ?? .openAI
         providerKind = kind

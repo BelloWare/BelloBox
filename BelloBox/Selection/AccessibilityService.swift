@@ -241,19 +241,48 @@ final class AccessibilityService {
         }
     }
 
+    /// Snapshot only focus identity and the caret. Never read field contents
+    /// or reactivate an app to paste a delayed transcription.
+    struct DictationTarget {
+        let source: SelectionSource
+        let field: AXUIElement
+        let range: NSRange?
+    }
+
+    func dictationTarget() -> DictationTarget? {
+        guard let source = selectionSource(), source.window != nil else { return nil }
+        let app = AXUIElementCreateApplication(source.app.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.08)
+        guard let field = Self.axElement(from: attribute(app, kAXFocusedUIElementAttribute)),
+              isSafeSelectionOwner(field, source: source, deadline: Date().addingTimeInterval(0.16)) else { return nil }
+        return DictationTarget(source: source, field: field, range: selectedRange(of: field))
+    }
+
+    func stillFocused(_ target: DictationTarget) -> Bool {
+        guard let now = dictationTarget(), now.source.app.processIdentifier == target.source.app.processIdentifier,
+              let window = target.source.window, let current = now.source.window,
+              CFEqual(window, current), CFEqual(target.field, now.field), target.range == now.range else { return false }
+        return isCurrent(target.source)
+    }
+
     // MARK: - Synthetic keys
 
     static let keyC: CGKeyCode = 0x08
     static let keyV: CGKeyCode = 0x09
 
-    static func postCommandKey(_ key: CGKeyCode) {
+    static func postCommandKey(_ key: CGKeyCode, to pid: pid_t? = nil) {
         let source = CGEventSource(stateID: .combinedSessionState)
         let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
         down?.flags = .maskCommand
         let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
         up?.flags = .maskCommand
-        down?.post(tap: .cgAnnotatedSessionEventTap)
-        up?.post(tap: .cgAnnotatedSessionEventTap)
+        if let pid {
+            down?.postToPid(pid)
+            up?.postToPid(pid)
+        } else {
+            down?.post(tap: .cgAnnotatedSessionEventTap)
+            up?.post(tap: .cgAnnotatedSessionEventTap)
+        }
     }
 
     static func axElement(from value: CFTypeRef?) -> AXUIElement? {

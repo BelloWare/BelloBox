@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Network
 import XCTest
@@ -27,6 +28,153 @@ final class TranscriptionTests: XCTestCase {
         let settings = AppSettings(defaults: defaults, apiKeyStore: keys)
         settings.openAIBaseURL = "https://gateway.example/team/v1/"
         return settings
+    }
+
+    func testGestureRequiresTheConfiguredPhysicalKeyAndReleasesOnce() {
+        for key in [DictationKey.fn, .rightOption, .rightControl] {
+            var gesture = DictationGesture(key)
+            XCTAssertNil(gesture.flagsChanged(code: 123, flags: key.flag))
+            XCTAssertNil(gesture.flagsChanged(code: key.code, flags: [key.flag, .shift]))
+            XCTAssertEqual(gesture.flagsChanged(code: key.code, flags: key.flag), .arm)
+            XCTAssertNil(gesture.flagsChanged(code: key.code, flags: key.flag))
+            XCTAssertEqual(gesture.flagsChanged(code: key.code, flags: []), .release)
+            XCTAssertNil(gesture.flagsChanged(code: key.code, flags: []))
+            XCTAssertEqual(gesture.flagsChanged(code: key.code, flags: key.flag), .arm)
+            XCTAssertEqual(gesture.flagsChanged(code: 56, flags: [key.flag, .shift]), .cancel)
+            XCTAssertNil(gesture.flagsChanged(code: key.code, flags: []))
+        }
+        var disabled = DictationGesture(.off)
+        XCTAssertNil(disabled.flagsChanged(code: 63, flags: .function))
+    }
+
+    func testDictationDeliveryRequiresTextAndMatchingFocus() {
+        var events = [String]()
+        func deliver(_ text: String, enabled: Bool = true, sameField: Bool = true, writable: Bool = true) -> DictationDelivery.Result {
+            events.removeAll()
+            return DictationDelivery.deliver(text, paste: enabled, copy: { events.append($0); return writable },
+                focused: { events.append("checked"); return sameField }, send: { events.append("paste") })
+        }
+        XCTAssertEqual(deliver(" \n"), .empty)
+        XCTAssertEqual(events, [])
+        XCTAssertEqual(deliver(" word ", enabled: false), .copied)
+        XCTAssertEqual(events, ["word"])
+        XCTAssertEqual(deliver("word", writable: false), .failed)
+        XCTAssertEqual(events, ["word"])
+        XCTAssertEqual(deliver("word", sameField: false), .moved)
+        XCTAssertEqual(events, ["word", "checked"])
+        XCTAssertEqual(deliver("  A sentence.  "), .requested)
+        XCTAssertEqual(events, ["A sentence.", "checked", "paste"])
+    }
+
+    func testHoldPreferencesAreOptInAndPersist() {
+        let name = "Dictation.\(UUID())"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let keys = SampleKeyStore()
+        let initial = AppSettings(defaults: defaults, apiKeyStore: keys)
+        XCTAssertEqual(initial.dictationKey, .off)
+        XCTAssertTrue(initial.pasteDictation)
+        initial.dictationKey = .fn
+        initial.pasteDictation = false
+        let restored = AppSettings(defaults: defaults, apiKeyStore: keys)
+        XCTAssertEqual(restored.dictationKey, .fn)
+        XCTAssertFalse(restored.pasteDictation)
+        XCTAssertTrue(keys.reads.isEmpty)
+    }
+
+    func testChatProbeRejectsBlankReplies() {
+        guard case .failure = ProviderConfigView.testResult(reply: " \n ", model: "example") else { return XCTFail() }
+        XCTAssertEqual(ProviderConfigView.testResult(reply: " Hello ", model: "example"), .success("example replied · Hello"))
+    }
+
+    func testHoldControllerIgnoresTapsAndCopiesOnceOnRelease() async throws {
+        let server = try LoopbackGateway(dropFirst: false)
+        defer { server.stop() }
+        try await waitUntil { (server.port ?? 0) > 0 }
+        let settings = preferences()
+        settings.openAIBaseURL = "http://127.0.0.1:\(try XCTUnwrap(server.port))/test/v1"
+        settings.dictationKey = .fn
+        settings.pasteDictation = false
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("untouched", forType: .string)
+        let mic = SampleMic()
+        var flags: NSEvent.ModifierFlags = []
+        let controller = HoldDictation(settings: settings, accessibility: AccessibilityService(),
+            trusted: { true }, modifiers: { flags }, board: board,
+            makeSession: { TranscriptionSession(replay: false, delay: $0, microphone: mic) })
+        defer { controller.reset() }
+        func hold(_ down: Bool) {
+            flags = down ? .function : []
+            controller.handle(code: DictationKey.fn.code, flags: flags)
+        }
+        hold(true)
+        hold(false)
+        try await Task.sleep(nanoseconds: 220_000_000)
+        XCTAssertFalse(controller.busy)
+        XCTAssertNil(mic.emit)
+        let key = NSApp.keyWindow
+        hold(true)
+        try await waitUntil { mic.emit != nil }
+        XCTAssertTrue(NSApp.keyWindow === key)
+        mic.emit?(Data(repeating: 1, count: 9600))
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(board.string(forType: .string), "untouched")
+        hold(false)
+        XCTAssertNil(mic.emit)
+        try await waitUntil { !controller.busy }
+        XCTAssertEqual(board.string(forType: .string), "Hello")
+        let revision = board.changeCount
+        hold(false)
+        XCTAssertEqual(board.changeCount, revision)
+    }
+
+    func testShortHoldCanFinishBeforeHandshakeAndRetry() async throws {
+        let server = try LoopbackGateway(ackDelay: 0.25)
+        defer { server.stop() }
+        try await waitUntil { (server.port ?? 0) > 0 }
+        let settings = preferences()
+        settings.openAIBaseURL = "http://127.0.0.1:\(try XCTUnwrap(server.port))/test/v1"
+        let mic = SampleMic()
+        let session = TranscriptionSession(replay: false, delay: .low, microphone: mic)
+        defer { session.clear() }
+        session.start(settings: settings, bufferWhileConnecting: true)
+        try await waitUntil { mic.emit != nil }
+        XCTAssertFalse(session.ready)
+        mic.emit?(Data(repeating: 1, count: 9600))
+        try await waitUntil { session.elapsed > 0 }
+        session.stop()
+        XCTAssertNil(mic.emit)
+        XCTAssertEqual(session.phase, .finishing)
+        XCTAssertFalse(session.ready)
+        try await waitUntil { session.phase == .complete }
+        XCTAssertNil(mic.emit)
+        XCTAssertEqual(session.transcript, "Hello")
+        XCTAssertNil(session.exportAudio())
+    }
+
+    func testMicrophoneProbeCapsAudioAndCanCancelBeforeHandshake() async throws {
+        let server = try LoopbackGateway(ackDelay: 0.08, expectedBytes: 288000, dropFirst: false)
+        defer { server.stop() }
+        try await waitUntil { (server.port ?? 0) > 0 }
+        let settings = preferences()
+        settings.openAIBaseURL = "http://127.0.0.1:\(try XCTUnwrap(server.port))/test/v1"
+        let mic = SampleMic()
+        let session = TranscriptionSession(replay: false, delay: .low, microphone: mic)
+        defer { session.clear() }
+        session.start(settings: settings, maximumSeconds: 6)
+        session.clear()
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertNil(mic.emit)
+        XCTAssertEqual(session.phase, .idle)
+        session.start(settings: settings, maximumSeconds: 6)
+        try await waitUntil { mic.emit != nil }
+        mic.emit?(Data(repeating: 1, count: 300000))
+        try await waitUntil { session.phase == .complete }
+        XCTAssertNil(mic.emit)
+        XCTAssertEqual(session.elapsed, 6)
+        XCTAssertEqual(session.transcript, "Hello")
+        XCTAssertNil(session.exportAudio())
     }
 
     func testGatewayAndSessionConfiguration() throws {
@@ -208,7 +356,13 @@ private final class LoopbackGateway {
     private let listener: NWListener
     private var connections = [NWConnection]()
     var port: UInt16? { listener.port?.rawValue }
-    init() throws {
+    private let ackDelay: TimeInterval
+    private let expectedBytes: Int
+    private let dropFirst: Bool
+    init(ackDelay: TimeInterval = 0, expectedBytes: Int = 9600, dropFirst: Bool = true) throws {
+        self.ackDelay = ackDelay
+        self.expectedBytes = expectedBytes
+        self.dropFirst = dropFirst
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let ws = NWProtocolWebSocket.Options()
@@ -238,7 +392,9 @@ private final class LoopbackGateway {
             var pcm = audio
             switch event["type"] as? String {
             case "session.update":
-                reply(#"{"type":"session.updated"}"#)
+                DispatchQueue.main.asyncAfter(deadline: .now() + self.ackDelay) {
+                    reply(#"{"type":"session.updated"}"#)
+                }
             case "input_audio_buffer.append":
                 guard let raw = event["audio"] as? String, let chunk = Data(base64Encoded: raw) else { return }
                 pcm.append(chunk)
@@ -247,8 +403,8 @@ private final class LoopbackGateway {
                     reply(#"{"type":"conversation.item.input_audio_transcription.delta","item_id":"\#(id)","delta":"Working"}"#)
                 }
             case "input_audio_buffer.commit":
-                if self.connections.count == 1 { connection.cancel(); return }
-                XCTAssertEqual(pcm.count, 9600)
+                if self.dropFirst && self.connections.count == 1 { connection.cancel(); return }
+                XCTAssertEqual(pcm.count, self.expectedBytes)
                 let id = pcm.first == 1 ? "a" : "b"
                 let text = id == "a" ? "Hello" : "World"
                 reply(#"{"type":"input_audio_buffer.committed","item_id":"\#(id)"}"#)

@@ -18,6 +18,7 @@ final class TranscriptionSession: ObservableObject {
     @Published var notice: String?
     @Published var replay: Bool
     @Published var delay: CaptionDelay
+    private var maximumBytes = CaptionAudio.maxBytes
     private var buffer = CaptionBuffer()
     private var pcm = Data()
     private var player: AVAudioPlayer?
@@ -30,7 +31,7 @@ final class TranscriptionSession: ObservableObject {
     private var reader: Task<Void, Never>?
     private var sender: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
-    private var ready = false
+    @Published private(set) var ready = false
     private var retries = 0
     private var run = UUID()
     private var connection = UUID()
@@ -45,19 +46,20 @@ final class TranscriptionSession: ObservableObject {
     var canRetry: Bool { phase == .failed && replay && !buffer.turns.isEmpty }
     var transcript: String { segments.map(\.text).joined(separator: "\n") }
 
-    init(replay: Bool, delay: CaptionDelay, microphone: CaptionInput = CaptionMicrophone(),
+    init(replay: Bool, delay: CaptionDelay, microphone: CaptionInput? = nil,
          makeSocket: @escaping (URLRequest) -> CaptionSocket = { GatewaySocket($0) }) {
         self.replay = replay
         self.delay = delay
-        self.microphone = microphone
+        self.microphone = microphone ?? CaptionMicrophone()
         self.makeSocket = makeSocket
     }
 
-    func start(settings: AppSettings) {
+    func start(settings: AppSettings, bufferWhileConnecting: Bool = false, maximumSeconds: Int = 1800) {
         guard phase == .idle || (phase == .failed && (canRetry || elapsed == 0)) else { return }
         stopPlayback()
         notice = nil
         failure = nil
+        maximumBytes = min(1800, max(1, maximumSeconds)) * CaptionAudio.bytesPerSecond
         let retry = canRetry
         do {
             let config = try TranscriptionGateway(base: settings.openAIBaseURL, key: settings.transcriptionKey(),
@@ -81,6 +83,12 @@ final class TranscriptionSession: ObservableObject {
             let granted = await microphone.authorize()
             guard let self, self.run == token else { return }
             if !granted { self.fail(.permission); return }
+            // A short dictation may finish before the gateway handshake.
+            // Capture into the same bounded turn queue, but send nothing
+            // until the gateway acknowledges the configuration.
+            if bufferWhileConnecting {
+                do { try self.listen() } catch { self.fail(error as? CaptionFailure ?? .microphone); return }
+            }
             self.connect()
         }
     }
@@ -159,12 +167,16 @@ final class TranscriptionSession: ObservableObject {
     private func capture(_ chunk: Data) {
         lastAudio = Date()
         level = CaptionAudio.level(chunk)
-        let chunk = chunk.prefix(CaptionAudio.maxBytes - buffer.bytes)
+        let chunk = chunk.prefix(maximumBytes - buffer.bytes)
         if replay { pcm.append(chunk) }
         buffer.append(chunk, loud: level > 0.035)
         elapsed = Double(buffer.bytes) / Double(CaptionAudio.bytesPerSecond)
         if buffer.pendingBytes > 45 * CaptionAudio.bytesPerSecond { fail(.overflow); return }
-        if buffer.bytes >= CaptionAudio.maxBytes { notice = "Reached the 30-minute session limit."; stop(); return }
+        if buffer.bytes >= maximumBytes {
+            if maximumBytes == CaptionAudio.maxBytes { notice = "Reached the 30-minute session limit." }
+            stop()
+            return
+        }
         pump()
     }
 
@@ -186,7 +198,7 @@ final class TranscriptionSession: ObservableObject {
     }
 
     private func interrupted(_ error: CaptionFailure) {
-        guard error != .rejected && error != .microphone, retries < 2 else { fail(error); return }
+        guard error != .rejected && error != .microphone && error != .busy, retries < 2 else { fail(error); return }
         disconnect()
         buffer.rewind()
         retries += 1
@@ -207,7 +219,7 @@ final class TranscriptionSession: ObservableObject {
             buffer.commit()
             pump()
         } else if phase == .paused {
-            do { try listen() } catch { fail(.microphone) }
+            do { try listen() } catch { fail(error as? CaptionFailure ?? .microphone) }
         }
     }
 

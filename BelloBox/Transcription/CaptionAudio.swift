@@ -1,5 +1,6 @@
 import AVFoundation
 
+@MainActor
 protocol CaptionInput: AnyObject {
     func authorize() async -> Bool
     func start(deliver: @escaping (Data?) -> Void) throws
@@ -7,12 +8,14 @@ protocol CaptionInput: AnyObject {
 }
 
 final class CaptionMicrophone: CaptionInput {
+    private static weak var owner: CaptionMicrophone?
     private var engine: AVAudioEngine?
     func authorize() async -> Bool {
         if MicrophonePermission.status() == .notDetermined { return await MicrophonePermission.request().isGranted }
         return MicrophonePermission.status().isGranted
     }
     func start(deliver: @escaping (Data?) -> Void) throws {
+        guard Self.owner == nil else { throw CaptionFailure.busy }
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let source = input.outputFormat(forBus: 0)
@@ -20,6 +23,7 @@ final class CaptionMicrophone: CaptionInput {
         input.installTap(onBus: 0, bufferSize: 2048, format: nil) { buffer, _ in
             deliver(encoder.encode(buffer))
         }
+        Self.owner = self
         self.engine = engine
         do { try engine.start() } catch { stop(); throw CaptionFailure.microphone }
     }
@@ -28,8 +32,9 @@ final class CaptionMicrophone: CaptionInput {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         self.engine = nil
+        if Self.owner === self { Self.owner = nil }
     }
-    deinit { stop() }
+    deinit { MainActor.assumeIsolated { stop() } }
 }
 
 final class CaptionEncoder {

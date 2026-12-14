@@ -134,6 +134,11 @@ struct SettingsView: View {
                 helpText("Auto hint appears after mouse selections. The shortcut opens searchable tools, with suggestions for your selection. It also works without a selection.")
             }
 
+            settingsSection("Live Transcribe", subtitle: "Uses the OpenAI gateway configured under AI Provider.", systemImage: "waveform") {
+                DictationPreferences(settings: settings, trusted: accessibilityTrusted)
+                Button("Test or change models") { selectedCategory = .ai }.buttonStyle(ToolLinkButtonStyle())
+            }
+
             settingsSection("Appearance", subtitle: "Match the system or keep Bello Box fixed in one theme.", systemImage: "circle.lefthalf.filled") {
                 HStack(spacing: 10) {
                     ForEach(AppearancePreference.allCases) { preference in
@@ -172,6 +177,10 @@ struct SettingsView: View {
                     Button("Reset") { settings.transcriptionModel = "gpt-live-transcribe" }.buttonStyle(SecondaryButtonStyle())
                 }
                 CaptionDelayPicker(delay: $settings.captionDelay).disabled(!settings.transcriptionModel.contains("gpt-live-transcribe"))
+                TranscriptionProbe(settings: settings)
+                Divider()
+                DictationPreferences(settings: settings, trusted: accessibilityTrusted)
+                Divider()
                 Toggle("Keep audio in memory for replay by default", isOn: $settings.captionReplay)
                 Text("Applies to new sessions. With replay off, confirmed audio is discarded. Files are only created when you export.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
             }

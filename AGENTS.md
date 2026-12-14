@@ -32,8 +32,12 @@ text. A floating toolbar still appears when selecting text in another app:
   generators. World Clock remains available from the palette and menu.
 
 Live Transcribe (`Transcription/`) is reachable from Home, the menu bar and
-the launcher. Only Start authorizes the microphone and opens a Realtime socket
-at the configured OpenAI base URL. Never log speech, transcripts or credentials.
+the launcher. Start, the opt-in Hold to Talk gesture, and Test Transcription
+are explicit microphone actions at the configured OpenAI base URL. HoldDictation
+uses a non-activating HUD, buffers during connection, and copies final text on
+release. Only paste into the same verified focus target. Keep tests on private
+pasteboards. The six-second speech test never copies or pastes. Neither shortcut
+nor test keeps replay audio. Never log speech, transcripts or credentials.
 The preview only edits a session preference. Capture uses 24 kHz mono PCM16.
 Keep unconfirmed turns bounded and retry only those turns on the same gateway.
 Replay is in memory only, and WAV/TXT export requires explicit Save. Tests use

@@ -10,6 +10,8 @@ final class SelectionOverlayController: NSObject {
     private let selectionRequest = SelectionRequest()
     private let client = AIClient()
     private let transcription = TranscriptionWindowController()
+    private lazy var dictation = HoldDictation(settings: settings, accessibility: accessibility)
+    func updateDictationShortcut() { dictation.configure() }
     private let monitor: SelectionMonitor
     private let screenCaptureService = ScreenCaptureService()
     private let macOCRService = MacVisionOCRService()
@@ -103,6 +105,11 @@ final class SelectionOverlayController: NSObject {
         lastTrusted = AccessibilityService.isTrusted
         applyMonitorSettings()
         monitor.start()
+        dictation.allowed = { [weak self] in
+            guard let self else { return false }
+            return !self.isCaptureSurfaceActive && !self.transcription.canStop && !self.launcher.isVisible
+        }
+        updateDictationShortcut()
         // Keyboard monitoring only takes effect once the process is trusted, so
         // re-establish the monitors when Accessibility is granted while running.
         if !lastTrusted { startTrustWatcher() }
@@ -115,6 +122,7 @@ final class SelectionOverlayController: NSObject {
     /// is granted so the global keyboard monitor actually receives events.
     func restartMonitors() {
         monitor.stop()
+        updateDictationShortcut()
         applyMonitorSettings()
         monitor.start()
     }
@@ -150,10 +158,13 @@ final class SelectionOverlayController: NSObject {
 
     func setShortcutRecordingActive(_ active: Bool) {
         monitor.hotkeysSuspended = active
+        if active { dictation.reset() }
     }
 
-    var canStopTranscription: Bool { transcription.canStop }
-    func stopTranscription() { transcription.stop() }
+    var canStopTranscription: Bool { transcription.canStop || dictation.busy }
+    func stopTranscription() {
+        if dictation.busy { dictation.reset() } else { transcription.stop() }
+    }
 
     var isRecording: Bool { recordingCoordinator.isRecording }
 

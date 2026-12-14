@@ -10,6 +10,7 @@ struct ProviderConfigView: View {
     @State private var models: [String] = []
     @State private var isLoadingModels = false
     @State private var loadError: String?
+    @State private var testTask: Task<Void, Never>?
     @State private var isTesting = false
     @State private var testState: TestState = .idle
     @State private var modelLoadToken = UUID()
@@ -47,6 +48,7 @@ struct ProviderConfigView: View {
             }
 
             modelRow
+            testRow
             AIGenerationSettingsView(settings: settings)
             if settings.providerKind == .codexCLI { codexPolicyRows }
             Text(settings.providerKind.isHTTP
@@ -54,8 +56,6 @@ struct ProviderConfigView: View {
                  : "Used by Ask AI and World Clock copilot.")
                 .font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            testRow
-
             Text(hint)
                 .font(.system(size: 11))
                 .foregroundStyle(BoxTheme.secondaryText)
@@ -63,11 +63,8 @@ struct ProviderConfigView: View {
         }
         .buttonStyle(SecondaryButtonStyle())
         .accentColor(BoxTheme.accentFill)
-        .onChange(of: settings.currentConfig) { _ in
-            testToken = UUID()
-            isTesting = false
-            testState = .idle
-        }
+        .onChange(of: settings.currentConfig) { _ in cancelTest() }
+        .onDisappear { cancelTest() }
     }
 
     // MARK: - Fields
@@ -182,15 +179,15 @@ struct ProviderConfigView: View {
     private var testRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Button { runTest() } label: {
+                Button { if isTesting { cancelTest() } else { runTest() } } label: {
                     if isTesting {
-                        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Testing model…") }
+                        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Cancel Test") }
                   } else {
-                        Label("Test connection", systemImage: "arrow.up.right.circle")
+                        Label("Test Chat Model", systemImage: "paperplane")
                   }
               }
-                .disabled(isTesting || !settings.isConfigured)
-                Text("Sends a short hello with these settings.")
+                .disabled(!isTesting && !settings.isConfigured)
+                Text(settings.isConfigured ? "Sends a short hello using this model and its current settings." : "Complete the endpoint, model and required credentials first.")
                     .font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
                 Spacer(minLength: 0)
             }
@@ -312,18 +309,32 @@ struct ProviderConfigView: View {
         }
     }
 
+    static func testResult(reply: String, model: String) -> TestState {
+        let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty
+            ? .failure("The model returned no text. Check the request API and output token limit.")
+            : .success("\(model.isEmpty ? "Default model" : model) replied · \(trimmed.prefix(100))")
+    }
+
+    private func cancelTest() {
+        testTask?.cancel()
+        testTask = nil
+        testToken = UUID()
+        isTesting = false
+        testState = .idle
+    }
+
     private func runTest() {
         let token = UUID()
         testToken = token
         isTesting = true
         testState = .idle
         let config = settings.currentConfig
-        Task { @MainActor in
+        testTask = Task { @MainActor in
             do {
                 let reply = try await AIClient().complete(config: config, userText: "Reply with a short, friendly hello.")
                 guard finishTestIfCurrent(token: token, config: config) else { return }
-                let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
-                testState = .success(trimmed.isEmpty ? "Connected" : String(trimmed.prefix(60)))
+                testState = Self.testResult(reply: reply, model: config.model)
             } catch {
                 guard finishTestIfCurrent(token: token, config: config) else { return }
                 testState = .failure((error as? AIError)?.errorDescription ?? error.localizedDescription)
@@ -334,12 +345,10 @@ struct ProviderConfigView: View {
 
     private func resetTransientState(clearModels: Bool) {
         modelLoadToken = UUID()
-        testToken = UUID()
+        cancelTest()
         if clearModels { models = [] }
         loadError = nil
         isLoadingModels = false
-        isTesting = false
-        testState = .idle
     }
 
     private func resetIfActiveProvider(_ provider: ProviderKind, clearModels: Bool) {

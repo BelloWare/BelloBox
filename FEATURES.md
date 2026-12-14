@@ -65,7 +65,7 @@ its content scrollable when the screen is smaller than the preferred size.
   (Codex offers preset models).
 - **Model** and **API key** (the key is stored in your macOS Keychain).
 - **System prompt:** editable text that shapes every transformation.
-- **Test connection:** runs a quick "say hi" to confirm it works.
+- **Test Chat Model** sends a brief greeting with the chosen configuration. A successful test shows the model and a preview of its reply.
 
 ---
 
@@ -174,6 +174,34 @@ also show line boxes over the image without baking those boxes into the export.
 
 ## Live Transcribe
 
+### Hold to talk
+
+In **Settings → General → Live Transcribe**, choose **Fn / Globe**, **Right Option**
+or **Right Control**. This shortcut starts off disabled. Grant Accessibility
+and Microphone access. If Globe opens the emoji picker, change its action under
+**System Settings → Keyboard**. You can also change Apple’s Dictation shortcut.
+
+1. Focus a text field in another app. Hold the chosen key by itself.
+2. Start speaking when the floating panel says **Listening**. Esc cancels.
+3. Release to stop listening. Once the final words arrive, Bello Box copies
+   the transcript and requests a paste into the original field. If the field
+   cannot be verified or focus moves, use ⌘V. Turn off automatic paste for
+   clipboard-only dictation.
+
+Shortcut audio uses the configured OpenAI gateway and is never kept for replay.
+The final text stays on your system clipboard until replaced. The usual gateway
+retention policy applies. Taps and keyboard chords do not trigger a paste.
+
+### Check the speech model
+
+In **Settings → AI Provider**, choose **Test Transcription**. Wait for **Speak now**
+and say a few words. The test streams up to six seconds from the default microphone
+and displays the result without copying, pasting or keeping audio for replay.
+Choose **Finish Early** or **Cancel Test** at any time. Chat and transcription
+have separate tests because gateways can support different model capabilities.
+
+### Transcription window
+
 Open **Live Transcribe** from Home, the menu bar, or search. Check the destination,
 choose a caption delay and decide whether to keep audio in memory. Press **Start
 Transcribing** to stream the default microphone. Pause stops listening. Stop waits
@@ -275,7 +303,8 @@ Bello Box updates itself via [Sparkle](https://sparkle-project.org). Use
 - Screenshot capture needs **Screen Recording** permission. Capture, annotation,
   scrolling stitch, and Mac OCR stay on your Mac.
 - Live Transcribe requires **Microphone** permission and streams speech to the
-  configured OpenAI-compatible endpoint only after you press Start.
+  configured OpenAI-compatible endpoint when you start a session, hold your
+  enabled dictation key, or start a microphone test.
 - Text is sent only to the **AI endpoint you configure**. Screenshot pixels are
   sent only when you explicitly choose LLM OCR and confirm the redaction-aware
   upload. QR and Text Tools run entirely offline.

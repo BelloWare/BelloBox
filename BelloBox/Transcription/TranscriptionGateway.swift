@@ -14,9 +14,10 @@ enum CaptionDelay: String, CaseIterable {
 }
 
 enum CaptionFailure: Error, Equatable {
-    case endpoint, changedGateway, permission, microphone, connection, rejected, timeout, overflow
+    case busy, endpoint, changedGateway, permission, microphone, connection, rejected, timeout, overflow
     var message: String {
         switch self {
+        case .busy: return "Another transcription is listening. Stop it and try again."
         case .endpoint: return "Set an HTTPS OpenAI-compatible base URL in AI Provider. Local gateways can use HTTP."
         case .changedGateway: return "Restore the original gateway URL to retry this audio."
         case .permission: return "Allow microphone access in System Settings, then try again."
