@@ -58,7 +58,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         case .worldClock: return "Compare live time or plan a meeting across locations"
         case .qr: return "Create a scannable code from text or a link"
         case .textTools: return "Case, encode, decode, hashes, lines, and counts"
-        case .settings: return "Shortcuts, permissions, providers, and defaults"
+        case .settings: return "App shortcuts, permissions, providers, and defaults"
         case .home: return "App status, setup guide, and updates"
         }
     }

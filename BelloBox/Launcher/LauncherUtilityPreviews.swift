@@ -495,7 +495,7 @@ struct LauncherAppStatusPreviewView: View {
             HStack(spacing: 6) {
                 Text("Open").previewCaption()
                 ForEach(SettingsCategory.allCases) { category in
-                    Button(category.title) { onOpenSettings(category) }
+                    Button(category == .appShortcuts ? "Apps" : category.title) { onOpenSettings(category) }
                         .buttonStyle(LauncherChipButtonStyle()).help(category.explanation)
                         .accessibilityIdentifier("launcherPreviewSettings_\(category.id)")
                 }

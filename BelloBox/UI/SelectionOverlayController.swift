@@ -81,6 +81,18 @@ final class SelectionOverlayController: NSObject {
         monitor.onRecordingHotkey = { [weak self] in
             self?.triggerRecording()
         }
+        monitor.onAppShortcut = { [weak self] app in
+            guard let self, !self.isCaptureSurfaceActive,
+                  self.settings.activeShortcutRecorderID == nil,
+                  self.settings.appShortcuts.contains(app) else { return }
+            self.selectionRequest.cancel()
+            self.hideToolbar(animated: false)
+            self.launcher.close()
+            app.open()
+        }
+        monitor.onUnavailableApps = { [weak settings] ids in
+            if settings?.unavailableAppShortcuts != ids { settings?.unavailableAppShortcuts = ids }
+        }
         screenCaptureService.beforeCapture = { [weak self] in
             self?.selectionRequest.cancel()
             self?.hideToolbar(animated: false)
@@ -156,6 +168,10 @@ final class SelectionOverlayController: NSObject {
         monitor.recordingHotkey = hotkey
     }
 
+    func setAppShortcuts(_ apps: [AppShortcut]) {
+        monitor.appShortcuts = apps
+    }
+
     func setShortcutRecordingActive(_ active: Bool) {
         monitor.hotkeysSuspended = active
         if active { dictation.reset() }
@@ -176,6 +192,7 @@ final class SelectionOverlayController: NSObject {
         monitor.screenshotHotkey = settings.screenshotHotkey
         monitor.recordingHotkeyEnabled = settings.recordingHotkeyEnabled
         monitor.recordingHotkey = settings.recordingHotkey
+        monitor.appShortcuts = settings.appShortcuts
         monitor.hotkeysSuspended = settings.activeShortcutRecorderID != nil
     }
 

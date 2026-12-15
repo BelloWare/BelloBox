@@ -33,8 +33,6 @@ struct DictationPreferences: View {
 struct TranscriptionProbe: View {
     @ObservedObject var settings: AppSettings
     @State private var session: TranscriptionSession?
-    @State private var timeout: Task<Void, Never>?
-    @State private var timedOut = false
     @State private var running = false
     @State private var host = DialogWindowReference()
 
@@ -48,13 +46,10 @@ struct TranscriptionProbe: View {
                 Text("Sends up to 6 seconds of microphone audio to \(gatewayHost). No replay or clipboard changes.")
                     .font(.caption).foregroundStyle(BoxTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
             }
-            if timedOut {
-                Text("Test timed out. Check your network and the gateway’s Realtime route.").foregroundStyle(BoxTheme.danger)
-            } else if let session {
+            if let session {
                 ProbeStatus(session: session, cancel: reset)
                     .onReceive(session.$phase) { phase in
                         if phase == .complete || phase == .failed {
-                            timeout?.cancel()
                             running = false
                         }
                     }
@@ -84,20 +79,11 @@ struct TranscriptionProbe: View {
         session = probe
         running = true
         probe.start(settings: settings, maximumSeconds: 6)
-        timeout = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 30_000_000_000)
-            guard !Task.isCancelled, probe.active, session === probe else { return }
-            reset()
-            timedOut = true
-        }
     }
 
     private func reset() {
-        timeout?.cancel()
-        timeout = nil
         session?.clear()
         session = nil
-        timedOut = false
         running = false
     }
 }
@@ -111,7 +97,8 @@ private struct ProbeStatus: View {
             case .preparing, .finishing:
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(session.phase == .preparing ? "Connecting… Wait to speak." : "Waiting for final text…")
+                    if session.reconnecting { Text("Reconnecting…") }
+                    else { Text(session.phase == .preparing ? "Connecting… Wait to speak." : "Waiting for final text…") }
                 }
             case .live:
                 HStack {

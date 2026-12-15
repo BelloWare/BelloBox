@@ -30,6 +30,21 @@ bounded weights, and usage times are saved locally. Reset learned order in
 
 ---
 
+## App shortcuts
+
+Open **Settings → App Shortcuts**. Choose **Add App…** to browse applications
+or select one from **Running Apps**. Click **Record** and press a key with
+Control, Option or Command. Escape cancels. Use **Change** to reassign a key,
+the switch to pause a shortcut, or the trash button to remove the assignment.
+
+While Bello Box is running, the shortcut opens the app or brings it forward.
+The arrow button tests the target. If a shortcut is unavailable, choose another
+combination. To restore a moved app, add it again to keep its assigned keys.
+Assignments stay on this Mac. Enable **Settings → General → Startup** to have
+shortcuts ready after signing in.
+
+---
+
 ## Tool 1 — AI Assistant ✨
 
 Ask a configurable AI to act on the selected text. The answer **streams in live**.
@@ -197,6 +212,8 @@ retention policy applies. Taps and keyboard chords do not trigger a paste.
 In **Settings → AI Provider**, choose **Test Transcription**. Wait for **Speak now**
 and say a few words. The test streams up to six seconds from the default microphone
 and displays the result without copying, pasting or keeping audio for replay.
+Only microphone audio counts toward those six seconds. Connecting and waiting
+for the final words have separate time limits.
 Choose **Finish Early** or **Cancel Test** at any time. Chat and transcription
 have separate tests because gateways can support different model capabilities.
 
@@ -210,7 +227,10 @@ for the final words. Each session supports up to 30 minutes of microphone input.
 - Click a timestamp after stopping to replay from that phrase. Use the slider to
   seek, **Save WAV** to keep audio, or **Copy** and **Save TXT** for the transcript.
 - Turn replay off before starting to discard audio as each phrase is confirmed.
-  Unfinished audio is briefly buffered in memory for automatic reconnection.
+  During a slowdown, up to 135 seconds of unfinished audio can be buffered in
+  memory for automatic reconnection. Each connection gets 45 seconds to start.
+  Bello Box retries after 60 seconds without progress on the oldest pending
+  phrase, or after two minutes on that phrase even if words keep arriving.
   With replay enabled, **Retry Unfinished** can resend pending speech to the
   same gateway. Check the transcript for gaps after an interruption.
 - Unsaved audio and text are lost on discard or quit. No automatic local files

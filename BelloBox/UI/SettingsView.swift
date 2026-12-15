@@ -102,6 +102,8 @@ struct SettingsView: View {
         switch selectedCategory {
         case .general:
             generalPage
+        case .appShortcuts:
+            AppShortcutsView(settings: settings, host: dialogHost)
         case .ai:
             aiPage
         case .capture:
@@ -515,6 +517,7 @@ struct SettingsView: View {
 
 enum SettingsCategory: String, CaseIterable, Identifiable {
     case general
+    case appShortcuts
     case ai
     case capture
     case recording
@@ -526,6 +529,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .appShortcuts: return "App Shortcuts"
         case .general: return "General"
         case .ai: return "AI Provider"
         case .capture: return "Screenshots"
@@ -538,6 +542,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
+        case .appShortcuts: return "Launch & switch"
         case .general: return "Startup & hint"
         case .ai: return "Endpoint & model"
         case .capture: return "Shortcut & flow"
@@ -550,6 +555,8 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var explanation: String {
         switch self {
+        case .appShortcuts:
+            return "Open an app or bring it to the front from anywhere while Bello Box is running."
         case .general:
             return "Set how Bello Box starts, appears, and follows your system theme."
         case .ai:
@@ -569,6 +576,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .appShortcuts: return "keyboard"
         case .general: return "gearshape"
         case .ai: return "sparkles"
         case .capture: return "camera.viewfinder"

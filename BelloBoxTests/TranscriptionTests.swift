@@ -177,10 +177,80 @@ final class TranscriptionTests: XCTestCase {
         XCTAssertNil(session.exportAudio())
     }
 
+    func testHandshakeAndFinalWaitHaveIndependentBudgets() {
+        var timer = CaptionDeadlines()
+        timer.connect(at: 0)
+        XCTAssertFalse(timer.expired(at: 44))
+        XCTAssertTrue(timer.expired(at: 45))
+        timer.connect(at: 50)
+        timer.ready()
+        XCTAssertFalse(timer.expired(at: 200), "An idle, connected session has no pending phrase")
+        let head = CaptionBuffer.Head(start: 0, item: nil, textBytes: 0)
+        timer.update(head, at: 201)
+        timer.update(head, at: 250)
+        XCTAssertFalse(timer.expired(at: 260))
+        XCTAssertTrue(timer.expired(at: 261), "Audio uploads alone cannot postpone a stalled response")
+        timer.connect(at: 262)
+        timer.ready()
+        timer.update(head, at: 265)
+        XCTAssertFalse(timer.expired(at: 300), "Replaying a pending turn gets a fresh deadline")
+        timer.update(nil, at: 301)
+        XCTAssertFalse(timer.expired(at: 600))
+    }
+
+    func testNextPhraseGetsFullWaitAndAudioFitsDuringAStall() {
+        var buffer = CaptionBuffer()
+        var timer = CaptionDeadlines()
+        let turn = Data(count: CaptionBuffer.turnLimit)
+        buffer.append(turn, loud: true)
+        XCTAssertNotNil(buffer.pendingHead)
+        timer.update(buffer.pendingHead, at: 0)
+        for _ in 0..<Int(CaptionDeadlines.maximumWait) {
+            buffer.append(Data(count: CaptionAudio.bytesPerSecond), loud: true)
+        }
+        XCTAssertLessThanOrEqual(buffer.pendingBytes, CaptionDeadlines.pendingLimit)
+        timer.update(.init(start: turn.count, item: nil, textBytes: 0), at: 55)
+        XCTAssertFalse(timer.expired(at: 114))
+        XCTAssertTrue(timer.expired(at: 115))
+    }
+
+    func testOnlyOldestPhraseProgressExtendsIdleTimeAndWaitStaysBounded() throws {
+        var buffer = CaptionBuffer()
+        for _ in 0..<2 {
+            buffer.append(Data(count: 9600), loud: true)
+            buffer.commit()
+        }
+        while buffer.nextMessage() != nil {}
+        var timer = CaptionDeadlines()
+        timer.update(buffer.pendingHead, at: 0)
+        func event(_ type: String, id: String, at time: TimeInterval, text: String = "") throws {
+            try buffer.receive(CaptionEvent(type: type, item_id: id, delta: text, transcript: text))
+            timer.update(buffer.pendingHead, at: time)
+        }
+        let delta = "conversation.item.input_audio_transcription.delta"
+        try event(delta, id: "empty", at: 30)
+        try event(delta, id: "a", at: 35, text: "one")
+        XCTAssertFalse(timer.expired(at: 61))
+        try event("input_audio_buffer.committed", id: "a", at: 65)
+        try event("input_audio_buffer.committed", id: "b", at: 66)
+        try event(delta, id: "a", at: 100, text: " two")
+        XCTAssertFalse(timer.expired(at: 119))
+        XCTAssertTrue(timer.expired(at: 120), "An endless stream must still time out")
+
+        timer.connect(at: 130)
+        timer.ready()
+        timer.update(buffer.pendingHead, at: 131)
+        try event(delta, id: "b", at: 170, text: "later")
+        try event(delta, id: "a", at: 180)
+        try event("conversation.item.input_audio_transcription.completed", id: "b", at: 190, text: "later")
+        XCTAssertTrue(timer.expired(at: 191), "Empty deltas and other turns cannot hide a stalled first phrase")
+    }
+
     func testGatewayAndSessionConfiguration() throws {
         let settings = preferences()
         let config = try TranscriptionGateway(base: settings.openAIBaseURL, key: "test-key",
                                               model: settings.transcriptionModel, delay: .low)
+        XCTAssertGreaterThanOrEqual(config.request.timeoutInterval, CaptionDeadlines.maximumWait)
         XCTAssertEqual(config.request.url?.absoluteString, "wss://gateway.example/team/v1/realtime?intent=transcription")
         XCTAssertEqual(config.request.value(forHTTPHeaderField: "Authorization"), "Bearer test-key")
         let update = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(config.update.utf8)) as? NSDictionary)

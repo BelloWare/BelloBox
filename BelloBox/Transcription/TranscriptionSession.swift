@@ -36,9 +36,9 @@ final class TranscriptionSession: ObservableObject {
     private var run = UUID()
     private var connection = UUID()
     private var tap = UUID()
-    private var lastAudio = Date()
-    private var lastProgress = Date()
-    private var waitingSince: Date?
+    private var lastAudio: TimeInterval = 0
+    private var deadlines = CaptionDeadlines()
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private(set) var destination = ""
     private(set) var model = ""
     var active: Bool { [.preparing, .live, .paused, .finishing].contains(phase) }
@@ -99,8 +99,7 @@ final class TranscriptionSession: ObservableObject {
         socket = channel
         let id = UUID()
         connection = id
-        lastProgress = Date()
-        waitingSince = nil
+        deadlines.connect(at: now)
         reader = Task { [weak self] in
             do {
                 try await channel.send(gateway.update)
@@ -119,10 +118,9 @@ final class TranscriptionSession: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, self.connection == id else { return }
-                if self.phase == .live && Date().timeIntervalSince(self.lastAudio) > 4 {
+                if self.phase == .live && self.now - self.lastAudio > 4 {
                     self.fail(.microphone)
-                } else if (!self.ready && Date().timeIntervalSince(self.lastProgress) > 12)
-                            || self.waitingSince.map({ Date().timeIntervalSince($0) > 25 }) == true {
+                } else if self.deadlines.expired(at: self.now) {
                     self.interrupted(.timeout)
                 }
             }
@@ -132,6 +130,7 @@ final class TranscriptionSession: ObservableObject {
     private func receive(_ event: CaptionEvent) throws {
         if event.type == "session.updated" || event.type == "transcription_session.updated" {
             guard !ready else { return }
+            deadlines.ready()
             ready = true
             reconnecting = false
             if phase == .preparing { try listen() }
@@ -140,12 +139,9 @@ final class TranscriptionSession: ObservableObject {
         }
         let previousStart = buffer.turns.first?.start
         try buffer.receive(event)
-        // Only an advancing head counts as progress. A later completed turn
-        // must not mask a missing acknowledgment for the oldest turn.
-        if previousStart != buffer.turns.first?.start {
-            retries = 0
-            waitingSince = buffer.turns.contains(where: \.committed) ? Date() : nil
-        }
+        let head = buffer.pendingHead
+        if previousStart != buffer.turns.first?.start { retries = 0 }
+        deadlines.update(head, at: now)
         segments = buffer.finished + buffer.live
         finishIfReady()
     }
@@ -153,7 +149,7 @@ final class TranscriptionSession: ObservableObject {
     private func listen() throws {
         let id = UUID()
         tap = id
-        lastAudio = Date()
+        lastAudio = now
         phase = .live
         try microphone.start { [weak self] chunk in
             DispatchQueue.main.async {
@@ -165,13 +161,13 @@ final class TranscriptionSession: ObservableObject {
     }
 
     private func capture(_ chunk: Data) {
-        lastAudio = Date()
+        lastAudio = now
         level = CaptionAudio.level(chunk)
         let chunk = chunk.prefix(maximumBytes - buffer.bytes)
         if replay { pcm.append(chunk) }
         buffer.append(chunk, loud: level > 0.035)
         elapsed = Double(buffer.bytes) / Double(CaptionAudio.bytesPerSecond)
-        if buffer.pendingBytes > 45 * CaptionAudio.bytesPerSecond { fail(.overflow); return }
+        if buffer.pendingBytes > CaptionDeadlines.pendingLimit { fail(.overflow); return }
         if buffer.bytes >= maximumBytes {
             if maximumBytes == CaptionAudio.maxBytes { notice = "Reached the 30-minute session limit." }
             stop()
@@ -182,7 +178,7 @@ final class TranscriptionSession: ObservableObject {
 
     private func pump() {
         guard ready, let socket else { return }
-        if waitingSince == nil && buffer.turns.contains(where: \.committed) { waitingSince = Date() }
+        deadlines.update(buffer.pendingHead, at: now)
         guard sender == nil else { return }
         let id = connection
         sender = Task { [weak self] in

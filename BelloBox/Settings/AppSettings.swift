@@ -64,6 +64,7 @@ final class AppSettings: ObservableObject {
         static let modelGeneration = "aiModelGeneration.v1"
         static let generationMigrated = "aiModelGenerationMigrated.v1"
         static let floatingButtonEnabled = "floatingButtonEnabled"
+        static let appShortcuts = "appShortcuts.v1"
         static let globalHotkeyEnabled = "globalHotkeyEnabled"
         static let globalHotkeyKeyCode = "globalHotkeyKeyCode"
         static let globalHotkeyModifiers = "globalHotkeyModifiers"
@@ -264,6 +265,14 @@ final class AppSettings: ObservableObject {
         }
     }
     @Published var recordingGIFLoops: Bool { didSet { defaults.set(recordingGIFLoops, forKey: Keys.recordingGIFLoops) } }
+    @Published var appShortcuts: [AppShortcut] {
+        didSet {
+            if let data = try? JSONEncoder().encode(appShortcuts) {
+                defaults.set(data, forKey: Keys.appShortcuts)
+            }
+        }
+    }
+    @Published var unavailableAppShortcuts: Set<String> = []
     @Published var activeShortcutRecorderID: UUID?
 
     /// API key for the currently-selected provider. Persisted to the Keychain.
@@ -311,6 +320,7 @@ final class AppSettings: ObservableObject {
         anthropicModel = defaults.string(forKey: Keys.anthropicModel) ?? ProviderKind.anthropic.defaultModel
         systemPrompt = defaults.string(forKey: Keys.systemPrompt) ?? Self.defaultSystemPrompt
         floatingButtonEnabled = (defaults.object(forKey: Keys.floatingButtonEnabled) as? Bool) ?? true
+        appShortcuts = AppShortcut.load(defaults.data(forKey: Keys.appShortcuts))
         globalHotkeyEnabled = (defaults.object(forKey: Keys.globalHotkeyEnabled) as? Bool) ?? true
         let storedHotkeyKeyCode = defaults.object(forKey: Keys.globalHotkeyKeyCode) as? Int
         let storedHotkeyModifiers = defaults.object(forKey: Keys.globalHotkeyModifiers) as? Int
@@ -606,7 +616,7 @@ final class AppSettings: ObservableObject {
             screenshotEnabled: screenshotHotkeyEnabled,
             screenshot: screenshotHotkey,
             recordingEnabled: recordingHotkeyEnabled,
-            recording: recordingHotkey
+            recording: recordingHotkey, apps: appShortcuts
         )
     }
 
@@ -616,7 +626,7 @@ final class AppSettings: ObservableObject {
         screenshotEnabled: Bool,
         screenshot: GlobalHotkey,
         recordingEnabled: Bool,
-        recording: GlobalHotkey
+        recording: GlobalHotkey, apps: [AppShortcut] = []
     ) -> [String] {
         var assigned: [(name: String, hotkey: GlobalHotkey)] = []
         var messages: [String] = []
@@ -633,6 +643,9 @@ final class AppSettings: ObservableObject {
         add(boardEnabled, "Tool Board", board)
         add(screenshotEnabled, "Screenshot", screenshot)
         add(recordingEnabled, "Recording", recording)
+        for app in apps {
+            if let key = app.hotkey { add(app.enabled, app.name, key) }
+        }
         return messages
     }
 

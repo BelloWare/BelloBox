@@ -30,6 +30,44 @@ enum CaptionFailure: Error, Equatable {
     }
 }
 
+/// One monotonic clock per connection. Only progress on the oldest
+/// outstanding phrase extends its idle deadline, never the hard deadline.
+struct CaptionDeadlines {
+    static let handshake: TimeInterval = 45
+    static let idle: TimeInterval = 60
+    static let maximumWait: TimeInterval = 120
+    // The first turn is already buffered when its response timer starts.
+    static let pendingLimit = CaptionBuffer.turnLimit + Int(maximumWait) * CaptionAudio.bytesPerSecond
+
+    private var connectingSince: TimeInterval?
+    private var waitingSince: TimeInterval?
+    private var lastProgress: TimeInterval = 0
+    private var previous: CaptionBuffer.Head?
+
+    mutating func connect(at now: TimeInterval) {
+        self = CaptionDeadlines()
+        connectingSince = now
+    }
+
+    mutating func ready() { connectingSince = nil }
+
+    mutating func update(_ head: CaptionBuffer.Head?, at now: TimeInterval) {
+        guard connectingSince == nil, head != previous else { return }
+        defer { previous = head }
+        guard let head else { waitingSince = nil; return }
+        if waitingSince == nil || head.start != previous?.start {
+            waitingSince = now
+        }
+        lastProgress = now
+    }
+
+    func expired(at now: TimeInterval) -> Bool {
+        if let connectingSince { return now - connectingSince >= Self.handshake }
+        guard let waitingSince else { return false }
+        return now - lastProgress >= Self.idle || now - waitingSince >= Self.maximumWait
+    }
+}
+
 struct TranscriptionGateway {
     let request: URLRequest
     let update: String
@@ -50,7 +88,7 @@ struct TranscriptionGateway {
         parts.percentEncodedPath += "/realtime"
         parts.queryItems = [URLQueryItem(name: "intent", value: "transcription")]
         guard let url = parts.url else { throw CaptionFailure.endpoint }
-        var request = URLRequest(url: url, timeoutInterval: 15)
+        var request = URLRequest(url: url, timeoutInterval: CaptionDeadlines.maximumWait)
         let token = key.trimmingCharacters(in: .whitespacesAndNewlines)
         if !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         else if host.lowercased() == "api.openai.com" { throw CaptionFailure.rejected }
@@ -85,6 +123,7 @@ final class GatewaySocket: CaptionSocket {
     private let task: URLSessionWebSocketTask
     init(_ request: URLRequest) {
         let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = CaptionDeadlines.maximumWait
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.urlCache = nil
@@ -117,6 +156,8 @@ struct CaptionEvent: Decodable {
 /// Hold only unconfirmed turns for retry. Completion order can differ from
 /// commit order, and partial text may arrive before the commit acknowledgment.
 struct CaptionBuffer {
+    static let turnLimit = 15 * CaptionAudio.bytesPerSecond
+
     struct Turn {
         let start: Int
         var audio = Data()
@@ -139,6 +180,20 @@ struct CaptionBuffer {
     private var voiced = false
     private(set) var bytes = 0
     var pendingBytes: Int { turns.reduce(0) { $0 + $1.audio.count } }
+
+    struct Head: Equatable {
+        let start: Int
+        let item: String?
+        let textBytes: Int
+    }
+
+    var pendingHead: Head? {
+        guard let first = turns.first, first.committed else { return nil }
+        // Before the commit acknowledgment the first partial ID is provisional.
+        let id = first.item ?? partialIDs.first
+        return Head(start: first.start, item: first.item, textBytes: id.flatMap { deltas[$0]?.utf8.count } ?? 0)
+    }
+
     var live: [Segment] {
         var unassigned = partialIDs.makeIterator()
         return turns.compactMap { turn -> Segment? in
@@ -154,7 +209,7 @@ struct CaptionBuffer {
         turns[i].audio.append(data)
         voiced = voiced || loud
         silence = loud ? 0 : silence + data.count
-        if turns[i].audio.count >= 15 * 48000 || (voiced && silence >= 33600 && turns[i].audio.count >= 48000) {
+        if turns[i].audio.count >= Self.turnLimit || (voiced && silence >= 33600 && turns[i].audio.count >= CaptionAudio.bytesPerSecond) {
             commit()
         }
     }
@@ -193,7 +248,7 @@ struct CaptionBuffer {
             turns[i].item = id
             partialIDs.removeAll { $0 == id }
         case "conversation.item.input_audio_transcription.delta":
-            guard let delta = event.delta, !turns.isEmpty, deltas.count <= 64,
+            guard let delta = event.delta, !delta.isEmpty, !turns.isEmpty, deltas.count <= 64,
                   (deltas[id]?.utf8.count ?? 0) + delta.utf8.count < 100_000 else { return }
             if deltas[id] == nil && !turns.contains(where: { $0.item == id }) { partialIDs.append(id) }
             deltas[id, default: ""] += delta

@@ -56,6 +56,16 @@ final class SelectionMonitor {
             refreshHotkeyRegistrationIfNeeded()
         }
     }
+    var appShortcuts: [AppShortcut] = [] {
+        didSet {
+            if oldValue != appShortcuts { refreshHotkeyRegistrationIfNeeded() }
+        }
+    }
+    private var appBindings: [UInt32: AppShortcut] = [:]
+    // Never recycle an event ID on edit. A queued press must not launch a different app.
+    private var nextAppID: UInt32 = 4
+    var onAppShortcut: ((AppShortcut) -> Void)?
+    var onUnavailableApps: ((Set<String>) -> Void)?
     var hotkeysSuspended = false {
         didSet {
             guard hotkeysSuspended != oldValue else { return }
@@ -118,6 +128,7 @@ final class SelectionMonitor {
     }
 
     private func handleRegisteredHotkey(id: UInt32) {
+        guard !hotkeysSuspended, hotkeyRefs[id] != nil else { return }
         // A mouse-up read must not race the shortcut and mount a toolbar while
         // the shortcut is waiting for the host's Accessibility selection.
         debounce?.cancel()
@@ -129,7 +140,7 @@ final class SelectionMonitor {
         case recordingHotkeyID:
             onRecordingHotkey?()
         default:
-            break
+            if let app = appBindings[id] { onAppShortcut?(app) }
         }
     }
 
@@ -141,7 +152,10 @@ final class SelectionMonitor {
 
     private func installHotkeysIfNeeded() {
         guard !hotkeysSuspended else { return }
-        guard (hotkeyEnabled && hotkey.isValid)
+        let apps = appShortcuts.filter { $0.enabled && $0.hotkey.map(AppShortcut.accepts) == true }
+        var unavailable = Set(apps.map(\.id))
+        defer { onUnavailableApps?(unavailable) }
+        guard !apps.isEmpty || (hotkeyEnabled && hotkey.isValid)
             || (screenshotHotkeyEnabled && screenshotHotkey.isValid)
             || (recordingHotkeyEnabled && recordingHotkey.isValid)
         else { return }
@@ -185,10 +199,25 @@ final class SelectionMonitor {
             }
         }
 
+        var taken: [GlobalHotkey] = []
+        if hotkeyEnabled { taken.append(hotkey) }
+        if screenshotHotkeyEnabled { taken.append(screenshotHotkey) }
+        if recordingHotkeyEnabled { taken.append(recordingHotkey) }
+        for app in apps {
+            guard let key = app.hotkey, !taken.contains(key) else { continue }
+            taken.append(key)
+            let id = nextAppID
+            nextAppID += 1
+            register(key, id: id, label: "application", exclusive: true)
+            if hotkeyRefs[id] != nil {
+                appBindings[id] = app
+                unavailable.remove(app.id)
+            }
+        }
         if hotkeyRefs.isEmpty { unregisterHotkey() }
     }
 
-    private func register(_ hotkey: GlobalHotkey, id: UInt32, label: String) {
+    private func register(_ hotkey: GlobalHotkey, id: UInt32, label: String, exclusive: Bool = false) {
         var ref: EventHotKeyRef?
         let carbonHotkeyID = EventHotKeyID(signature: hotkeySignature, id: id)
         let registerStatus = RegisterEventHotKey(
@@ -196,7 +225,7 @@ final class SelectionMonitor {
             hotkey.carbonModifiers,
             carbonHotkeyID,
             GetApplicationEventTarget(),
-            0,
+            exclusive ? UInt32(kEventHotKeyExclusive) : 0,
             &ref
         )
         guard registerStatus == noErr, let ref else {
@@ -211,6 +240,7 @@ final class SelectionMonitor {
             UnregisterEventHotKey(ref)
         }
         hotkeyRefs.removeAll()
+        appBindings.removeAll()
         if let hotkeyHandlerRef {
             RemoveEventHandler(hotkeyHandlerRef)
             self.hotkeyHandlerRef = nil
@@ -234,6 +264,7 @@ final class SelectionMonitor {
 
         let monitor = Unmanaged<SelectionMonitor>.fromOpaque(userData).takeUnretainedValue()
         Task { @MainActor in
+            guard carbonHotkeyID.signature == monitor.hotkeySignature else { return }
             monitor.handleRegisteredHotkey(id: carbonHotkeyID.id)
         }
         return noErr

@@ -178,6 +178,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak overlay] _ in overlay?.updateDictationShortcut() }
             .store(in: &cancellables)
 
+        settings.$appShortcuts
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak overlay] apps in overlay?.setAppShortcuts(apps) }
+            .store(in: &cancellables)
+
         settings.$activeShortcutRecorderID
             .map { $0 != nil }
             .removeDuplicates()

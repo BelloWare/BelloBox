@@ -70,25 +70,26 @@ struct RecordingHotkeyRecorderView: View {
     }
 }
 
-private struct HotkeyRecorderControl: View {
-    var hotkey: GlobalHotkey
-    var defaultHotkey: GlobalHotkey
+struct HotkeyRecorderControl: View {
+    var hotkey: GlobalHotkey?
+    var defaultHotkey: GlobalHotkey? = nil
     var setHotkey: (GlobalHotkey) -> Void
-    var resetHotkey: () -> Void
+    var resetHotkey: (() -> Void)? = nil
     var isEnabled: Bool
     var activeRecorderID: UUID?
     var setActiveRecorderID: (UUID?) -> Void = { _ in }
 
+    var validate: (GlobalHotkey) -> String? = { _ in nil }
     @State private var recorderID = UUID()
     @State private var isRecording = false
-    @State private var ownsActiveRecorder = false
+    @State private var recordingWindow = DialogWindowReference()
     @State private var localMonitor: Any?
     @State private var message: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Text(isRecording ? "Press shortcut…" : hotkey.displayString)
+                Text(isRecording ? "Press shortcut…" : hotkey?.displayString ?? "Unassigned")
                     .font(.system(.body, design: .monospaced).weight(.semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
@@ -96,15 +97,17 @@ private struct HotkeyRecorderControl: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(.primary.opacity(0.07)))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.08), lineWidth: 1))
 
-                Button(isRecording ? "Cancel" : "Change") {
+                Button(isRecording ? "Cancel" : hotkey == nil ? "Record" : "Change") {
                     isRecording ? stopRecording() : startRecording()
                 }
 
-                Button("Reset") {
-                    resetHotkey()
-                    message = nil
+                if let resetHotkey {
+                    Button("Reset") {
+                        stopRecording()
+                        resetHotkey()
+                    }
+                    .disabled(hotkey == defaultHotkey)
                 }
-                .disabled(hotkey == defaultHotkey)
             }
 
             if let message {
@@ -122,16 +125,27 @@ private struct HotkeyRecorderControl: View {
                 stopRecording()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            if isRecording, let window = note.object as? NSWindow, window === recordingWindow.window {
+                stopRecording()
+            }
+        }
         .onDisappear { stopRecording() }
     }
 
     private func startRecording() {
         stopRecording()
         setActiveRecorderID(recorderID)
-        ownsActiveRecorder = true
+        recordingWindow.window = NSApp.keyWindow
         isRecording = true
-        message = "Use at least one modifier: Control, Option, Shift, or Command. Press Esc to cancel."
+        message = defaultHotkey == nil
+            ? "Use Control, Option or Command with a key. Esc cancels."
+            : "Use a modifier with a key. Esc cancels."
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
+            guard event.window === recordingWindow.window, recordingWindow.window?.isKeyWindow == true else {
+                stopRecording()
+                return event
+            }
             capture(event)
             return nil
         }
@@ -148,6 +162,10 @@ private struct HotkeyRecorderControl: View {
             return
         }
 
+        if let issue = validate(hotkey) {
+            message = issue
+            return
+        }
         setHotkey(hotkey)
         stopRecording()
     }
@@ -160,9 +178,9 @@ private struct HotkeyRecorderControl: View {
         localMonitor = nil
         isRecording = false
         message = nil
-        if wasRecording, ownsActiveRecorder, releaseActiveRecorder {
+        if wasRecording, releaseActiveRecorder {
             setActiveRecorderID(nil)
         }
-        ownsActiveRecorder = false
+        recordingWindow.window = nil
     }
 }
