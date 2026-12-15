@@ -28,15 +28,12 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar
             Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
-                    selectedContent
-                }
-                .padding(24)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+            if selectedCategory == .appShortcuts {
+                // Keep filtering and keyboard guidance visible while the table scrolls.
+                pageContent
+            } else {
+                ScrollView { pageContent }.id(selectedCategory)
             }
-            .id(selectedCategory)
         }
         .frame(minWidth: 900, minHeight: 680)
         .workspaceBackground().buttonStyle(SecondaryButtonStyle()).tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
@@ -51,6 +48,15 @@ struct SettingsView: View {
             microphonePermission = MicrophonePermission.status()
             inputMonitoringPermission = InputMonitoringPermission.status()
         }
+    }
+
+    private var pageContent: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            header
+            selectedContent
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private var sidebar: some View {

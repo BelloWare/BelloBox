@@ -5,74 +5,133 @@ import UniformTypeIdentifiers
 struct AppShortcutsView: View {
     @ObservedObject var settings: AppSettings
     let host: DialogWindowReference
-    @State private var notice: String?
+    @State private var installed: [AppShortcut] = []
     @State private var running: [AppShortcut] = []
+    @State private var query = ""
+    @State private var filter = AppShortcutCatalog.Filter.all
+    @State private var refreshID = UUID()
+    @State private var scanning = true
+    @State private var notice: String?
+    @FocusState private var searching: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Button(action: choose) {
-                    Label("Add App…", systemImage: "plus")
-                }.buttonStyle(PrimaryButtonStyle())
-                Menu("Running Apps") {
-                    ForEach(running) { app in
-                        Button(app.name) { add(app) }
+        let gutter = NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let apps = AppShortcutCatalog.rows(installed: installed, running: running,
+                                           saved: settings.appShortcuts, query: query, filter: filter)
+        VStack(alignment: .leading, spacing: 10) {
+            toolbar
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Text("Application").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Hotkey").frame(width: 148)
+                    Text("Enabled").frame(width: 64)
+                    Color.clear.frame(width: 24, height: 1)
+                }
+                .font(.system(size: 11, weight: .semibold)).foregroundStyle(BoxTheme.secondaryText)
+                .padding(.horizontal, 14).padding(.trailing, gutter).frame(height: 32).background(ChromeSurface())
+                Rectangle().fill(BoxTheme.separator).frame(height: 1)
+                // Keep columns aligned even when a short search hides the legacy scrollbar.
+                GeometryReader { geometry in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
+                                AppShortcutRow(settings: settings, app: app)
+                                    .background(index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.035))
+                            }
+                        }
+                        .frame(width: max(0, geometry.size.width - gutter))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .id(SearchState(query: query, filter: filter))
+                }
+                .overlay {
+                    if apps.isEmpty {
+                        VStack(spacing: 10) {
+                            if scanning {
+                                ProgressView().controlSize(.small)
+                                Text("Finding applications…")
+                            } else {
+                                Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(BoxTheme.secondaryText)
+                                Text(filter == .assigned && query.isEmpty ? "No shortcuts assigned" : "No matching apps")
+                                Button("Show All Apps") { query = ""; filter = .all; searching = true }
+                                    .buttonStyle(ToolLinkButtonStyle())
+                            }
+                        }
                     }
                 }
-                .fixedSize()
-                .disabled(running.isEmpty)
-                Spacer()
-                Text("\(settings.appShortcuts.filter { $0.enabled && $0.hotkey != nil && !settings.unavailableAppShortcuts.contains($0.id) }.count) active")
-                    .font(.caption).foregroundStyle(BoxTheme.secondaryText)
             }
+            .toolSurface(cornerRadius: 10)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(BoxTheme.separator))
             if let notice {
-                Label(notice, systemImage: "info.circle").font(.callout)
-                    .foregroundStyle(BoxTheme.secondaryText)
+                Label(notice, systemImage: "info.circle").font(.caption).foregroundStyle(BoxTheme.warning)
             }
-            if settings.appShortcuts.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "macwindow.badge.plus").font(.system(size: 32)).foregroundStyle(BoxTheme.accent)
-                    Text("Switch apps with a keystroke").font(.headline)
-                    Text("Choose an app, click Record, then press a shortcut like ⌃⌥M.")
-                        .foregroundStyle(BoxTheme.secondaryText)
-                }
-                .frame(maxWidth: .infinity, minHeight: 180).toolSurface(cornerRadius: 12)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(settings.appShortcuts) { app in
-                        if app.id != settings.appShortcuts.first?.id {
-                            Rectangle().fill(BoxTheme.separator).frame(height: 1)
-                        }
-                        AppShortcutRow(settings: settings, app: app) {
-                            settings.appShortcuts.removeAll { $0.id == app.id }
-                            notice = nil
-                        }
-                    }
-                }.padding(.horizontal, 14).toolSurface(cornerRadius: 12)
-            }
-            Text("Use Control, Option or Command with a key. Avoid shortcuts you use for typing or editing. Turn off a shortcut to keep it for later.")
-                .font(.caption).foregroundStyle(BoxTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Text("Click a hotkey to record. Use ⌃, ⌥ or ⌘ with a key. Esc cancels.")
+                Spacer()
+                Text("\(apps.count) \(apps.count == 1 ? "app" : "apps")").monospacedDigit()
+            }.font(.caption).foregroundStyle(BoxTheme.secondaryText)
         }
-        .onAppear(perform: refreshApps)
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in refreshApps() }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in refreshApps() }
+        .onAppear { refreshRunning(); searching = true }
+        .task(id: refreshID) {
+            scanning = true
+            let apps = await AppShortcutCatalog.discover()
+            guard !Task.isCancelled else { return }
+            installed = apps
+            scanning = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshID = UUID()
+        }
+        .onChange(of: searching) { if $0 { settings.activeShortcutRecorderID = nil } }
+        .onChange(of: settings.activeShortcutRecorderID) { if $0 != nil { searching = false } }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in refreshRunning() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in refreshRunning() }
     }
 
-    private func refreshApps() {
-        var seen = Set<String>()
+    private struct SearchState: Hashable {
+        let query: String
+        let filter: AppShortcutCatalog.Filter
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(BoxTheme.secondaryText)
+                TextField("Search apps", text: $query)
+                    .textFieldStyle(.plain).focused($searching)
+                    .accessibilityIdentifier("appShortcutSearch")
+                if !query.isEmpty {
+                    Button { query = ""; searching = true } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(BoxTheme.secondaryText).accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 10).frame(height: 32).toolSurface(.input, cornerRadius: 8)
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(searching ? BoxTheme.accent.opacity(0.7) : BoxTheme.separator))
+            ToolChoiceBar(selection: $filter, choices: AppShortcutCatalog.Filter.allCases.map { ($0, $0.rawValue) },
+                          label: "Filter apps").frame(width: 250)
+            Button { refreshRunning(); refreshID = UUID() } label: {
+                if scanning { ProgressView().controlSize(.small) }
+                else { Image(systemName: "arrow.clockwise") }
+            }.buttonStyle(ToolIconButtonStyle()).disabled(scanning).help("Refresh apps").accessibilityLabel("Refresh apps")
+            Button(action: choose) { Image(systemName: "plus") }
+                .buttonStyle(ToolIconButtonStyle()).help("Choose another application…").accessibilityLabel("Choose another application")
+        }
+    }
+
+    private func refreshRunning() {
         running = NSWorkspace.shared.runningApplications.compactMap { app in
-            guard app.activationPolicy == .regular, let url = app.bundleURL,
-                  let shortcut = AppShortcut(url: url), seen.insert(shortcut.id).inserted else { return nil }
-            return shortcut
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            guard app.activationPolicy == .regular, let url = app.bundleURL else { return nil }
+            return AppShortcut(url: url)
+        }
     }
 
     private func choose() {
         settings.activeShortcutRecorderID = nil
         let panel = NSOpenPanel()
         panel.title = "Choose an Application"
-        panel.prompt = "Add App"
+        panel.prompt = "Choose"
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         panel.allowedContentTypes = [.applicationBundle]
         panel.canChooseDirectories = false
@@ -83,67 +142,69 @@ struct AppShortcutsView: View {
                 notice = "Choose a macOS application with a bundle identifier."
                 return
             }
-            add(app)
+            notice = nil
+            settings.addApplication(app)
+            filter = .all
+            query = app.name
         }
-    }
-
-    private func add(_ app: AppShortcut) {
-        settings.activeShortcutRecorderID = nil
-        notice = settings.appShortcuts.contains(where: { $0.id == app.id })
-            ? "Kept the existing shortcut for \(app.name) and moved it to the top." : nil
-        settings.addApplication(app)
     }
 }
 
 private struct AppShortcutRow: View {
     @ObservedObject var settings: AppSettings
     let app: AppShortcut
-    let remove: () -> Void
     @State private var icon: NSImage?
     @State private var issue: String?
-
-    private func update(_ change: (inout AppShortcut) -> Void) {
-        guard let index = settings.appShortcuts.firstIndex(where: { $0.id == app.id }) else { return }
-        issue = nil
-        change(&settings.appShortcuts[index])
-    }
+    @State private var hovered = false
 
     private func conflict(_ key: GlobalHotkey) -> String? {
-        if !AppShortcut.accepts(key) {
-            return "Include Control, Option or Command to keep typing available."
-        }
+        if !AppShortcut.accepts(key) { return "Include Control, Option or Command." }
         return settings.shortcutConflict(key, excluding: app.id).map { "Already used by \($0). Try another shortcut." }
     }
 
+    private func toggle(_ value: Bool) {
+        guard let index = settings.appShortcuts.firstIndex(where: { $0.id == app.id }) else { return }
+        if value, let key = app.hotkey, let message = conflict(key) {
+            issue = message
+        } else {
+            issue = nil
+            settings.appShortcuts[index].enabled = value
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                Group {
-                    if let icon { Image(nsImage: icon).resizable() }
-                    else { Image(systemName: "app").resizable() }
-                }.frame(width: 32, height: 32).accessibilityHidden(true)
-                Text(app.name).font(.body.weight(.medium)).lineLimit(1).help(app.path)
-                    .frame(minWidth: 86, maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                HStack(spacing: 9) {
+                    Group {
+                        if let icon { Image(nsImage: icon).resizable() }
+                        else { Image(systemName: "app").resizable() }
+                    }.frame(width: 23, height: 23).accessibilityHidden(true)
+                    Text(app.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if hovered {
+                        Button { app.open() } label: { Image(systemName: "arrow.up.forward.app") }
+                            .buttonStyle(ToolIconButtonStyle(size: 24)).help("Open \(app.name)").accessibilityLabel("Open \(app.name)")
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).help(app.path)
                 HotkeyRecorderControl(
                     hotkey: app.hotkey,
-                    setHotkey: { key in update { $0.hotkey = key; $0.enabled = true } },
+                    setHotkey: { key in issue = nil; settings.assignShortcut(key, to: app) },
                     isEnabled: true,
                     activeRecorderID: settings.activeShortcutRecorderID,
                     setActiveRecorderID: { settings.activeShortcutRecorderID = $0 },
-                    validate: conflict
-                ).frame(maxWidth: 280, alignment: .trailing)
+                    inlineAppName: app.name, validate: conflict
+                ).frame(width: 148)
                 Toggle("Enable \(app.name)", isOn: Binding(
-                    get: { app.enabled && app.hotkey != nil },
-                    set: { value in
-                        if value, let key = app.hotkey, let message = conflict(key) {
-                            issue = message
-                        } else { update { $0.enabled = value } }
-                    }
-                )).labelsHidden().toggleStyle(.switch).controlSize(.small).disabled(app.hotkey == nil)
-                Button { app.open() } label: { Image(systemName: "arrow.up.forward.app") }
-                    .buttonStyle(ToolIconButtonStyle()).help("Open \(app.name)").accessibilityLabel("Open \(app.name)")
-                Button(action: remove) { Image(systemName: "trash") }
-                    .buttonStyle(ToolIconButtonStyle()).help("Remove shortcut").accessibilityLabel("Remove \(app.name) shortcut")
+                    get: { app.enabled && app.hotkey != nil }, set: toggle
+                )).labelsHidden().toggleStyle(.checkbox).disabled(app.hotkey == nil).frame(width: 64)
+                Button {
+                    issue = nil
+                    settings.appShortcuts.removeAll { $0.id == app.id }
+                } label: { Image(systemName: "xmark.circle") }
+                .buttonStyle(ToolIconButtonStyle(size: 24))
+                .help("Clear hotkey").accessibilityLabel("Clear hotkey for \(app.name)")
+                .disabled(app.hotkey == nil).opacity(app.hotkey == nil ? 0 : 1)
             }
             if let issue {
                 Label(issue, systemImage: "info.circle").font(.caption).foregroundStyle(BoxTheme.warning)
@@ -152,10 +213,10 @@ private struct AppShortcutRow: View {
                       systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(BoxTheme.warning)
             }
         }
-        .padding(.vertical, 12)
-        .task(id: app.path) {
-            let url = app.resolve(lookup: NSWorkspace.shared.urlForApplication(withBundleIdentifier:))
-            icon = url.map { NSWorkspace.shared.icon(forFile: $0.path) }
-        }
+        .padding(.horizontal, 14).padding(.vertical, 5)
+        .background(hovered ? BoxTheme.accentSoft : .clear)
+        .onHover { hovered = $0 }
+        .contextMenu { Button("Open \(app.name)") { app.open() } }
+        .task(id: app.path) { icon = NSWorkspace.shared.icon(forFile: app.path) }
     }
 }

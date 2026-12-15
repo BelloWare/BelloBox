@@ -32,14 +32,17 @@ bounded weights, and usage times are saved locally. Reset learned order in
 
 ## App shortcuts
 
-Open **Settings → App Shortcuts**. Choose **Add App…** to browse applications
-or select one from **Running Apps**. Click **Record** and press a key with
-Control, Option or Command. Escape cancels. Use **Change** to reassign a key,
-the switch to pause a shortcut, or the trash button to remove the assignment.
+Open **Settings → App Shortcuts** and type to filter the alphabetical list by
+app name or bundle identifier. **Assigned** shows saved hotkeys, including
+disabled ones. **Running** shows open apps. Use **+** to locate an app outside
+the standard Applications folders or refresh to pick up a new installation.
 
+Click **Record Hotkey** next to an app and press a key with Control, Option or
+Command. The shortcut saves immediately. Escape cancels. Click a saved hotkey
+to change it, uncheck **Enabled** to pause it, or click **×** to clear it.
 While Bello Box is running, the shortcut opens the app or brings it forward.
-The arrow button tests the target. If a shortcut is unavailable, choose another
-combination. To restore a moved app, add it again to keep its assigned keys.
+Hover over a row and click the arrow to test the target.
+
 Assignments stay on this Mac. Enable **Settings → General → Startup** to have
 shortcuts ready after signing in.
 

@@ -79,8 +79,10 @@ struct HotkeyRecorderControl: View {
     var activeRecorderID: UUID?
     var setActiveRecorderID: (UUID?) -> Void = { _ in }
 
+    var inlineAppName: String? = nil
     var validate: (GlobalHotkey) -> String? = { _ in nil }
     @State private var recorderID = UUID()
+    @State private var hitArea = RecorderHitArea.Reference()
     @State private var isRecording = false
     @State private var recordingWindow = DialogWindowReference()
     @State private var localMonitor: Any?
@@ -88,28 +90,52 @@ struct HotkeyRecorderControl: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Text(isRecording ? "Press shortcut…" : hotkey?.displayString ?? "Unassigned")
-                    .font(.system(.body, design: .monospaced).weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .frame(minWidth: 108)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(.primary.opacity(0.07)))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.08), lineWidth: 1))
-
-                Button(isRecording ? "Cancel" : hotkey == nil ? "Record" : "Change") {
+            if let inlineAppName {
+                Button {
                     isRecording ? stopRecording() : startRecording()
+                } label: {
+                    Text(isRecording ? "Press keys…" : hotkey?.displayString ?? "Record Hotkey")
+                        .font(.system(size: 12, weight: hotkey == nil ? .regular : .semibold,
+                                      design: hotkey == nil ? .default : .monospaced))
+                        .foregroundStyle(isRecording ? BoxTheme.accent :
+                                            hotkey == nil ? BoxTheme.secondaryText : BoxTheme.primaryText)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 26)
+                        .background(isRecording ? BoxTheme.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(
+                            isRecording ? BoxTheme.accent : hotkey == nil ? Color.clear : BoxTheme.separator))
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .background {
+                    if isRecording { RecorderHitArea(reference: hitArea) }
+                }
+                .accessibilityLabel(isRecording ? "Cancel recording" : "Record hotkey for \(inlineAppName)")
+                .accessibilityValue(hotkey?.displayString ?? "Unassigned")
+                .help(isRecording ? "Press Esc to cancel" : "Record a hotkey for \(inlineAppName)")
+            } else {
+                HStack(spacing: 10) {
+                    Text(isRecording ? "Press shortcut…" : hotkey?.displayString ?? "Unassigned")
+                        .font(.system(.body, design: .monospaced).weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .frame(minWidth: 108)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(.primary.opacity(0.07)))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.08), lineWidth: 1))
 
-                if let resetHotkey {
-                    Button("Reset") {
-                        stopRecording()
-                        resetHotkey()
+                    Button(isRecording ? "Cancel" : hotkey == nil ? "Record" : "Change") {
+                        isRecording ? stopRecording() : startRecording()
                     }
-                    .disabled(hotkey == defaultHotkey)
+
+                    if let resetHotkey {
+                        Button("Reset") {
+                            stopRecording()
+                            resetHotkey()
+                        }
+                        .disabled(hotkey == defaultHotkey)
+                    }
                 }
             }
-
             if let message {
                 Text(message)
                     .font(.caption2)
@@ -138,11 +164,14 @@ struct HotkeyRecorderControl: View {
         setActiveRecorderID(recorderID)
         recordingWindow.window = NSApp.keyWindow
         isRecording = true
-        message = defaultHotkey == nil
-            ? "Use Control, Option or Command with a key. Esc cancels."
-            : "Use a modifier with a key. Esc cancels."
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
-            guard event.window === recordingWindow.window, recordingWindow.window?.isKeyWindow == true else {
+        message = inlineAppName == nil ? "Use a modifier with a key. Esc cancels." : nil
+        let events: NSEvent.EventTypeMask = inlineAppName == nil ? [.keyDown] : [.keyDown, .leftMouseDown, .rightMouseDown]
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { event in
+            // Let the active button handle its own second click. Cancelling on
+            // mouse-down here would make the button start again on mouse-up.
+            if event.type == .leftMouseDown, let area = hitArea.view, event.window === area.window,
+               area.visibleRect.contains(area.convert(event.locationInWindow, from: nil)) { return event }
+            guard event.type == .keyDown, event.window === recordingWindow.window, recordingWindow.window?.isKeyWindow == true else {
                 stopRecording()
                 return event
             }
@@ -183,4 +212,15 @@ struct HotkeyRecorderControl: View {
         }
         recordingWindow.window = nil
     }
+}
+
+private struct RecorderHitArea: NSViewRepresentable {
+    final class Reference { weak var view: NSView? }
+    let reference: Reference
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        reference.view = view
+        return view
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }

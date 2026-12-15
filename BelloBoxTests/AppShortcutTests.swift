@@ -16,6 +16,52 @@ final class AppShortcutTests: XCTestCase {
         return defaults
     }
 
+    func testDiscoveryIncludesNestedApplicationsAndDeduplicatesOverlappingRoots() async throws {
+        let system = URL(fileURLWithPath: "/System/Applications")
+        let found = await AppShortcutCatalog.discover(in: [system, system.appendingPathComponent("Utilities")])
+        let calculator = try app()
+        let monitor = try app("Utilities/Activity Monitor")
+        XCTAssertTrue(found.contains { $0.id == calculator.id })
+        XCTAssertTrue(found.contains { $0.id == monitor.id })
+        XCTAssertEqual(Set(found.map(\.id)).count, found.count)
+        XCTAssertFalse(found.contains { $0.path.contains(".app/Contents/") })
+    }
+
+    func testCatalogMergesRunningAndSavedAppsAndFiltersWithoutSaving() throws {
+        let defaults = store()
+        let settings = AppSettings(defaults: defaults)
+        let calc = try app()
+        let calendar = try app("Calendar")
+        let music = try app("Music")
+        func results(_ query: String = "", _ filter: AppShortcutCatalog.Filter = .all) -> [AppShortcut] {
+            AppShortcutCatalog.rows(installed: [calendar, calc], running: [calc, music],
+                                    saved: settings.appShortcuts, query: query, filter: filter)
+        }
+        XCTAssertEqual(results().map(\.name), [calc, calendar, music].map(\.name).sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
+        })
+        XCTAssertEqual(results("   COM.APPLE.CALCULATOR  "), [calc])
+        XCTAssertEqual(results("com.apple.calculator", .running), [calc])
+        XCTAssertEqual(Set(results("", .running).map(\.id)), [calc.id, music.id])
+        XCTAssertEqual(results("", .assigned), [])
+        XCTAssertTrue(settings.appShortcuts.isEmpty)
+        XCTAssertNil(defaults.data(forKey: "appShortcuts.v1"))
+
+        let key = GlobalHotkey(keyCode: 46, modifiers: [.control, .option])
+        settings.assignShortcut(key, to: calc)
+        settings.assignShortcut(key, to: calendar)
+        XCTAssertEqual(settings.appShortcuts.count, 1)
+        XCTAssertEqual(results("", .assigned).first?.hotkey, key)
+        XCTAssertEqual(AppSettings(defaults: defaults).appShortcuts, settings.appShortcuts)
+        settings.appShortcuts[0].enabled = false
+        XCTAssertEqual(results("", .assigned).first?.enabled, false)
+        settings.assignShortcut(.init(keyCode: 0, modifiers: [.shift]), to: calc)
+        XCTAssertEqual(settings.appShortcuts.first?.hotkey, key)
+        settings.appShortcuts.removeAll()
+        XCTAssertTrue(results("", .assigned).isEmpty)
+        XCTAssertEqual(results().count, 3)
+    }
+
     func testRejectsTypingAndBareModifierKeys() {
         XCTAssertFalse(AppShortcut.accepts(.init(keyCode: 0, modifiers: [.shift])))
         XCTAssertFalse(AppShortcut.accepts(.init(keyCode: 63, modifiers: [.command])))
