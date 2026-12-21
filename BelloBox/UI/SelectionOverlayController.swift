@@ -117,6 +117,7 @@ final class SelectionOverlayController: NSObject {
         lastTrusted = AccessibilityService.isTrusted
         applyMonitorSettings()
         monitor.start()
+        _ = launcher.appCatalog.refreshIfNeeded()
         dictation.allowed = { [weak self] in
             guard let self else { return false }
             return !self.isCaptureSurfaceActive && !self.transcription.canStop && !self.launcher.isVisible

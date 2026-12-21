@@ -1,6 +1,6 @@
-import Foundation
+import AppKit
 
-/// In-memory inventory for Settings only. Discovering an app never assigns a key.
+/// In-memory inventory for Settings and launcher search. Discovering an app never assigns a key.
 enum AppShortcutCatalog {
     enum Filter: String, CaseIterable {
         case all = "All", assigned = "Assigned", running = "Running"
@@ -42,6 +42,13 @@ enum AppShortcutCatalog {
             }
         }
         return results
+    }
+
+    @MainActor static func runningApplications() -> [AppShortcut] {
+        NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular, let url = app.bundleURL else { return nil }
+            return AppShortcut(url: url)
+        }
     }
 
     static func rows(installed: [AppShortcut], running: [AppShortcut], saved: [AppShortcut],

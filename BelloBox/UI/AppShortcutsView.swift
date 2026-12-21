@@ -121,10 +121,7 @@ struct AppShortcutsView: View {
     }
 
     private func refreshRunning() {
-        running = NSWorkspace.shared.runningApplications.compactMap { app in
-            guard app.activationPolicy == .regular, let url = app.bundleURL else { return nil }
-            return AppShortcut(url: url)
-        }
+        running = AppShortcutCatalog.runningApplications()
     }
 
     private func choose() {

@@ -26,7 +26,7 @@ struct BelloBoxApp: App {
     @ViewBuilder
     private var menuContent: some View {
         Button("Open Bello Box…") { appDelegate.showMainWindow() }
-        Button("Search All Tools…") { appDelegate.overlay?.openLauncher() }
+        Button("Search Apps and Tools…") { appDelegate.overlay?.openLauncher() }
 
         Divider()
 

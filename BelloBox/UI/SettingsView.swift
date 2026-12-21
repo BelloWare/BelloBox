@@ -139,7 +139,7 @@ struct SettingsView: View {
                         .disabled(!settings.globalHotkeyEnabled)
                 }
                 hotkeyConflictWarnings()
-                helpText("Auto hint appears after mouse selections. The shortcut opens searchable tools, with suggestions for your selection. It also works without a selection.")
+                helpText("Auto hint appears after mouse selections. Use the shortcut to search apps and tools. Selected text suggests relevant tools.")
             }
 
             settingsSection("Live Transcribe", subtitle: "Uses the OpenAI gateway configured under AI Provider.", systemImage: "waveform") {

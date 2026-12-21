@@ -31,10 +31,49 @@ final class LauncherModel: ObservableObject {
     @Published private(set) var previews: [LauncherCommand: LauncherPreview] = [:]
     /// Interactive sessions for the current selection, one per command that was focused.
     @Published private(set) var sessions: [LauncherCommand: LauncherInteractivePreview] = [:]
+    private var appIndex = LauncherAppIndex()
+    private var navigated = false
+    @Published private(set) var results: [LauncherResult] = []
+    var onOpenApp: (AppShortcut) -> Void = { _ in }
+    func isRunning(_ app: AppShortcut) -> Bool { appIndex.runningIDs.contains(app.id) }
+
+    func setApps(_ index: LauncherAppIndex, keepFocus: Bool = false) {
+        appIndex = index
+        guard !query.isEmpty else { return }
+        isHandlingQueryChange = true
+        rebuildResults()
+        // A background refresh must not change what Return opens once the
+        // user has moved off the automatic selection or is editing a tool.
+        if !((navigated || keepFocus) && results.contains(where: { $0.id == selectedID })) {
+            selectedID = results.first?.id
+        }
+        isHandlingQueryChange = false
+        reconcilePaletteHeight()
+    }
+
+    private func rebuildResults() {
+        let tools = LauncherCommand.ranked(query, favorites: favorites, recents: recents,
+                                           suggested: suggestions, learnedScores: learnedScores)
+        let apps = appIndex.matches(query, hasSelection: context.hasText)
+        guard !apps.isEmpty else {
+            results = tools.map { .tool($0.command) }
+            return
+        }
+        let title = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ranked = tools.map { tool in
+            // An exact tool name always beats a partial app name.
+            let exact = tool.command.title.localizedCaseInsensitiveCompare(title) == .orderedSame
+            return (result: LauncherResult.tool(tool.command), score: exact ? 13_000 : tool.score)
+        }
+        results = (ranked + apps).sorted { $0.score > $1.score }.map(\.result)
+    }
+
     @Published var query = "" {
         didSet {
             isHandlingQueryChange = true
-            selectedID = commands.first?.id
+            navigated = false
+            rebuildResults()
+            selectedID = results.first?.id
             isHandlingQueryChange = false
             presentationChanged()
         }
@@ -83,22 +122,22 @@ final class LauncherModel: ObservableObject {
         favorites = Set(defaults.stringArray(forKey: "launcherFavorites") ?? ["json", "compare", "screenshot", "worldClock"])
         recents = defaults.stringArray(forKey: "launcherRecents") ?? []
         learnedScores = LauncherUsageStore(defaults: defaults).scores(for: context.contentKind)
-        selectedID = commands.first?.id
+        rebuildResults()
+        selectedID = results.first?.id
         // The first row's session exists before the initial height is read.
         ensurePreviewForSelection()
         lastReportedHeight = paletteSize.height
     }
     deinit { previewTask?.cancel() }
     var suggestions: [LauncherCommand] { context.suggestions }
-    var commands: [LauncherCommand] {
-        LauncherCommand.search(query, input: "", favorites: favorites, recents: recents, suggested: suggestions, learnedScores: learnedScores)
-    }
-    var selectedCommand: LauncherCommand? { commands.first { $0.id == selectedID } }
+    var commands: [LauncherCommand] { results.compactMap(\.command) }
+    var selectedResult: LauncherResult? { results.first { $0.id == selectedID } }
+    var selectedCommand: LauncherCommand? { selectedResult?.command }
     /// The top interpretation of the selection, labelled "Best match" while the
     /// search is empty. It does not move with the focus.
     var bestMatch: LauncherCommand? {
         guard query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, context.hasText, !context.exceedsLimit else { return nil }
-        return commands.first
+        return results.first?.command
     }
     /// The row that shows its preview: the focused command.
     var expandedCommand: LauncherCommand? { selectedCommand }
@@ -170,7 +209,7 @@ final class LauncherModel: ObservableObject {
     var paletteSize: NSSize {
         let contextHeight: CGFloat = context.hasText || contextMessage != nil ? 48 : 0
         let expanded = expandedCommand != nil
-        let listHeight: CGFloat = commands.isEmpty ? 130 : CGFloat(min(5, commands.count)) * 42 + 12 + (expanded ? expandedPreviewHeight : 0)
+        let listHeight: CGFloat = results.isEmpty ? 130 : CGFloat(min(5, results.count)) * 42 + 12 + (expanded ? expandedPreviewHeight : 0)
         return NSSize(width: 680, height: 64 + contextHeight + 26 + listHeight + 42)
     }
     func useClipboard(_ text: String? = NSPasteboard.general.string(forType: .string)) {
@@ -344,14 +383,21 @@ final class LauncherModel: ObservableObject {
     func toggleFavorite(_ command: LauncherCommand) {
         if favorites.contains(command.id) { favorites.remove(command.id) } else { favorites.insert(command.id) }
         defaults.set(favorites.sorted(), forKey: "launcherFavorites")
+        rebuildResults()
     }
     func move(_ direction: Int) {
-        let commands = commands
-        guard !commands.isEmpty else { return }
-        let index = commands.firstIndex(where: { $0.id == selectedID }) ?? 0
-        selectedID = commands[((index + direction) % commands.count + commands.count) % commands.count].id
+        guard !results.isEmpty else { return }
+        navigated = true
+        let index = results.firstIndex(where: { $0.id == selectedID }) ?? 0
+        selectedID = results[((index + direction) % results.count + results.count) % results.count].id
     }
-    func openSelected() { if let command = selectedCommand ?? commands.first { open(command) } }
+    func openSelected() {
+        guard let result = selectedResult ?? results.first else { return }
+        switch result {
+        case .tool(let command): open(command)
+        case .application(let app): onOpenApp(app)
+        }
+    }
     /// Opens a command with what its preview was showing. `customize` lets a
     /// preview button choose a specific action (a capture mode, a quick action).
     func open(_ command: LauncherCommand, customize: (inout LauncherCommandContext) -> Void = { _ in }) {

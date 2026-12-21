@@ -177,14 +177,14 @@ struct MainView: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(BoxTheme.accent)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Search all tools and commands").font(.system(size: 13, weight: .medium))
+                    Text("Search apps and tools").font(.system(size: 13, weight: .medium))
                     Text("\(LauncherCommand.allCases.count) commands. One place to start.").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
                 }
                 Spacer()
                 ShortcutBadge(text: settings.globalHotkeyEnabled ? settings.globalHotkey.displayString : "Open")
             }.padding(16)
         }.buttonStyle(ToolCardButtonStyle()).accessibilityIdentifier("mainLauncherButton")
-            .keyboardShortcut("k", modifiers: .command).help("Search all tools (⌘K)")
+            .keyboardShortcut("k", modifiers: .command).help("Search apps and tools (⌘K)")
     }
     private var permissionNotice: some View {
         HStack(spacing: 12) {

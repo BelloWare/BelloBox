@@ -45,6 +45,9 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
     private let snippets = SnippetStore()
 #endif
     private var pinned: String?
+    let appCatalog = LauncherAppCatalog()
+    private var appRefresh: Task<Void, Never>?
+    var openApp: (AppShortcut) -> Void = { $0.open() }
     /// These windows outlive any palette presentation, focus change or shortcut.
     private(set) lazy var workspaces = UtilityWorkbenchWindows(onSearchTools: { [weak self] in
         guard let self else { return }
@@ -89,6 +92,15 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
             self.model = model
             model.open(initialCommand)
             return
+        }
+        model.onOpenApp = { [weak self, weak model] app in
+            guard let self, let model, self.model === model else { return }
+            self.close()
+            self.openApp(app)
+        }
+        appRefresh = appCatalog.attach(to: model, saved: settings.appShortcuts) { [weak self] in
+            guard let self, let panel = self.panel else { return false }
+            return self.isTrackingMenu || panel.attachedSheet != nil || self.isSecondaryTextInputFocused(in: panel)
         }
         let panel = LauncherPanel()
         self.panel = panel; self.model = model
@@ -309,6 +321,8 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
 #if DEBUG
         if panel != nil { writeLifecycle(reason) }
 #endif
+        appRefresh?.cancel()
+        appRefresh = nil
         model?.cancelAll()
         presentationID = UUID()
         for monitor in [keyMonitor, outsideMonitor, localClickMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(monitor) }

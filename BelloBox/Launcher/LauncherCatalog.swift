@@ -141,36 +141,37 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         return [.textTools, .compare, .snippets]
     }
     static func search(_ query: String, input: String, favorites: Set<String>, recents: [String], suggested: [LauncherCommand]? = nil, learnedScores: [String: Int] = [:]) -> [LauncherCommand] {
+        ranked(query, favorites: favorites, recents: recents,
+               suggested: suggested ?? suggestions(for: input), learnedScores: learnedScores).map(\.command)
+    }
+
+    static func ranked(_ query: String, favorites: Set<String>, recents: [String],
+                       suggested: [LauncherCommand], learnedScores: [String: Int]) -> [(command: Self, score: Int)] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
-        let suggested = suggested ?? suggestions(for: input)
         return allCases.filter { command in
             let haystack = (command.title + " " + command.keywords).lowercased()
             return terms.allSatisfy { haystack.contains($0) }
-        }.sorted { left, right in
-            func score(_ command: Self) -> Int {
-                var score = favorites.contains(command.id) ? 100 : 0
-                // A favorite must not displace the best interpretation of the
-                // selection. Explicit search prefixes still take precedence.
-                if let i = suggested.firstIndex(of: command) { score += 1_000 - i * 200 }
-                if let i = recents.firstIndex(of: command.id) { score += 40 - i }
-                score += min(LauncherUsageStore.maximumBonus, max(0, learnedScores[command.id] ?? 0))
-                let title = command.title.lowercased()
-                if !query.isEmpty && title.hasPrefix(query.lowercased()) {
-                    score += 10_000
-                } else if !terms.isEmpty && terms.allSatisfy({ term in title.split(whereSeparator: \.isWhitespace).contains { $0.hasPrefix(term) } }) {
-                    // Whole title words beat incidental substrings: "ai" means
-                    // Ask AI before the "ai" inside Emails in the larger catalog.
-                    score += 6_500
-                } else if !terms.isEmpty && terms.allSatisfy({ title.contains($0) }) {
-                    // Every term names the tool itself ("gif" → Video to GIF), which
-                    // outranks tools that only mention it in their keywords or subtitle.
-                    score += 5_000
-                }
-                return score
+        }.map { command in
+            var score = favorites.contains(command.id) ? 100 : 0
+            // A favorite must not displace the best interpretation of the
+            // selection. Explicit search prefixes still take precedence.
+            if let i = suggested.firstIndex(of: command) { score += 1_000 - i * 200 }
+            if let i = recents.firstIndex(of: command.id) { score += 40 - i }
+            score += min(LauncherUsageStore.maximumBonus, max(0, learnedScores[command.id] ?? 0))
+            let title = command.title.lowercased()
+            if !query.isEmpty && title.hasPrefix(query.lowercased()) {
+                score += 10_000
+            } else if !terms.isEmpty && terms.allSatisfy({ term in title.split(whereSeparator: \.isWhitespace).contains { $0.hasPrefix(term) } }) {
+                // Whole title words beat incidental substrings: "ai" means
+                // Ask AI before the "ai" inside Emails in the larger catalog.
+                score += 6_500
+            } else if !terms.isEmpty && terms.allSatisfy({ title.contains($0) }) {
+                // Every term names the tool itself ("gif" → Video to GIF), which
+                // outranks tools that only mention it in their keywords or subtitle.
+                score += 5_000
             }
-            let a = score(left), b = score(right)
-            return a == b ? allCases.firstIndex(of: left)! < allCases.firstIndex(of: right)! : a > b
-        }
+            return (command: command, score: score)
+        }.sorted { $0.score > $1.score }
     }
 }

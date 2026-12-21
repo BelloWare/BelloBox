@@ -20,7 +20,7 @@ struct UtilityWorkbenchView: View {
                 Button(action: onNewWindow) { Label("New Window", systemImage: "plus.square.on.square") }
                     .buttonStyle(SecondaryButtonStyle()).help("Open another \(model.command.title) window with a fresh input (⌘N)")
                 Button(action: onSearchTools) { Image(systemName: "magnifyingglass") }
-                    .buttonStyle(ToolIconButtonStyle()).help("Search all tools (⌘K)").accessibilityLabel("Search all tools")
+                    .buttonStyle(ToolIconButtonStyle()).help("Search apps and tools (⌘K)").accessibilityLabel("Search apps and tools")
             }.padding(14)
             Divider()
             ScrollView {

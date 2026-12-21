@@ -14,6 +14,102 @@ final class LauncherInteractionTests: XCTestCase {
         try test(model)
     }
 
+    func testAppSearchMatchesNamesPrefixesInitialsAndRunningAppsWithoutDuplicates() throws {
+        let calculator = try XCTUnwrap(AppShortcut(url: URL(fileURLWithPath: "/System/Applications/Calculator.app")))
+        let activity = try XCTUnwrap(AppShortcut(url: URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")))
+        let index = LauncherAppIndex(installed: [calculator, activity], running: [activity], saved: [calculator])
+        XCTAssertTrue(index.matches("   ", hasSelection: false).isEmpty)
+        XCTAssertTrue(index.matches("!!!", hasSelection: false).isEmpty)
+        for query in ["ACT MON", "AcTiViTyMoN", "  am  ", "monitor", "activity monitor.app"] {
+            XCTAssertEqual(index.matches(query, hasSelection: false).map(\.result), [.application(activity)], query)
+        }
+        XCTAssertEqual(index.matches("calc", hasSelection: false).map(\.result), [.application(calculator)])
+        XCTAssertEqual(index.runningIDs, [activity.id])
+    }
+
+    func testMixedResultsNavigateAndOpeningAnAppDoesNotTeachOrSendText() throws {
+        let calculator = try XCTUnwrap(AppShortcut(url: URL(fileURLWithPath: "/System/Applications/Calculator.app")))
+        let index = LauncherAppIndex(installed: [calculator])
+        withModel("") { model in
+            let original = model.results
+            let recents = model.recents
+            model.setApps(index)
+            XCTAssertEqual(model.results, original)
+            model.query = "calculator"
+            XCTAssertEqual(model.selectedResult, .application(calculator))
+            XCTAssertNil(model.expandedSession)
+            XCTAssertEqual(Set(model.results.map(\.id)).count, model.results.count)
+            let appHeight = model.paletteSize.height
+            model.move(1)
+            XCTAssertEqual(model.selectedCommand, .calculator)
+            XCTAssertNotNil(model.expandedSession)
+            XCTAssertGreaterThan(model.paletteSize.height, appHeight)
+            model.setApps(index)
+            XCTAssertEqual(model.selectedCommand, .calculator, "Refreshing must preserve arrow navigation")
+            model.move(-1)
+            var opened: [AppShortcut] = []
+            model.onOpenApp = { opened.append($0) }
+            model.onCommand = { _, _, _ in XCTFail("App activation must not run a tool") }
+            model.onOpenWorkbench = { _ in XCTFail("App activation must not open the calculator workbench") }
+            model.openSelected()
+            XCTAssertEqual(opened, [calculator])
+            XCTAssertEqual(model.recents, recents)
+            model.query = "no-such-app-123"
+            model.openSelected()
+            XCTAssertEqual(opened.count, 1)
+            model.query = ""
+            XCTAssertEqual(model.results, original)
+        }
+        withModel("12 + 9") { model in
+            model.setApps(index)
+            XCTAssertEqual(model.bestMatch, .calculator)
+            model.query = "calculator"
+            XCTAssertEqual(model.selectedCommand, .calculator)
+            model.move(1)
+            XCTAssertEqual(model.selectedResult, .application(calculator))
+            model.move(-1)
+            XCTAssertEqual(model.selectedCommand, .calculator)
+        }
+    }
+
+    func testLateDiscoveryFollowsCurrentSearchAndKeepsAnActiveEditor() throws {
+        let calculator = try XCTUnwrap(AppShortcut(url: URL(fileURLWithPath: "/System/Applications/Calculator.app")))
+        withModel("") { model in
+            model.query = "calculator"
+            model.setApps(LauncherAppIndex(installed: [calculator]), keepFocus: true)
+            XCTAssertEqual(model.selectedCommand, .calculator)
+            model.query = "calculator.app"
+            model.setApps(LauncherAppIndex())
+            XCTAssertTrue(model.results.isEmpty)
+            model.setApps(LauncherAppIndex(installed: [calculator]))
+            XCTAssertEqual(model.selectedResult, .application(calculator))
+            model.query = "json"
+            XCTAssertEqual(model.selectedCommand, .json)
+        }
+    }
+
+    func testSearchFieldReturnClosesPaletteBeforeLaunchingApp() async throws {
+        try await settleHostStartup()
+        let controller = LauncherWindowController()
+        defer { controller.close() }
+        _ = await controller.appCatalog.refreshIfNeeded()?.value
+        let panel = try await showKeyPalette(controller, text: "selected text")
+        let model = try XCTUnwrap(controller.model)
+        let editor = try XCTUnwrap(panel.firstResponder as? NSTextView)
+        var opened: [String] = []
+        controller.openApp = { [weak controller] app in
+            XCTAssertFalse(controller?.isVisible ?? true)
+            opened.append(app.id)
+        }
+        editor.insertText("calculator.app", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(model.selectedID, "app:com.apple.calculator")
+        XCTAssertTrue(controller.isSearchFieldFocused)
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertTrue(controller.handleKeyEvent(try keyEvent(36, "\r", in: panel)))
+        XCTAssertEqual(opened, ["com.apple.calculator"])
+        XCTAssertFalse(controller.isVisible)
+    }
+
     func testLargeSelectionKeepsTheEntireDocumentButBoundsItsPreview() {
         let text = "{\"body\":\"" + String(repeating: "long text ", count: 30_000) + "\",\"tail\":true}"
         withModel(text) { model in

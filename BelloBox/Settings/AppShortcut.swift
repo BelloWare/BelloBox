@@ -58,7 +58,7 @@ struct AppShortcut: Identifiable, Codable, Equatable {
     @MainActor func open() {
         let workspace = NSWorkspace.shared
         guard let url = resolve(lookup: workspace.urlForApplication(withBundleIdentifier:)) else {
-            OverlayTooltipPresenter.shared.showNotice("Can’t find \(name). Choose it again in App Shortcuts.")
+            OverlayTooltipPresenter.shared.showNotice("Can’t find \(name). Check that it’s still installed.")
             return
         }
         // Launch Services sends a reopen event to an existing instance, including
@@ -69,7 +69,7 @@ struct AppShortcut: Identifiable, Codable, Equatable {
         workspace.openApplication(at: url, configuration: options) { app, error in
             if error != nil || app == nil {
                 DispatchQueue.main.async {
-                    OverlayTooltipPresenter.shared.showNotice("Couldn’t open \(name). Check App Shortcuts in Settings.")
+                    OverlayTooltipPresenter.shared.showNotice("Couldn’t open \(name). Try opening it in Finder.")
                 }
             }
         }

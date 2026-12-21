@@ -25,6 +25,18 @@ text, while explicit tool searches retain priority. Only tool/category IDs,
 bounded weights, and usage times are saved locally. Reset learned order in
 **Settings → General → Tool Suggestions**.
 
+### Find and open apps
+
+Press **⌃⌥⌘B** and type part of an app name or its initials (for example,
+**am** for Activity Monitor). Apps appear alongside tools with their Mac icons.
+A green dot marks running apps. Click a result or use **↑ / ↓** and **Return**
+to open the app or bring it forward. No shortcut assignment is required.
+
+An empty search keeps your usual tool suggestions. If an app and a tool share
+a name, such as Calculator, an exact search favors the app with no selection
+and the tool with selected text. App search runs locally and opening an app
+never passes it your selected text.
+
 > The toolbar and popups never steal focus from the app you're working in, so
 > your selection stays put.
 

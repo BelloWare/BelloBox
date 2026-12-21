@@ -103,7 +103,7 @@ struct FloatingToolbarView: View {
             divider
             ToolIcon(symbol: "wrench.and.screwdriver", help: "Text tools (case, encode, hash, count…)", onHoverHelp: onHoverHelp, action: onTools)
             divider
-            ToolIcon(symbol: "magnifyingglass", help: "Search all tools and suggested actions", onHoverHelp: onHoverHelp, action: onAllTools)
+            ToolIcon(symbol: "magnifyingglass", help: "Search apps and tools", onHoverHelp: onHoverHelp, action: onAllTools)
         }
     }
 

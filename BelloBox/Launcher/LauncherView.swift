@@ -15,7 +15,7 @@ struct LauncherView: View {
                 Text(model.query.isEmpty ? (model.suggestions.isEmpty ? "Your tools" : "Suggested for your selection") : "Results")
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(BoxTheme.secondaryText)
                 Spacer()
-                Text("\(model.commands.count)").font(.system(size: 10, design: .monospaced)).foregroundStyle(.tertiary)
+                Text("\(model.results.count)").font(.system(size: 10, design: .monospaced)).foregroundStyle(.tertiary)
             }.padding(.horizontal, 18).frame(height: 25)
             commandList
             Divider().opacity(0.6)
@@ -70,28 +70,35 @@ struct LauncherView: View {
         ScrollViewReader { reader in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
-                    if model.commands.isEmpty {
+                    if model.results.isEmpty {
                         VStack(spacing: 7) {
-                            Text("No matching tools").font(.system(size: 13, weight: .medium))
-                            Text("Try JSON, diff, capture, or time.").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
+                            Text("No matching apps or tools").font(.system(size: 13, weight: .medium))
+                            Text("Try an app name, JSON, diff, or capture.").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
                             Button("Clear search") { model.query = "" }.buttonStyle(ToolLinkButtonStyle()).font(.system(size: 11))
                         }.frame(maxWidth: .infinity).frame(height: 118)
                     }
-                    ForEach(model.commands) { command in
-                        let expanded = model.expandedCommand == command
-                        LauncherCommandRow(command: command, selected: model.selectedID == command.id,
-                            favorite: model.favorites.contains(command.id), bestMatch: model.bestMatch == command,
-                            expanded: expanded, preview: expanded ? model.expandedPreview : nil,
-                            session: expanded ? model.expandedSession : nil,
-                            previewHeight: model.expandedPreviewHeight,
-                            hostWindow: model.hostWindow,
-                            onOpen: { model.open(command) },
-                            onLaunch: { customize in model.open(command, customize: customize) },
-                            onFavorite: { model.toggleFavorite(command) },
-                            onOpenSettings: { model.open(.settings) },
-                            onFocusSearch: model.onFocusSearch,
-                            onCopilotFieldReady: onCopilotFieldReady)
-                            .id(command.id)
+                    ForEach(model.results) { result in
+                        switch result {
+                        case .application(let app):
+                            LauncherAppRow(app: app, selected: model.selectedID == result.id,
+                                           running: model.isRunning(app)) { model.onOpenApp(app) }
+                                .id(result.id)
+                        case .tool(let command):
+                            let expanded = model.expandedCommand == command
+                            LauncherCommandRow(command: command, selected: model.selectedID == command.id,
+                                favorite: model.favorites.contains(command.id), bestMatch: model.bestMatch == command,
+                                expanded: expanded, preview: expanded ? model.expandedPreview : nil,
+                                session: expanded ? model.expandedSession : nil,
+                                previewHeight: model.expandedPreviewHeight,
+                                hostWindow: model.hostWindow,
+                                onOpen: { model.open(command) },
+                                onLaunch: { customize in model.open(command, customize: customize) },
+                                onFavorite: { model.toggleFavorite(command) },
+                                onOpenSettings: { model.open(.settings) },
+                                onFocusSearch: model.onFocusSearch,
+                                onCopilotFieldReady: onCopilotFieldReady)
+                                .id(result.id)
+                        }
                     }
                 }.padding(.horizontal, 8).padding(.vertical, 6)
             }
@@ -99,6 +106,13 @@ struct LauncherView: View {
                 if let id { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { reader.scrollTo(id) } }
             }
         }
+    }
+
+    private var openLabel: String {
+        if case .application(let app) = model.selectedResult {
+            return model.isRunning(app) ? "Bring to Front" : "Open App"
+        }
+        return "Open"
     }
 
     private var footer: some View {
@@ -119,7 +133,7 @@ struct LauncherView: View {
             keycap("↑"); keycap("↓")
             Text("Navigate").font(.system(size: 10)).foregroundStyle(BoxTheme.secondaryText)
             Divider().frame(height: 12).padding(.horizontal, 3)
-            Text("Open").font(.system(size: 10, weight: .medium)).foregroundStyle(BoxTheme.secondaryText)
+            Text(openLabel).font(.system(size: 10, weight: .medium)).foregroundStyle(BoxTheme.secondaryText)
             keycap("↵")
         }.padding(.horizontal, 16).frame(height: 41)
             .background(ChromeSurface())
@@ -209,5 +223,48 @@ private struct LauncherCommandRow: View {
     private var category: String {
         if command.isDeveloperTool { return "Developer" }
         return [.settings, .home].contains(command) ? "Bello Box" : "Utility"
+    }
+}
+
+private struct LauncherAppRow: View {
+    let app: AppShortcut
+    let selected: Bool
+    let running: Bool
+    let onOpen: () -> Void
+    @State private var icon: NSImage?
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 11) {
+                Group {
+                    if let icon { Image(nsImage: icon).resizable() }
+                    else { Image(systemName: "app").resizable() }
+                }.frame(width: 27, height: 27).accessibilityHidden(true)
+                Text(app.name).font(.system(size: 13, weight: selected ? .semibold : .medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                if running {
+                    Label("Running", systemImage: "circle.fill")
+                        .labelStyle(.iconOnly).font(.system(size: 6)).foregroundStyle(BoxTheme.success)
+                }
+                Text("Application").font(.system(size: 10)).foregroundStyle(BoxTheme.secondaryText)
+                Image(systemName: "return").font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(BoxTheme.accent).frame(width: 24).opacity(selected ? 1 : 0)
+            }
+            .padding(.horizontal, 10).frame(height: 42)
+            .background(selected ? BoxTheme.accentSoft : hovered ? Color.primary.opacity(0.05) : .clear,
+                        in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? BoxTheme.accent.opacity(0.30) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(app.path)
+        .accessibilityIdentifier("launcherApp_\(app.id)")
+        .accessibilityLabel("\(app.name), application")
+        .accessibilityValue(selected ? "Selected" : "Not selected")
+        .accessibilityHint(running ? "Bring to front" : "Open application")
+        .onHover { hovered = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: selected)
+        .task(id: app.path) { icon = NSWorkspace.shared.icon(forFile: app.path) }
     }
 }
