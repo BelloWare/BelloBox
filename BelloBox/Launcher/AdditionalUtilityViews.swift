@@ -11,10 +11,11 @@ struct AdditionalUtilityEditor: View {
     private func option(_ id: String) -> Binding<String> {
         Binding(get: { model.utilityOptions[id] ?? kind.defaults[id] ?? "" }, set: { value in
             if kind == .bitwise && id == "operation" && (value.contains("shift") || value.contains("Rotate")) && !(model.utilityOptions[id]?.contains("shift") == true || model.utilityOptions[id]?.contains("Rotate") == true) { model.utilityOptions["operand"] = "1" }
+            if kind == .units && id == "from" { model.dropWrittenUnit() }
             model.utilityOptions[id] = value
             if kind == .units && id == "from", let source = UnitTool.units.first(where: { $0.name == value }),
                let target = UnitTool.units.first(where: { $0.name == model.utilityOptions["to"] }), source.dimension != target.dimension {
-                model.utilityOptions["to"] = UnitTool.units.first(where: { $0.dimension == source.dimension && $0.name != source.name })?.name ?? source.name
+                model.utilityOptions["to"] = UnitTool.counterpart(of: source.name)
             }
         })
     }
@@ -35,6 +36,7 @@ struct AdditionalUtilityEditor: View {
                     if kind == .units {
                         Button {
                             let from = model.utilityOptions["from"] ?? "KiB", to = model.utilityOptions["to"] ?? "MiB"
+                            model.dropWrittenUnit()
                             model.utilityOptions["from"] = to; model.utilityOptions["to"] = from
                         } label: { Image(systemName: "arrow.left.arrow.right") }
                             .buttonStyle(ToolIconButtonStyle()).help("Swap units").accessibilityLabel("Swap units")

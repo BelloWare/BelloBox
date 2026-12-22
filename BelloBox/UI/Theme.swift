@@ -233,6 +233,10 @@ extension View {
     func toolMenuStyle() -> some View {
         menuStyle(.borderlessButton).tint(BoxTheme.primaryText).accentColor(BoxTheme.primaryText)
     }
+    /// A menu that stands beside fields and `ToolMenuPicker`s.
+    func toolMenuButton() -> some View {
+        toolMenuStyle().fixedSize().padding(.horizontal, 8).frame(height: 32).toolSurface(.input, cornerRadius: 7)
+    }
     func toolPanel() -> some View { padding(10).surfaceCard() }
     func appearPop() -> some View { modifier(AppearAnimation()) }
 }

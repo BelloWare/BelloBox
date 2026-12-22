@@ -5,6 +5,12 @@ struct UtilityWorkbenchView: View {
     var onSearchTools: () -> Void
     var onNewWindow: () -> Void
     @State private var showDeleteSnippet = false
+    /// Stays on screen while the next one is worked out, so typing never
+    /// makes the result blink. Copy and Replace wait for the new one.
+    @State private var lastResult: WorkbenchResult?
+    private var shownResult: WorkbenchResult? {
+        model.result ?? (model.busy && !model.sending && model.command != .http ? lastResult : nil)
+    }
     @FocusState private var focusedEditor: String?
 
     var body: some View {
@@ -23,7 +29,7 @@ struct UtilityWorkbenchView: View {
                     .buttonStyle(ToolIconButtonStyle()).help("Search apps and tools (⌘K)").accessibilityLabel("Search apps and tools")
             }.padding(14)
             Divider()
-            ScrollView {
+            GeometryReader { geometry in ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if model.command.additionalTool != nil {
                         AdditionalUtilityEditor(model: model, compact: false, onEscape: {})
@@ -34,11 +40,17 @@ struct UtilityWorkbenchView: View {
                     extraControls
                     resultArea
                 }.padding(16)
-            }
+                    // The result takes the height that is left; more scrolls.
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
+                    .clearScrollerTrack()
+            } }
             Divider()
             footer
                 .background(ChromeSurface())
         }.tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
+            .onChange(of: model.result?.id) { _ in
+                if let result = model.result { lastResult = result }
+            }
             .task(id: model.command) {
                 if model.command == .regex { focusedEditor = "Regular expression" }
             }
@@ -72,7 +84,7 @@ struct UtilityWorkbenchView: View {
             HStack {
                 ToolMenuPicker("Numeric input", value: model.epochUnit.rawValue, selection: $model.epochUnit) { ForEach(EpochUnit.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 zonePicker
-                Button("Now") { model.input = String(Int64(Date().timeIntervalSince1970)); model.epochUnit = .seconds }
+                Button("Now") { model.input = String(Int64(Date().timeIntervalSince1970)); model.epochUnit = .seconds }.buttonStyle(SecondaryButtonStyle())
             }
         case .cron: zonePicker
         case .convert:
@@ -113,7 +125,7 @@ struct UtilityWorkbenchView: View {
             Menu("Choose") {
                 Button("My time zone") { model.zoneID = TimeZone.current.identifier }
                 ForEach(["UTC", "Asia/Singapore", "Asia/Tokyo", "Europe/London", "America/New_York", "America/Los_Angeles"], id: \.self) { zone in Button(zone) { model.zoneID = zone } }
-            }.fixedSize()
+            }.toolMenuButton()
         }
     }
     @ViewBuilder private var inputArea: some View {
@@ -185,10 +197,10 @@ struct UtilityWorkbenchView: View {
                 }
             }
         }
-        if model.command == .regex, let regex = model.result?.regex {
+        if model.command == .regex, let regex = shownResult?.regex {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Matches in your text").font(.caption.weight(.semibold)).foregroundStyle(BoxTheme.secondaryText)
-                ScrollView { Text(highlighted(regex.ranges)).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12) }
+                ScrollView { Text(highlighted(model.result == nil ? [] : regex.ranges)).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12) }
                     .frame(height: 120).background(RoundedRectangle(cornerRadius: 10).fill(.primary.opacity(0.035)))
             }
         }
@@ -198,14 +210,14 @@ struct UtilityWorkbenchView: View {
             Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(BoxTheme.danger).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: 10).fill(BoxTheme.danger.opacity(0.07)))
         }
-        if let result = model.result {
+        if let result = shownResult {
             if let visual = result.visual { AdditionalUtilityVisualView(visual: visual, compact: false, onBezierChange: { model.input = $0.map(MathTool.display).joined(separator: ", ") }).frame(height: [.markdown, .csvExplore].contains(model.command) ? 300 : model.command == .bezier ? 220 : 140) }
             if let table = result.table { tablePreview(table) }
             if !result.text.isEmpty {
                 ToolSectionHeading(title: "Result", detail: result.status)
                 if model.command.additionalTool != nil {
                     LauncherOutputText(text: result.text, label: model.command.title + " result")
-                        .frame(height: 210).padding(6).toolSurface(.input, cornerRadius: 10)
+                        .frame(minHeight: 150, maxHeight: .infinity).padding(6).toolSurface(.input, cornerRadius: 10)
                 } else if let comparison = result.comparison {
                     if model.comparisonMode == .words {
                         Text(wordDiff(comparison)).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -225,7 +237,7 @@ struct UtilityWorkbenchView: View {
                     // Text laid out the whole result on the main thread: 100 KB of
                     // pretty JSON took 25 s to appear and 296 KB never drew.
                     LauncherOutputText(text: result.text, label: model.command.title + " result", fontSize: 12, wraps: false)
-                        .padding(6).frame(height: 210).toolSurface(.input, cornerRadius: 10)
+                        .padding(6).frame(minHeight: 160, maxHeight: .infinity).toolSurface(.input, cornerRadius: 10)
                 }
             } else if !result.status.isEmpty {
                 Text(result.status).font(.callout).foregroundStyle(BoxTheme.secondaryText)
@@ -405,7 +417,7 @@ private struct SnippetLibraryMenu: View {
                     Button(snippet.name) { onSelect(snippet) }
                 }
                 if store.snippets.isEmpty { Text("Save your first snippet below") }
-            }.fixedSize()
+            }.toolMenuButton()
         }
     }
 }

@@ -1,6 +1,14 @@
 import Foundation
 
 enum MathTool {
+    /// A finite number whose commas, if any, group thousands.
+    static func number(_ text: String) -> Double? {
+        if text.contains(",") {
+            guard LauncherQuickAnswer.match(#"^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$"#, text) != nil else { return nil }
+        }
+        return Double(text.replacingOccurrences(of: ",", with: "")).flatMap { $0.isFinite ? $0 : nil }
+    }
+
     static func display(_ value: Double) -> String { value == 0 ? "0" : String(format: "%.15g", locale: Locale(identifier: "en_US_POSIX"), value) }
     static func calculate(_ input: String) throws -> WorkbenchResult {
         guard input.utf8.count <= 4_096 else { throw UtilityError("Keep expressions within 4 KB.") }
@@ -81,9 +89,48 @@ enum UnitTool {
         .init(name: "s", dimension: "Duration", scale: 1), .init(name: "ms", dimension: "Duration", scale: 0.001), .init(name: "min", dimension: "Duration", scale: 60), .init(name: "h", dimension: "Duration", scale: 3600), .init(name: "day", dimension: "Duration", scale: 86400), .init(name: "week", dimension: "Duration", scale: 604800),
         .init(name: "m/s", dimension: "Speed", scale: 1), .init(name: "km/h", dimension: "Speed", scale: 1/3.6), .init(name: "mph", dimension: "Speed", scale: 0.44704), .init(name: "knot", dimension: "Speed", scale: 1852/3600)
     ]
+    /// A number on its own or with its unit: "5", "1,500 m", "72°F".
+    static func reading(_ input: String) -> (value: Double, unit: String?)? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.utf8.count <= 128 else { return nil }
+        if let value = MathTool.number(text) { return (value, nil) }
+        guard let parts = LauncherQuickAnswer.match(#"^([-+]?[\d.,]+)\s*([a-zA-Z°/]+)$"#, text),
+              let value = MathTool.number(parts[0]), let unit = name(for: parts[1]) else { return nil }
+        return (value, unit)
+    }
+
+    static func name(for spelling: String) -> String? { spellings[spelling.lowercased()] }
+
+    /// The unit people usually want next to this one.
+    static func counterpart(of name: String) -> String {
+        let pairs = [["km", "mi"], ["m", "ft"], ["cm", "in"], ["kg", "lb"], ["g", "oz"], ["°C", "°F"], ["MB", "MiB"], ["GB", "GiB"], ["km/h", "mph"], ["h", "min"]]
+        if let pair = pairs.first(where: { $0.contains(name) }) { return pair[0] == name ? pair[1] : pair[0] }
+        let dimension = units.first { $0.name == name }?.dimension
+        return units.first { $0.dimension == dimension && $0.name != name }?.name ?? name
+    }
+
+    /// Everyday spellings for the units the converter knows, matched without case.
+    private static let spellings: [String: String] = {
+        var names = [String: String]()
+        for unit in units where unit.name != "bit" { names[unit.name.lowercased()] = unit.name }
+        let everyday: [String: [String]] = [
+            "m": ["meter", "meters", "metre", "metres"], "km": ["kilometer", "kilometers", "kilometre", "kilometres", "kms"],
+            "cm": ["centimeter", "centimeters", "centimetre", "centimetres"], "mm": ["millimeter", "millimeters", "millimetre", "millimetres"],
+            "in": ["inch", "inches"], "ft": ["foot", "feet"], "yd": ["yard", "yards"], "mi": ["mile", "miles"],
+            "kg": ["kilogram", "kilograms", "kilo", "kilos"], "g": ["gram", "grams"], "lb": ["lbs", "pound", "pounds"], "oz": ["ounce", "ounces"],
+            "°C": ["c", "celsius"], "°F": ["f", "fahrenheit"], "K": ["kelvin"],
+            "B": ["byte", "bytes"], "bit": ["bit", "bits"], "s": ["sec", "secs", "second", "seconds"], "ms": ["millisecond", "milliseconds"],
+            "min": ["mins", "minute", "minutes"], "h": ["hr", "hrs", "hour", "hours"], "day": ["d", "days"], "week": ["weeks"],
+            "km/h": ["kph", "kmh"], "knot": ["knots", "kn"]
+        ]
+        for (unit, spelled) in everyday { for name in spelled { names[name] = unit } }
+        return names
+    }()
+
     static func convert(_ input: String, from: String, to: String) throws -> WorkbenchResult {
-        guard let value = Double(input.trimmingCharacters(in: .whitespacesAndNewlines)), value.isFinite else { throw UtilityError("Enter a finite number, without a unit or thousands separators.") }
-        guard let a = units.first(where: { $0.name == from }), let b = units.first(where: { $0.name == to }), a.dimension == b.dimension else { throw UtilityError("Choose two units of the same kind.") }
+        guard let written = reading(input) else { throw UtilityError("Enter a number, with or without a unit, such as 5 or 5 km.") }
+        let value = written.value
+        guard let a = units.first(where: { $0.name == written.unit ?? from }), let b = units.first(where: { $0.name == to }), a.dimension == b.dimension else { throw UtilityError("Choose two units of the same kind.") }
         let base = value * a.scale + a.offset
         guard a.dimension != "Temperature" || base >= -1e-10 else { throw UtilityError("Temperature cannot be below absolute zero.") }
         let converted = (base - b.offset) / b.scale

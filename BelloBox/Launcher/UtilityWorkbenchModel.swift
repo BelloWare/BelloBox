@@ -21,7 +21,12 @@ final class UtilityWorkbenchModel: ObservableObject {
     let selection: TextSelection
     let inputNotice: String?
     let snippets: SnippetStore
-    @Published var input: String { didSet { schedule() } }
+    @Published var input: String {
+        didSet {
+            adoptWrittenUnit()
+            schedule()
+        }
+    }
     @Published var utilityOptions: [String: String] = [:] { didSet { schedule() } }
     @Published var secondInput = "" { didSet { schedule() } }
     @Published var jsonMode = "Pretty-print" { didSet { schedule() } }
@@ -73,12 +78,27 @@ final class UtilityWorkbenchModel: ObservableObject {
         if command == .jsonLines && trimmed.hasPrefix("[") { utilityOptions["mode"] = "Array → Lines" }
         if command == .envFile && trimmed.hasPrefix("{") { utilityOptions["mode"] = "JSON → Env" }
         if command == .plist && trimmed.hasPrefix("{") { utilityOptions["mode"] = "JSON → Plist" }
+        adoptWrittenUnit()
         if command == .snippets && input.isEmpty { input = "Hello {{name}},\n\n{{selection}}" }
         if command == .convert && !input.isEmpty {
             fromFormat = DataConversion.detectFormat(input)
             if fromFormat != .json { toFormat = .json }
             if fromFormat == .csv && input.contains("\t") && !input.contains(",") { delimiter = "\t" }
         }
+    }
+    /// "5 km" already says what to convert from.
+    private func adoptWrittenUnit() {
+        guard command == .units, let unit = UnitTool.reading(input)?.unit, unit != utilityOptions["from"] else { return }
+        utilityOptions["from"] = unit
+        let dimension = { (name: String?) in UnitTool.units.first { $0.name == name }?.dimension }
+        if utilityOptions["to"] == unit || dimension(utilityOptions["to"]) != dimension(unit) {
+            utilityOptions["to"] = UnitTool.counterpart(of: unit)
+        }
+    }
+    /// Choosing a unit in the menu replaces the one written in the text.
+    func dropWrittenUnit() {
+        guard command == .units, let written = UnitTool.reading(input), written.unit != nil else { return }
+        input = MathTool.display(written.value)
     }
     var canReplace: Bool { selection.pid != nil && !output.isEmpty && !busy && error == nil }
     var output: String { result?.text ?? "" }

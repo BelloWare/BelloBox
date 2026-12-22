@@ -125,14 +125,14 @@ can use copy followed by **Use Clipboard**.
 | Regex Tester | Live ICU matches, capture groups, highlighting, extraction, and replacement. |
 | URL & Query Editor | Edit scheme, host, port, path, fragment, and repeated query parameters without dropping flag parameters. |
 | Timestamp Converter | Unix seconds/milliseconds, ISO dates, time zones, and differences between two times. |
-| Cron Schedule | Standard five-field cron, names/ranges/steps, and the next five runs in a chosen time zone, including daylight-saving transitions. |
+| Cron Schedule | Standard five-field cron, names/ranges/steps, a plain-language summary when the schedule has an exact one, and the next five runs in a chosen time zone, including daylight-saving transitions. |
 | Convert JSON, YAML & CSV | Convert structured data, choose a CSV delimiter, and preview rows as a table. |
 | Snippets & Templates | Save local templates and fill custom fields plus `{{selection}}`, `{{date}}`, `{{timestamp}}`, and `{{uuid}}`. |
 | HTTP & cURL | Import a literal cURL command, edit URL/method/headers/body, and explicitly choose **Send**. Inspect responses and redirects; cancel in-flight requests. |
 | Developer Generators | UUIDs, secure random strings, Unix timestamps, and synthetic records in line, JSON, or CSV form. |
 
 | Calculator | Arithmetic, powers, parentheses, constants, and functions; radians and 15 significant digits. |
-| Unit Converter | Length, mass, temperature, data, duration, and speed; compatible unit pickers and a swap action. |
+| Unit Converter | Length, mass, temperature, data, duration, and speed. Type or select "5 km" or "72 °F" and the units are picked for you; compatible unit pickers and a swap action. |
 | Number Base Converter | Exact binary/octal/decimal/hex integers, including values beyond 64 bits (up to 256 input digits). |
 | Color Converter | HEX/RGB/HSL, alpha, and a live sRGB swatch. |
 | Contrast Checker | Text/background sample and unrounded WCAG AA/AAA thresholds for normal and large text. |

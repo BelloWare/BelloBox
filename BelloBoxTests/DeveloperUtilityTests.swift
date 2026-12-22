@@ -312,4 +312,26 @@ private final class UtilityHTTPProtocol: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+
+    func testCronSchedulesReadAsSentencesOnlyWhenTheyAreExact() throws {
+        for (expression, expected) in [
+            ("*/15 9-17 * * MON-FRI", "Every 15 minutes from 09:00 to 17:45, Monday to Friday"),
+            ("@daily", "At 00:00, every day"), ("30 9 * * 1,3", "At 09:30, on Monday and Wednesday"),
+            ("0 9,17 1 * *", "At 09:00 and 17:00, on day 1 of the month"), ("@yearly", "At 00:00, on day 1 of the month, in January"),
+            ("* * * * *", "Every minute, every day"), ("* 9 * * *", "Every minute from 09:00 to 09:59, every day"),
+            ("5 * * * *", "Every hour at 5 minutes past, every day"), ("0 */6 * 3-5 *", "At 00:00, 06:00, 12:00 and 18:00, every day, March to May"),
+            ("0 */2 * * *", "Every 2 hours on the hour, every day"), ("0 9 7 * SUN", "At 09:00, on day 7 of the month or on Sunday"),
+            ("0 8-18 1-7 * *", "Every hour on the hour from 08:00 to 18:00, on days 1 to 7 of the month")
+        ] { XCTAssertEqual(try CronSchedule(expression).summary, expected, expression) }
+        for expression in ["7,9,40 1,5,9 * * *", "*/7 * * * *", "0 9 */2 * 1", "0 9 */2 * *", "*/15 1,9 * * *"] {
+            XCTAssertNil(try CronSchedule(expression).summary, expression)
+        }
+        XCTAssertTrue(try CronSchedule("*/7 * * * *").explanation.hasPrefix("Minutes: every 7"))
+    }
+
+    func testDurationsForReadingUseTheLargestSensibleUnit() {
+        for (seconds, expected) in [(0.0, "0 seconds"), (1.9, "1 second"), (119, "119 seconds"), (120, "2 minutes"), (7_300, "2 hours"), (2_032_051, "23 days"), (-5, "0 seconds")] {
+            XCTAssertEqual(DeveloperTime.roughly(seconds), expected)
+        }
+    }
 }

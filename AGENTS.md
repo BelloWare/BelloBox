@@ -317,6 +317,10 @@ seeds isolated locations for both the window and the palette, and
 responder; neither enables a real provider.
 
 Full developer tools live in `Launcher/UtilityWorkbenchWindowController.swift`.
+Their result fills the height that is left, and `UtilityWorkbenchView.lastResult`
+stays on screen while the next one is worked out (Copy and Replace still wait).
+`UnitTool.reading` accepts a written unit ("5 km"); it sets the From menu until the
+user picks another. `CronSchedule.summary` is nil unless a short sentence is exact.
 `UtilityWorkbenchWindows` owns independent windows outside palette lifetime.
 All 51 developer tools stay open across outside clicks, focus changes and later
 shortcuts, with standard close/minimize controls and native glass styling.
@@ -569,6 +573,10 @@ Tests:
 ```bash
 ./scripts/run-tests.sh
 ```
+
+When splitting the suites over parallel processes, run `DialogPresentationTests`,
+`AdditionalUtilityTests` and `RecordingEngineE2ETests` alone afterwards: they need
+native save panels, an undisturbed clipboard and real-time recording.
 
 ## Release Process
 

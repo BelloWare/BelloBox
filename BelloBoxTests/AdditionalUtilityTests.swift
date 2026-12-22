@@ -34,6 +34,9 @@ final class AdditionalUtilityTests: XCTestCase {
         XCTAssertEqual(try run(.units, "1024", ["from": "KiB", "to": "MiB"]).text, "1 MiB")
         XCTAssertEqual(try run(.units, "1", ["from": "MB", "to": "B"]).text, "1000000 B")
         XCTAssertThrowsError(try run(.units, "1", ["from": "kg", "to": "m"]))
+        XCTAssertEqual(try run(.units, "1,500 m", ["from": "KiB", "to": "km"]).text, "1.5 km")
+        XCTAssertEqual(try run(.units, "212°F", ["from": "°F", "to": "°C"]).text, "100 °C")
+        for text in ["5 parsecs", "1,50 m", "km", "5 km 3"] { XCTAssertThrowsError(try run(.units, text, ["from": "m", "to": "km"]), text) }
         XCTAssertThrowsError(try run(.units, "-274", ["from": "°C", "to": "K"]))
     }
     func testRadixConversionBeyondDoubleAndUInt64() throws {
@@ -257,5 +260,27 @@ final class AdditionalUtilityWorkflowTests: XCTestCase {
         tool.utilityOptions["pointer"] = "/users/0/name"
         for _ in 0..<100 where tool.busy { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertEqual(tool.output, "\"Ada\"")
+    }
+
+    @MainActor
+    func testAUnitWrittenInTheTextSetsTheMenusUntilOneIsChosen() {
+        let selection = TextSelection(text: "5 km", anchorRect: nil, appName: nil, bundleID: nil, pid: nil)
+        let model = UtilityWorkbenchModel(command: .units, selection: selection, snippets: SnippetStore())
+        XCTAssertEqual(model.utilityOptions["from"], "km")
+        XCTAssertEqual(model.utilityOptions["to"], "mi")
+        model.input = "3 miles"
+        XCTAssertEqual(model.utilityOptions["from"], "mi")
+        XCTAssertEqual(model.utilityOptions["to"], "km", "The target must not be the unit itself")
+        model.input = "72 °F"
+        XCTAssertEqual(model.utilityOptions["to"], "°C")
+        model.dropWrittenUnit()
+        XCTAssertEqual(model.input, "72")
+        XCTAssertEqual(model.utilityOptions["from"], "°F")
+        XCTAssertEqual(LauncherCommand.suggestions(for: "60 km/h").first, .units)
+        for text in ["5", "5 apples", "km"] { XCTAssertNotEqual(LauncherCommand.suggestions(for: text).first, .units, text) }
+        for unit in UnitTool.units {
+            XCTAssertNotEqual(UnitTool.counterpart(of: unit.name), unit.name)
+            XCTAssertEqual(UnitTool.name(for: unit.name), unit.name)
+        }
     }
 }

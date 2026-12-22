@@ -30,6 +30,17 @@ enum DeveloperTime {
     }
 }
 
+extension DeveloperTime {
+    /// A length of time for reading, not for arithmetic: "23 days", "2 hours".
+    static func roughly(_ seconds: TimeInterval) -> String {
+        for (unit, length) in [("day", 86_400.0), ("hour", 3_600), ("minute", 60)] where seconds >= length * 2 {
+            return "\(Int(min(seconds / length, 1e9))) \(unit)s"
+        }
+        let whole = Int(max(0, seconds))
+        return "\(whole) second\(whole == 1 ? "" : "s")"
+    }
+}
+
 struct CronSchedule {
     struct Field {
         let values: Set<Int>
@@ -75,9 +86,63 @@ struct CronSchedule {
         }
     }
 
+    /// The schedule in words, or nothing when no short sentence is exact.
+    var summary: String? {
+        guard let time = timeSummary, let day = daySummary else { return nil }
+        let months = fields[3].values.sorted()
+        let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        let month = months.count == 12 ? "" : Self.isRun(months)
+            ? ", \(monthNames[months[0] - 1]) to \(monthNames[months.last! - 1])" : ", in " + Self.list(months.map { monthNames[$0 - 1] })
+        return time + day + month
+    }
+
+    private var timeSummary: String? {
+        let minutes = fields[0].values.sorted(), hours = fields[1].values.sorted()
+        func clock(_ hour: Int, _ minute: Int) -> String { String(format: "%02d:%02d", hour, minute) }
+        if minutes.count * hours.count <= 4 {
+            return "At " + Self.list(hours.flatMap { hour in minutes.map { clock(hour, $0) } })
+        }
+        let window = hours.count == 24 ? "" : " from \(clock(hours[0], minutes[0])) to \(clock(hours.last!, minutes.last!))"
+        if minutes.count > 1 {
+            guard let step = Self.step(minutes, of: 60), hours.last! - hours[0] == hours.count - 1 else { return nil }
+            return (step == 1 ? "Every minute" : "Every \(step) minutes") + window
+        }
+        let past = minutes[0] == 0 ? "on the hour" : "at \(minutes[0]) minute\(minutes[0] == 1 ? "" : "s") past"
+        if hours.count == 24 || Self.isRun(hours) { return "Every hour \(past)" + window }
+        return Self.step(hours, of: 24).map { "Every \($0) hours \(past)" }
+    }
+
+    private var daySummary: String? {
+        let days = fields[2].values.sorted(), week = fields[4].values.sorted()
+        let names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let weekday = Self.isRun(week) ? "\(names[week[0]]) to \(names[week.last!])" : "on " + Self.list(week.map { names[$0] })
+        let monthDay: String? = Self.isRun(days) ? "on days \(days[0]) to \(days.last!) of the month"
+            : days.count <= 6 ? "on day\(days.count == 1 ? "" : "s") \(Self.list(days.map(String.init))) of the month" : nil
+        switch (days.count == 31, week.count == 7) {
+        case (true, true): return ", every day"
+        case (true, false): return ", " + weekday
+        case (false, true): return monthDay.map { ", " + $0 }
+        case (false, false):
+            guard !fields[2].wildcard, !fields[4].wildcard else { return nil }
+            return monthDay.map { ", \($0) or \(weekday)" }
+        }
+    }
+
+    /// Three or more values without a gap.
+    private static func isRun(_ values: [Int]) -> Bool { values.count > 2 && values.last! - values[0] == values.count - 1 }
+    /// The step of values that divide the whole cycle evenly, starting at zero.
+    private static func step(_ values: [Int], of cycle: Int) -> Int? {
+        guard values.count > 1, cycle % values.count == 0 else { return nil }
+        let step = cycle / values.count
+        return values == Array(stride(from: 0, to: cycle, by: step)) ? step : nil
+    }
+    private static func list(_ items: [String]) -> String {
+        items.count < 2 ? items.joined() : items.dropLast().joined(separator: ", ") + " and " + items.last!
+    }
+
     var explanation: String {
         let names = ["Minutes", "Hours (24-hour)", "Days of month", "Months", "Days of week (0 = Sunday)"]
-        return zip(names, fields).map { name, field in
+        return (summary.map { $0 + ".\n\n" } ?? "") + zip(names, fields).map { name, field in
             name + ": " + (field.source == "*" ? "every value" : field.source.hasPrefix("*/") ? "every \(field.source.dropFirst(2))" : field.source)
         }.joined(separator: "\n") + (!fields[2].wildcard && !fields[4].wildcard ? "\nRuns when either day-of-month or day-of-week matches." : "")
     }

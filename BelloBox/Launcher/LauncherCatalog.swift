@@ -139,6 +139,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
             if text.contains("/"), (try? SecurityUtility.subnet(text)) != nil { return [.subnet] }
             if (try? SemanticVersion(text)) != nil { return [.semver] }
 
+            if UnitTool.reading(text)?.unit != nil { return [.units, .calculator] }
             if TimestampSummary.make(from: text) != nil { return [.worldClock, .time] }
             if (try? CronSchedule(text)) != nil { return [.cron] }
         }

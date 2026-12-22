@@ -83,7 +83,7 @@ enum JWTInspector {
                         times.append("\(label): invalid numeric date"); continue
                     }
                     let date = Date(timeIntervalSince1970: seconds)
-                    let relative = key == "exp" ? (date <= now ? " · expired" : " · in \(Int(date.timeIntervalSince(now))) seconds") : ""
+                    let relative = key == "exp" ? (date <= now ? " · expired \(DeveloperTime.roughly(now.timeIntervalSince(date))) ago" : " · in \(DeveloperTime.roughly(date.timeIntervalSince(now)))") : ""
                     times.append("\(label): \(formatter.string(from: date))\(relative)")
                 }
             }
