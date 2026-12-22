@@ -41,6 +41,9 @@ final class CaptureOverlayController {
     /// Called with the stitched document after a scroll-to-capture session finishes. The
     /// overlay has already been torn down by then.
     var onScrollCaptureFinished: ((ScreenshotDocument) -> Void)?
+    /// Set to take the selected pixels instead of opening the editor. The overlay has
+    /// already been torn down when it is called.
+    var onPick: ((ScreenshotDocument, CGRect) -> Void)?
 
     private struct ScrollCaptureState {
         let engine: ScrollCaptureEngine
@@ -235,7 +238,7 @@ final class CaptureOverlayController {
             do {
                 captured = try await self.screenCaptureService.captureDisplaySnapshots(
                     options: CaptureOptions(
-                        includeCursor: self.settings.screenshotIncludeCursor,
+                        includeCursor: self.onPick == nil && self.settings.screenshotIncludeCursor,
                         hideBelloBoxWindows: true,
                         delayAfterHidingOverlays: self.snapshotDelay
                     )
@@ -470,7 +473,11 @@ final class CaptureOverlayController {
 
         switch purpose {
         case .screenshot:
-            showScreenshotEditor(for: selection, in: selectedView)
+            if let onPick {
+                deliver(selection, to: onPick)
+            } else {
+                showScreenshotEditor(for: selection, in: selectedView)
+            }
         case let .recording(initialOptions, onRecord):
             selectedView.showRecordingOptions(
                 settings: settings,
@@ -485,6 +492,19 @@ final class CaptureOverlayController {
                     self?.cancelFromUser()
                 }
             )
+        }
+    }
+
+    /// Cuts the selection from the frozen displays, closes the overlay, and hands it on.
+    private func deliver(_ selection: CaptureSelection, to receive: (ScreenshotDocument, CGRect) -> Void) {
+        let result = Result {
+            try screenCaptureService.document(fromSnapshots: snapshots, cocoaRect: selection.cocoaRect, source: screenshotSource(for: selection))
+        }
+        let reportError = onError
+        cancel()
+        switch result {
+        case .success(let document): receive(document, selection.cocoaRect)
+        case .failure(let error): reportError?(error.localizedDescription)
         }
     }
 

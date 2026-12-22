@@ -155,7 +155,7 @@ struct LauncherPreview: Equatable {
                             Action(symbol: "hand.raised", text: "Nothing is sent until you choose an action"),
                             Action(symbol: "text.alignleft", text: "\(text.count.formatted()) characters selected")
                         ]))
-        case .generate, .screenshot, .scrollCapture, .recording, .transcribe, .videoToGIF, .settings, .home:
+        case .generate, .screenshot, .screenText, .scrollCapture, .recording, .transcribe, .videoToGIF, .settings, .home:
             return staticPreview(for: command, context: context)
         case .textTools:
             return Self(title: "Text at a glance", subtitle: "Case, encoding, hashes, and line tools",
@@ -181,7 +181,7 @@ struct LauncherPreview: Equatable {
                 Action(symbol: "curlybraces", text: "Starts from a template with {{name}} and {{selection}}"),
                 snippetCountAction(context.snippetCount)
             ]))
-        case .generate, .screenshot, .scrollCapture, .recording, .transcribe, .videoToGIF, .settings, .home:
+        case .generate, .screenshot, .screenText, .scrollCapture, .recording, .transcribe, .videoToGIF, .settings, .home:
             return staticPreview(for: command, context: context)
         }
     }
@@ -190,7 +190,7 @@ struct LauncherPreview: Equatable {
         let subtitle: String
         switch command {
         case .generate: subtitle = "The selection is not needed"
-        case .screenshot, .scrollCapture: subtitle = "Stays on this Mac · needs Screen Recording permission"
+        case .screenshot, .screenText, .scrollCapture: subtitle = "Stays on this Mac · needs Screen Recording permission"
         case .recording: subtitle = "MOV or silent GIF · needs Screen Recording permission"
         case .transcribe: subtitle = "Microphone · OpenAI-compatible gateway"
         case .videoToGIF: subtitle = "Converts locally · you choose the file"
@@ -231,6 +231,8 @@ struct LauncherPreview: Equatable {
         case .screenshot: return [Action(symbol: "camera.viewfinder", text: "Capture an area, window, or screen"),
                                   Action(symbol: "pencil.tip", text: "Annotate, mask, erase, and crop, then copy or save"),
                                   Action(symbol: "text.viewfinder", text: "Read text with local OCR")]
+        case .screenText: return [Action(symbol: "text.viewfinder", text: "Drag over text in an image, a video, or any app"),
+                                  Action(symbol: "qrcode", text: "Point at a QR code to copy what it holds")]
         case .scrollCapture: return [Action(symbol: "arrow.down.doc", text: "Select an area, then scroll it yourself or auto-scroll"),
                                      Action(symbol: "rectangle.stack", text: "Frames are stitched into one tall image"),
                                      Action(symbol: "magnifyingglass", text: "Review at fit, fit width, or 100%")]

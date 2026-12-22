@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Coordinates the whole selection → toolbar → popup flow: listens for
@@ -40,6 +41,7 @@ final class SelectionOverlayController: NSObject {
     private var popupOnDismiss: (() -> Void)?
     private var screenshotOverlayEditorController: ScreenshotOverlayEditorController?
     private var captureOverlayController: CaptureOverlayController?
+    private var screenTextHUD: (panel: ScreenTextHUDPanel, model: ScreenTextHUDModel, resizing: AnyCancellable)?
     private var toolbarDismissMonitor: Any?
     private var conversionProgress: RecordingConversionProgress?
 
@@ -77,6 +79,9 @@ final class SelectionOverlayController: NSObject {
         }
         monitor.onScreenshotHotkey = { [weak self] in
             self?.triggerScreenshotShortcut()
+        }
+        monitor.onScreenTextHotkey = { [weak self] in
+            self?.triggerScreenText()
         }
         monitor.onRecordingHotkey = { [weak self] in
             self?.triggerRecording()
@@ -161,6 +166,14 @@ final class SelectionOverlayController: NSObject {
         monitor.screenshotHotkey = hotkey
     }
 
+    func setScreenTextHotkeyEnabled(_ enabled: Bool) {
+        monitor.screenTextHotkeyEnabled = enabled
+    }
+
+    func setScreenTextHotkey(_ hotkey: GlobalHotkey) {
+        monitor.screenTextHotkey = hotkey
+    }
+
     func setRecordingHotkeyEnabled(_ enabled: Bool) {
         monitor.recordingHotkeyEnabled = enabled
     }
@@ -191,6 +204,8 @@ final class SelectionOverlayController: NSObject {
         monitor.hotkey = settings.globalHotkey
         monitor.screenshotHotkeyEnabled = settings.screenshotHotkeyEnabled
         monitor.screenshotHotkey = settings.screenshotHotkey
+        monitor.screenTextHotkeyEnabled = settings.screenTextHotkeyEnabled
+        monitor.screenTextHotkey = settings.screenTextHotkey
         monitor.recordingHotkeyEnabled = settings.recordingHotkeyEnabled
         monitor.recordingHotkey = settings.recordingHotkey
         monitor.appShortcuts = settings.appShortcuts
@@ -327,6 +342,7 @@ final class SelectionOverlayController: NSObject {
             case .scrolling?: beginScrollingAreaCapture(anchorRect: nil)
             case nil: command == .scrollCapture ? triggerScrollingScreenshotCapture() : triggerScreenshotCapture()
             }
+        case .screenText: triggerScreenText(snapshotDelay: 0.2)
         case .recording: triggerRecording(options: context.recording)
         case .videoToGIF: openVideoToGIF(options: context.videoToGIF?.options, chooseFile: context.videoToGIF?.chooseFile ?? false)
         // Open with what the palette was previewing (instant, reference, and
@@ -974,6 +990,79 @@ final class SelectionOverlayController: NSObject {
         beginUnifiedScreenshotCapture(anchorRect: nil)
     }
 
+    // MARK: Copy Text from Screen
+
+    /// Pick an area, read it on this Mac, and put its text on the clipboard.
+    func triggerScreenText(snapshotDelay: TimeInterval = CaptureOverlayController.defaultSnapshotDelay) {
+        guard WindowDialogPresenter.canStartCapture() else { return }
+        guard !isCaptureSurfaceActive else { NSSound.beep(); return }
+        hideToolbar(animated: false)
+        closeScreenTextHUD()
+        guard ScreenCapturePermission.isTrusted else {
+            _ = ScreenCapturePermission.requestPrompt()
+            showScreenTextHUD(beside: CGRect(origin: NSEvent.mouseLocation, size: .zero)).showPermissionNeeded()
+            return
+        }
+        hidePopup(animated: false)
+        captureOverlayController?.cancel()
+        let controller = CaptureOverlayController(screenCaptureService: screenCaptureService, settings: settings, macOCRService: macOCRService)
+        captureOverlayController = controller
+        controller.onPick = { [weak self] document, area in
+            self?.captureOverlayController = nil
+            self?.copyText(in: document, beside: area)
+        }
+        controller.beginScreenshot(
+            policy: .any,
+            snapshotDelay: snapshotDelay,
+            onError: { [weak self] message in
+                self?.captureOverlayController = nil
+                self?.showScreenshotError(message, anchorRect: nil)
+            },
+            onCancel: { [weak self] in self?.captureOverlayController = nil }
+        )
+    }
+
+    private func copyText(in document: ScreenshotDocument, beside area: CGRect, pasteboard: NSPasteboard = .general) {
+        var options = OCROptions.default
+        options.recognitionLevel = settings.ocrRecognitionLevel
+        options.languageHints = settings.ocrLanguageHints
+        options.usesLanguageCorrection = settings.ocrUseLanguageCorrection
+        showScreenTextHUD(beside: area)
+            .start(document, reader: ScreenTextReader(ocr: macOCRService), options: options, pasteboard: pasteboard)
+    }
+
+    @discardableResult
+    private func showScreenTextHUD(beside area: CGRect) -> ScreenTextHUDModel {
+        closeScreenTextHUD()
+        let model = ScreenTextHUDModel()
+        model.onClose = { [weak self] in self?.closeScreenTextHUD() }
+        model.onEdit = { [weak self] text in
+            self?.closeScreenTextHUD()
+            self?.showTextToolsPopup(for: TextSelection(text: text, anchorRect: nil, appName: nil, bundleID: nil, pid: nil))
+        }
+        model.onOpenLink = { [weak self] url in
+            self?.closeScreenTextHUD()
+            NSWorkspace.shared.open(url)
+        }
+        model.onRetry = { [weak self] in self?.triggerScreenText() }
+        model.onOpenPermission = { [weak self] in
+            self?.closeScreenTextHUD()
+            ScreenCapturePermission.openSettings()
+        }
+        let panel = ScreenTextHUDPanel(model: model, settings: settings)
+        let resizing = model.$state.receive(on: RunLoop.main).sink { [weak panel] _ in panel?.place(beside: area) }
+        panel.place(beside: area)
+        panel.orderFrontRegardless()
+        screenTextHUD = (panel, model, resizing)
+        return model
+    }
+
+    private func closeScreenTextHUD() {
+        screenTextHUD?.model.cancel()
+        screenTextHUD?.panel.orderOut(nil)
+        screenTextHUD = nil
+    }
+
     private func beginUnifiedScreenshotCapture(
         anchorRect: CGRect?,
         policy: CaptureSelectionPolicy = .any,
@@ -1216,6 +1305,17 @@ final class SelectionOverlayController: NSObject {
         }
         if let text = env["BELLOBOX_E2E_QR_TEXT"] {
             showQRPopup(for: TextSelection(text: text, anchorRect: nil, appName: nil, bundleID: nil, pid: nil))
+            return
+        }
+        // Reads an image file as if it had been selected, onto a private clipboard.
+        if let path = env["BELLOBOX_E2E_SCREEN_TEXT"], let screen = NSScreen.main {
+            let area = CGRect(x: screen.frame.midX - 200, y: screen.frame.midY, width: 400, height: 160)
+            if let image = Self.cgImage(at: path) {
+                copyText(in: ScreenshotDocument(baseImage: image, scale: 2, source: .importedClipboard), beside: area,
+                         pasteboard: NSPasteboard(name: .init("BelloBox.ScreenTextPreview")))
+            } else {
+                showScreenTextHUD(beside: area).showPermissionNeeded()
+            }
             return
         }
         if let text = env["BELLOBOX_E2E_TEXT_TOOLS_TEXT"] {

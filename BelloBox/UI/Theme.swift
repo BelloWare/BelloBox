@@ -80,7 +80,7 @@ extension LauncherCommand {
             }
         }
         switch self {
-        case .screenshot, .scrollCapture, .recording, .videoToGIF: return .capture
+        case .screenshot, .screenText, .scrollCapture, .recording, .videoToGIF: return .capture
         case .json, .convert: return .data
         case .time, .cron, .generate, .worldClock: return .numbers
         case .url, .http, .jwt: return .network

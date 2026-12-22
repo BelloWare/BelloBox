@@ -36,6 +36,9 @@ struct BelloBoxApp: App {
         Button("Capture Screenshot…") {
             appDelegate.overlay?.triggerScreenshotCapture()
         }
+        Button("Copy Text from Screen…") {
+            appDelegate.overlay?.triggerScreenText(snapshotDelay: 0.2)
+        }
         Button("Capture Scrolling Screenshot…") {
             appDelegate.overlay?.triggerScrollingScreenshotCapture()
         }
@@ -159,6 +162,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        settings.$screenTextHotkeyEnabled
+            .receive(on: RunLoop.main)
+            .sink { [weak overlay] enabled in overlay?.setScreenTextHotkeyEnabled(enabled) }
+            .store(in: &cancellables)
+
+        Publishers.CombineLatest(settings.$screenTextHotkeyKeyCode, settings.$screenTextHotkeyModifiersRawValue)
+            .receive(on: RunLoop.main)
+            .sink { [weak overlay, weak settings] _, _ in
+                guard let settings else { return }
+                overlay?.setScreenTextHotkey(settings.screenTextHotkey)
+            }
+            .store(in: &cancellables)
+
         settings.$recordingHotkeyEnabled
             .receive(on: RunLoop.main)
             .sink { [weak overlay] enabled in overlay?.setRecordingHotkeyEnabled(enabled) }
@@ -275,7 +291,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onOpenTextTools: { [weak self] in self?.overlay?.openBlankTextTools() },
             onOpenWorldClock: { [weak self] in self?.showWorldClock() },
             onCheckForUpdates: { [weak self] in self?.checkForUpdates() },
-            onOpenTool: { [weak self] command in self?.overlay?.openLauncher(command: command) }
+            onOpenTool: { [weak self] command in
+                guard command == .screenText else { self?.overlay?.openLauncher(command: command); return }
+                self?.mainWindow.hide()
+                self?.overlay?.triggerScreenText(snapshotDelay: 0.2)
+            }
         )
     }
 

@@ -183,7 +183,7 @@ final class LauncherModel: ObservableObject {
         case .qr, .textTools: return 224
         case .ai: return 152
         case .recording: return 136
-        case .screenshot, .scrollCapture: return 116
+        case .screenshot, .screenText, .scrollCapture: return 116
         case .settings, .home: return 104
         case .transcribe: return 90
         case .videoToGIF: return 92
@@ -206,7 +206,7 @@ final class LauncherModel: ObservableObject {
         switch command {
         case .calculator, .units, .numberBase, .color, .contrast, .gradient, .markdown, .jsonPointer, .jsonFlatten, .jsonCode, .sqlInsert, .xmlJSON, .unicode, .stringEscape, .extract, .listSet, .semver, .subnet, .chmod, .hmac, .jsonSchema, .jsonMerge, .jsonRedact, .jsonLines, .csvExplore, .envFile, .plist, .sqlFormat, .httpHeaders, .cookies, .certificate, .sshKey, .uuidInspect, .bitwise, .statistics, .dateMath, .aspectRatio, .bezier, .boxShadow, .textTable: return true
         case .json, .compare, .jwt, .regex, .url, .time, .cron, .convert, .snippets, .http, .qr, .textTools: return true
-        case .generate, .ai, .screenshot, .scrollCapture, .recording, .videoToGIF, .transcribe, .worldClock, .settings, .home: return false
+        case .generate, .ai, .screenshot, .screenText, .scrollCapture, .recording, .videoToGIF, .transcribe, .worldClock, .settings, .home: return false
         }
     }
     var paletteSize: NSSize {
@@ -317,7 +317,7 @@ final class LauncherModel: ObservableObject {
             session = .textTools(TextToolsPopupViewModel(selection: selection, settings: settings, accessibility: AccessibilityService()))
         case .ai:
             session = .ai(LauncherAIPreview(text: selection.text, settings: settings))
-        case .screenshot, .scrollCapture:
+        case .screenshot, .screenText, .scrollCapture:
             session = .capture(LauncherCapturePreview(command: command, settings: settings))
         case .recording:
             session = .recording(LauncherRecordingPreview(options: settings.recordingOptions))

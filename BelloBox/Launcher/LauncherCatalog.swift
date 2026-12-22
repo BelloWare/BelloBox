@@ -4,7 +4,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
     case json, compare, jwt, regex, url, time, cron, convert, snippets, http, generate
     case calculator, units, numberBase, color, contrast, gradient, markdown, jsonPointer, jsonFlatten, jsonCode, sqlInsert, xmlJSON, unicode, stringEscape, extract, listSet, semver, subnet, chmod, hmac
     case jsonSchema, jsonMerge, jsonRedact, jsonLines, csvExplore, envFile, plist, sqlFormat, httpHeaders, cookies, certificate, sshKey, uuidInspect, bitwise, statistics, dateMath, aspectRatio, bezier, boxShadow, textTable
-    case ai, transcribe, screenshot, scrollCapture, recording, videoToGIF, worldClock, qr, textTools, settings, home
+    case ai, transcribe, screenshot, screenText, scrollCapture, recording, videoToGIF, worldClock, qr, textTools, settings, home
     var id: String { rawValue }
     var additionalTool: AdditionalUtilityKind? { AdditionalUtilityKind(rawValue: rawValue) }
     var isDeveloperTool: Bool { additionalTool != nil || [.json, .compare, .jwt, .regex, .url, .time, .cron, .convert, .snippets, .http, .generate].contains(self) }
@@ -25,6 +25,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         case .transcribe: return "Live Transcribe"
         case .ai: return "Ask AI"
         case .screenshot: return "Screenshot"
+        case .screenText: return "Copy Text from Screen"
         case .scrollCapture: return "Scrolling Screenshot"
         case .recording: return "Screen Recording"
         case .videoToGIF: return "Video to GIF"
@@ -60,6 +61,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         case .transcribe: return "Turn microphone speech into text and replay the audio"
         case .ai: return "Rewrite, explain, summarize, or ask about text"
         case .screenshot: return "Capture an area, window, or screen and annotate"
+        case .screenText: return "Select an area to copy its words or QR code"
         case .scrollCapture: return "Stitch a scrolling page into one tall image"
         case .recording: return "Record the screen with audio as a movie or GIF"
         case .videoToGIF: return "Turn a movie on this Mac into a trimmed, resized GIF"
@@ -86,6 +88,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         case .generate: return "number"
         case .ai: return "wand.and.stars"
         case .screenshot: return "camera.viewfinder"
+        case .screenText: return "text.viewfinder"
         case .scrollCapture: return "arrow.down.doc"
         case .recording: return "record.circle"
         case .transcribe: return "waveform"
@@ -111,6 +114,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         case .snippets: return "template boilerplate saved text variables insert"
         case .http: return "curl request api response rest headers post get endpoint"
         case .generate: return "generate uuid guid random password string test data fixture records"
+        case .screenText: return "ocr read extract grab image picture recognize scan barcode live text"
         case .videoToGIF: return "gif convert video movie mov mp4 animated export frames"
         case .transcribe: return "transcription microphone dictate dictation speech voice notes audio text meeting captions live"
         case .recording: return subtitle + " gif movie mov"

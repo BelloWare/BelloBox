@@ -47,6 +47,29 @@ struct ScreenshotHotkeyRecorderView: View {
     }
 }
 
+struct ScreenTextHotkeyRecorderView: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        HotkeyRecorderControl(
+            hotkey: settings.screenTextHotkey,
+            defaultHotkey: .defaultScreenText,
+            setHotkey: {
+                settings.setScreenTextHotkey($0)
+                settings.screenTextHotkeyEnabled = true
+            },
+            resetHotkey: {
+                settings.resetScreenTextHotkey()
+            },
+            isEnabled: settings.screenTextHotkeyEnabled,
+            activeRecorderID: settings.activeShortcutRecorderID,
+            setActiveRecorderID: {
+                settings.activeShortcutRecorderID = $0
+            }
+        )
+    }
+}
+
 struct RecordingHotkeyRecorderView: View {
     @ObservedObject var settings: AppSettings
 

@@ -9,9 +9,9 @@ enum HomeCategory: String, CaseIterable, Identifiable {
     }
     var commands: [LauncherCommand] {
         switch self {
-        case .overview: return [.screenshot, .recording, .ai, .transcribe, .worldClock, .json, .textTools, .qr, .snippets, .compare]
+        case .overview: return [.screenshot, .recording, .ai, .transcribe, .screenText, .worldClock, .json, .textTools, .qr, .snippets, .compare]
         case .developer: return LauncherCommand.allCases.filter(\.isDeveloperTool)
-        case .capture: return [.screenshot, .scrollCapture, .recording, .videoToGIF, .transcribe]
+        case .capture: return [.screenshot, .screenText, .scrollCapture, .recording, .videoToGIF, .transcribe]
         case .text: return [.ai, .transcribe, .textTools, .qr, .worldClock, .snippets, .compare]
         }
     }

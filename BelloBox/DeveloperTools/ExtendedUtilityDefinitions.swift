@@ -60,8 +60,8 @@ extension AdditionalUtilityKind {
                 inputLabel: "Cookie header or one Set-Cookie per line", example: "session=example; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3600",
                 options: [.init(id: "mode", label: "Header", choices: ["Set-Cookie", "Cookie"])])
         case .certificate:
-            return .init(title: "Certificate Inspector", subtitle: "Read a PEM certificate's subject, dates, and fingerprint", symbol: "checkmark.shield", group: .security,
-                inputLabel: "PEM certificates · inspection only, no trust evaluation", example: CertificateTool.example)
+            return .init(title: "Certificate Inspector", subtitle: "See when a certificate expires, its names, and issuer", symbol: "checkmark.shield", group: .security,
+                inputLabel: "PEM certificates · read on this Mac, trust not checked", example: CertificateTool.example)
         case .sshKey:
             return .init(title: "SSH Public Key Inspector", subtitle: "Read an OpenSSH public key and its fingerprint", symbol: "key.viewfinder", group: .security,
                 inputLabel: "OpenSSH public key · private keys are not accepted", example: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIjHzQuE4mVVNZ33vbXM4iAWWOlxbTI01lJAojWyBLpg example@belloware")

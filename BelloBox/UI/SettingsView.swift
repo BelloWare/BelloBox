@@ -209,6 +209,15 @@ struct SettingsView: View {
                 Toggle("Auto-copy captured screenshot", isOn: $settings.screenshotAutoCopy)
             }
 
+            settingsSection("Copy Text from Screen", subtitle: "Drag over text or a QR code anywhere; it goes straight to your clipboard.", systemImage: "text.viewfinder") {
+                Toggle("Copy text from any app", isOn: $settings.screenTextHotkeyEnabled)
+                LabeledContent("Shortcut") {
+                    ScreenTextHotkeyRecorderView(settings: settings)
+                        .disabled(!settings.screenTextHotkeyEnabled)
+                }
+                helpText("Read on this Mac with Apple Vision. Reading quality and languages follow the OCR page.")
+            }
+
             settingsSection("Capture Behavior", subtitle: "These controls affect screenshot capture and scrolling screenshots.", systemImage: "rectangle.dashed") {
                 VStack(alignment: .leading, spacing: 8) {
                     captureHint("Hover", "Highlights the window under the pointer.")
@@ -577,7 +586,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .ai:
             return "Connect your AI and tune how each model responds across Bello Box."
         case .capture:
-            return "Configure screenshot shortcuts and the capture behavior users see before editing."
+            return "Shortcuts and options for screenshots and for copying text off the screen."
         case .recording:
             return "Set default recording options before choosing an area, window, or screen."
         case .ocr:

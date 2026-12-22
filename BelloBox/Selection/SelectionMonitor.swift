@@ -18,6 +18,7 @@ final class SelectionMonitor {
     private let boardHotkeyID: UInt32 = 1
     private let screenshotHotkeyID: UInt32 = 2
     private let recordingHotkeyID: UInt32 = 3
+    private let screenTextHotkeyID: UInt32 = 4
 
     var selectionMonitoringEnabled = true
     var hotkeyEnabled = true {
@@ -44,6 +45,18 @@ final class SelectionMonitor {
             refreshHotkeyRegistrationIfNeeded()
         }
     }
+    var screenTextHotkeyEnabled = false {
+        didSet {
+            guard screenTextHotkeyEnabled != oldValue else { return }
+            refreshHotkeyRegistrationIfNeeded()
+        }
+    }
+    var screenTextHotkey = GlobalHotkey.defaultScreenText {
+        didSet {
+            guard screenTextHotkey != oldValue else { return }
+            refreshHotkeyRegistrationIfNeeded()
+        }
+    }
     var recordingHotkeyEnabled = false {
         didSet {
             guard recordingHotkeyEnabled != oldValue else { return }
@@ -63,7 +76,7 @@ final class SelectionMonitor {
     }
     private var appBindings: [UInt32: AppShortcut] = [:]
     // Never recycle an event ID on edit. A queued press must not launch a different app.
-    private var nextAppID: UInt32 = 4
+    private var nextAppID: UInt32 = 5
     var onAppShortcut: ((AppShortcut) -> Void)?
     var onUnavailableApps: ((Set<String>) -> Void)?
     var hotkeysSuspended = false {
@@ -77,6 +90,7 @@ final class SelectionMonitor {
     var onHotkey: (() -> Void)?
     var onScreenshotHotkey: (() -> Void)?
     var onRecordingHotkey: (() -> Void)?
+    var onScreenTextHotkey: (() -> Void)?
 
     init(accessibility: AccessibilityService) {
         self.accessibility = accessibility
@@ -139,6 +153,8 @@ final class SelectionMonitor {
             onScreenshotHotkey?()
         case recordingHotkeyID:
             onRecordingHotkey?()
+        case screenTextHotkeyID:
+            onScreenTextHotkey?()
         default:
             if let app = appBindings[id] { onAppShortcut?(app) }
         }
@@ -158,6 +174,7 @@ final class SelectionMonitor {
         guard !apps.isEmpty || (hotkeyEnabled && hotkey.isValid)
             || (screenshotHotkeyEnabled && screenshotHotkey.isValid)
             || (recordingHotkeyEnabled && recordingHotkey.isValid)
+            || (screenTextHotkeyEnabled && screenTextHotkey.isValid)
         else { return }
 
         var eventType = EventTypeSpec(
@@ -203,6 +220,14 @@ final class SelectionMonitor {
         if hotkeyEnabled { taken.append(hotkey) }
         if screenshotHotkeyEnabled { taken.append(screenshotHotkey) }
         if recordingHotkeyEnabled { taken.append(recordingHotkey) }
+        if screenTextHotkeyEnabled, screenTextHotkey.isValid {
+            if taken.contains(screenTextHotkey) {
+                NSLog("Bello Box screen text hotkey matches another hotkey; it was not registered.")
+            } else {
+                taken.append(screenTextHotkey)
+                register(screenTextHotkey, id: screenTextHotkeyID, label: "screen text")
+            }
+        }
         for app in apps {
             guard let key = app.hotkey, !taken.contains(key) else { continue }
             taken.append(key)

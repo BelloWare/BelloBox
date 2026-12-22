@@ -55,7 +55,7 @@ struct LauncherView: View {
                     HStack(spacing: 5) {
                         Text(model.selection.appName ?? "Selected text")
                         Text("·").foregroundStyle(.tertiary)
-                        Text("\(model.context.characterCount.formatted()) characters")
+                        Text("\(model.context.characterCount.formatted()) \(model.context.characterCount == 1 ? "character" : "characters")")
                     }.font(.system(size: 10, weight: .medium)).foregroundStyle(BoxTheme.secondaryText)
                     Text(model.context.preview).font(.system(size: 11)).lineLimit(1).truncationMode(.tail).foregroundStyle(BoxTheme.secondaryText)
                 }

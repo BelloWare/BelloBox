@@ -983,7 +983,7 @@ final class LauncherInteractivePreviewTests: XCTestCase {
             .url: "https://example.com/search?q=Bello%20Box&tag=swift&tag=macOS#results", .time: "2026-09-06T09:30:00Z",
             .cron: "*/15 9-17 * * MON-FRI", .convert: "name,active\nBello Box,true\nExample,false",
             .snippets: "Dear {{name}}, {{selection}} {{team}} {{topic}} {{extra}}", .http: "curl 'https://example.com' -H 'Accept: text/html'",
-            .generate: "", .ai: "Some words to work with", .screenshot: "", .scrollCapture: "", .recording: "", .transcribe: "", .videoToGIF: "",
+            .generate: "", .ai: "Some words to work with", .screenshot: "", .screenText: "", .scrollCapture: "", .recording: "", .transcribe: "", .videoToGIF: "",
             .qr: "https://example.com", .textTools: "Hello there, world", .settings: "", .home: ""
         ]
         for kind in AdditionalUtilityKind.allCases { samples[kind.command] = kind.example }
@@ -1037,7 +1037,7 @@ final class LauncherInteractivePreviewTests: XCTestCase {
     static func hasFlexibleOutput(_ command: LauncherCommand) -> Bool {
         switch command {
         case .json, .compare, .jwt, .regex, .url, .time, .cron, .convert, .snippets, .http, .generate, .textTools: return true
-        case .qr, .ai, .screenshot, .scrollCapture, .recording, .videoToGIF, .transcribe, .worldClock, .settings, .home, .color, .contrast, .chmod: return false
+        case .qr, .ai, .screenshot, .screenText, .scrollCapture, .recording, .videoToGIF, .transcribe, .worldClock, .settings, .home, .color, .contrast, .chmod: return false
         default: return true
         }
     }

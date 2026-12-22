@@ -205,7 +205,15 @@ final class ExtendedUtilityTests: XCTestCase {
     func testCertificateReadsPublicFieldsAndRejectsKeysAndBrokenPEM() throws {
         let result = try run(.certificate, CertificateTool.example)
         XCTAssertTrue(result.text.contains("Bello Box Example")); XCTAssertTrue(result.text.contains("SHA-256")); XCTAssertTrue(result.text.contains("2048 bits"))
-        XCTAssertTrue(result.text.contains("Valid from  2026-09-12T")); XCTAssertTrue(result.text.contains("Valid until  2036-"))
+        XCTAssertTrue(result.text.contains("Valid from   2026-09-12T")); XCTAssertTrue(result.text.contains("Valid until  2036-"))
+        XCTAssertFalse(result.text.contains("2.5.4.")); XCTAssertTrue(result.text.contains("Issued by    itself"))
+        let expiry = try XCTUnwrap(ISO8601DateFormatter().date(from: String(try XCTUnwrap(result.text.components(separatedBy: "Valid until  ").last).prefix(20))))
+        let soon = try CertificateTool.inspect(CertificateTool.example, now: expiry.addingTimeInterval(-10 * 86_400))
+        XCTAssertEqual(soon.status, "Expires in 10 days · trust not checked"); XCTAssertTrue(soon.text.contains("\nExpires in 10 days\n"))
+        XCTAssertTrue(try CertificateTool.inspect(CertificateTool.example, now: expiry.addingTimeInterval(3 * 86_400)).text.contains("\nExpired 3 days ago\n"))
+        XCTAssertTrue(try CertificateTool.inspect(CertificateTool.example, now: Date(timeIntervalSince1970: 0)).text.contains("\nNot valid yet: starts in "))
+        XCTAssertEqual(CertificateTool.objectIdentifier(Data([0x2B, 6, 1, 5, 5, 7, 3, 1])), "1.3.6.1.5.5.7.3.1")
+        XCTAssertEqual(CertificateTool.objectIdentifier(Data([0x55, 0x1D, 0x25, 0])), "2.5.29.37.0")
         XCTAssertTrue(try run(.certificate, CertificateTool.example + "\n" + CertificateTool.example).status.hasPrefix("2 certificates"))
         for input in ["-----BEGIN PRIVATE KEY-----", "garbage " + CertificateTool.example, "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"] { XCTAssertThrowsError(try run(.certificate, input)) }
     }

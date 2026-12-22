@@ -21,6 +21,12 @@ text. A floating toolbar still appears when selecting text in another app:
   the part of an annotation under it; copy/save PNG; run local Mac OCR or
   explicit-confirmation LLM OCR. The popup editor zooms (Fit, Fit Width,
   100%, steps) and scrolls; tall scrolling captures open at Fit Width.
+- **Copy Text from Screen**: pick an area and its words, or the QR code that fills it,
+  go to the clipboard (Apple Vision, on the Mac). `ScreenTextReader` decides;
+  `ScreenTextHUD` confirms without taking the keyboard, and closes after 5 s unless
+  hovered. It uses the screenshot overlay through `CaptureOverlayController.onPick`.
+  Opt-in shortcut ⌃⌥⌘T. A failed read never touches the clipboard; never log the text.
+  DEBUG fixture: `BELLOBOX_E2E_SCREEN_TEXT=<png>` (private pasteboard).
 - **Recording**: record an area, window, or screen with configurable audio,
   cursor, click, keystroke, privacy, countdown, and quality defaults, as a
   movie or a silent GIF (movie kept). **Video to GIF** converts a chosen movie

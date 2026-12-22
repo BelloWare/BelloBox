@@ -158,23 +158,53 @@ final class AppShortcutTests: XCTestCase {
         monitor.start()
         defer { monitor.stop() }
         XCTAssertTrue(unavailable.isEmpty)
-        try await send(4)
+        try await send(5)
         XCTAssertEqual(received, [calculator.id])
         monitor.hotkeysSuspended = true
-        try await send(4)
+        try await send(5)
         monitor.hotkeysSuspended = false
         var calendar = try app("Calendar")
         calendar.hotkey = calculator.hotkey
         monitor.appShortcuts = [calendar, calculator]
         XCTAssertEqual(unavailable, [calculator.id])
-        try await send(4)
         try await send(5)
         try await send(6)
+        try await send(7)
         XCTAssertEqual(received, [calculator.id, calendar.id])
         monitor.appShortcuts = []
-        try await send(6)
+        try await send(7)
         XCTAssertTrue(unavailable.isEmpty)
         XCTAssertEqual(received.count, 2)
+    }
+
+    func testScreenTextShortcutIsOptInRoutedAndReportsClashes() async throws {
+        let suite = "BelloBoxTests.ScreenTextShortcut.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertFalse(settings.screenTextHotkeyEnabled)
+        XCTAssertEqual(settings.screenTextHotkey.displayString, "⌃⌥⌘T")
+        settings.setScreenTextHotkey(settings.globalHotkey)
+        settings.screenTextHotkeyEnabled = true
+        XCTAssertEqual(settings.hotkeyConflictMessages.count, 1)
+        XCTAssertEqual(AppSettings(defaults: defaults).screenTextHotkey, settings.globalHotkey)
+
+        let monitor = SelectionMonitor(accessibility: AccessibilityService())
+        monitor.hotkeyEnabled = false
+        monitor.screenTextHotkey = GlobalHotkey(keyCode: 106, modifiers: [.command, .option, .shift, .control])
+        var fired = 0
+        monitor.onScreenTextHotkey = { fired += 1 }
+        monitor.start()
+        defer { monitor.stop() }
+        try await send(4)
+        XCTAssertEqual(fired, 0)
+        monitor.screenTextHotkeyEnabled = true
+        try await send(4)
+        XCTAssertEqual(fired, 1)
+        monitor.recordingHotkey = monitor.screenTextHotkey
+        monitor.recordingHotkeyEnabled = true
+        try await send(4)
+        XCTAssertEqual(fired, 1, "A combination already used by Recording is not registered twice")
     }
 
     /// Deliver only to this test process, without synthesizing system keystrokes.

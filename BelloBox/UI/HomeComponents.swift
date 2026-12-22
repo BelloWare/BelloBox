@@ -85,7 +85,7 @@ struct HomeToolCard: View {
             HStack(alignment: .top, spacing: 11) {
                 ToolBadge(symbol: command.symbol, size: 32)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(command.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(command.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
                         .padding(.trailing, hovered || enterHint ? 20 : 0)
                     Text(command.subtitle).font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
                         .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)

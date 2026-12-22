@@ -71,6 +71,9 @@ final class AppSettings: ObservableObject {
         static let screenshotHotkeyEnabled = "screenshotHotkeyEnabled"
         static let screenshotHotkeyKeyCode = "screenshotHotkeyKeyCode"
         static let screenshotHotkeyModifiers = "screenshotHotkeyModifiers"
+        static let screenTextHotkeyEnabled = "screenTextHotkeyEnabled"
+        static let screenTextHotkeyKeyCode = "screenTextHotkeyKeyCode"
+        static let screenTextHotkeyModifiers = "screenTextHotkeyModifiers"
         static let recordingHotkeyEnabled = "recordingHotkeyEnabled"
         static let recordingHotkeyKeyCode = "recordingHotkeyKeyCode"
         static let recordingHotkeyModifiers = "recordingHotkeyModifiers"
@@ -182,6 +185,9 @@ final class AppSettings: ObservableObject {
     @Published var screenshotHotkeyEnabled: Bool { didSet { defaults.set(screenshotHotkeyEnabled, forKey: Keys.screenshotHotkeyEnabled) } }
     @Published var screenshotHotkeyKeyCode: Int { didSet { defaults.set(screenshotHotkeyKeyCode, forKey: Keys.screenshotHotkeyKeyCode) } }
     @Published var screenshotHotkeyModifiersRawValue: Int { didSet { defaults.set(screenshotHotkeyModifiersRawValue, forKey: Keys.screenshotHotkeyModifiers) } }
+    @Published var screenTextHotkeyEnabled: Bool { didSet { defaults.set(screenTextHotkeyEnabled, forKey: Keys.screenTextHotkeyEnabled) } }
+    @Published var screenTextHotkeyKeyCode: Int { didSet { defaults.set(screenTextHotkeyKeyCode, forKey: Keys.screenTextHotkeyKeyCode) } }
+    @Published var screenTextHotkeyModifiersRawValue: Int { didSet { defaults.set(screenTextHotkeyModifiersRawValue, forKey: Keys.screenTextHotkeyModifiers) } }
     @Published var recordingHotkeyEnabled: Bool { didSet { defaults.set(recordingHotkeyEnabled, forKey: Keys.recordingHotkeyEnabled) } }
     @Published var recordingHotkeyKeyCode: Int { didSet { defaults.set(recordingHotkeyKeyCode, forKey: Keys.recordingHotkeyKeyCode) } }
     @Published var recordingHotkeyModifiersRawValue: Int { didSet { defaults.set(recordingHotkeyModifiersRawValue, forKey: Keys.recordingHotkeyModifiers) } }
@@ -337,6 +343,16 @@ final class AppSettings: ObservableObject {
         )
         screenshotHotkeyKeyCode = Int(storedScreenshotHotkey.keyCode)
         screenshotHotkeyModifiersRawValue = Int(storedScreenshotHotkey.modifiers.rawValue)
+        screenTextHotkeyEnabled = (defaults.object(forKey: Keys.screenTextHotkeyEnabled) as? Bool) ?? false
+        let storedScreenTextHotkeyKeyCode = defaults.object(forKey: Keys.screenTextHotkeyKeyCode) as? Int
+        let storedScreenTextHotkeyModifiers = defaults.object(forKey: Keys.screenTextHotkeyModifiers) as? Int
+        let storedScreenTextHotkey = Self.normalizedHotkey(
+            keyCode: storedScreenTextHotkeyKeyCode,
+            modifiersRawValue: storedScreenTextHotkeyModifiers,
+            defaultHotkey: .defaultScreenText
+        )
+        screenTextHotkeyKeyCode = Int(storedScreenTextHotkey.keyCode)
+        screenTextHotkeyModifiersRawValue = Int(storedScreenTextHotkey.modifiers.rawValue)
         recordingHotkeyEnabled = (defaults.object(forKey: Keys.recordingHotkeyEnabled) as? Bool) ?? false
         let storedRecordingHotkeyKeyCode = defaults.object(forKey: Keys.recordingHotkeyKeyCode) as? Int
         let storedRecordingHotkeyModifiers = defaults.object(forKey: Keys.recordingHotkeyModifiers) as? Int
@@ -545,6 +561,13 @@ final class AppSettings: ObservableObject {
         )
     }
 
+    var screenTextHotkey: GlobalHotkey {
+        GlobalHotkey(
+            keyCode: UInt16(clamping: screenTextHotkeyKeyCode),
+            modifiers: NSEvent.ModifierFlags(rawValue: UInt(screenTextHotkeyModifiersRawValue))
+        )
+    }
+
     var recordingHotkey: GlobalHotkey {
         GlobalHotkey(
             keyCode: UInt16(clamping: recordingHotkeyKeyCode),
@@ -616,7 +639,9 @@ final class AppSettings: ObservableObject {
             screenshotEnabled: screenshotHotkeyEnabled,
             screenshot: screenshotHotkey,
             recordingEnabled: recordingHotkeyEnabled,
-            recording: recordingHotkey, apps: appShortcuts
+            recording: recordingHotkey,
+            screenTextEnabled: screenTextHotkeyEnabled,
+            screenText: screenTextHotkey, apps: appShortcuts
         )
     }
 
@@ -626,7 +651,9 @@ final class AppSettings: ObservableObject {
         screenshotEnabled: Bool,
         screenshot: GlobalHotkey,
         recordingEnabled: Bool,
-        recording: GlobalHotkey, apps: [AppShortcut] = []
+        recording: GlobalHotkey,
+        screenTextEnabled: Bool = false,
+        screenText: GlobalHotkey = .defaultScreenText, apps: [AppShortcut] = []
     ) -> [String] {
         var assigned: [(name: String, hotkey: GlobalHotkey)] = []
         var messages: [String] = []
@@ -643,6 +670,7 @@ final class AppSettings: ObservableObject {
         add(boardEnabled, "Tool Board", board)
         add(screenshotEnabled, "Screenshot", screenshot)
         add(recordingEnabled, "Recording", recording)
+        add(screenTextEnabled, "Copy Text from Screen", screenText)
         for app in apps {
             if let key = app.hotkey { add(app.enabled, app.name, key) }
         }
@@ -665,6 +693,15 @@ final class AppSettings: ObservableObject {
 
     func resetScreenshotHotkey() {
         setScreenshotHotkey(.defaultScreenshot)
+    }
+
+    func setScreenTextHotkey(_ hotkey: GlobalHotkey) {
+        screenTextHotkeyKeyCode = Int(hotkey.keyCode)
+        screenTextHotkeyModifiersRawValue = Int(hotkey.modifiers.rawValue)
+    }
+
+    func resetScreenTextHotkey() {
+        setScreenTextHotkey(.defaultScreenText)
     }
 
     func setRecordingHotkey(_ hotkey: GlobalHotkey) {
@@ -796,6 +833,12 @@ final class AppSettings: ObservableObject {
             modifiers: screenshotHotkeyModifiersRawValue,
             keyCodeKey: Keys.screenshotHotkeyKeyCode,
             modifiersKey: Keys.screenshotHotkeyModifiers
+        )
+        persistLoadedHotkey(
+            keyCode: screenTextHotkeyKeyCode,
+            modifiers: screenTextHotkeyModifiersRawValue,
+            keyCodeKey: Keys.screenTextHotkeyKeyCode,
+            modifiersKey: Keys.screenTextHotkeyModifiers
         )
         persistLoadedHotkey(
             keyCode: recordingHotkeyKeyCode,

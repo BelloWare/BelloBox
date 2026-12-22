@@ -284,10 +284,10 @@ struct LauncherCapturePreviewView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LauncherPreviewHeader(title: model.hasScreenRecordingPermission ? (command == .scrollCapture ? "Ready to capture a scrolling page" : "Ready to capture")
+            LauncherPreviewHeader(title: model.hasScreenRecordingPermission ? (command == .scrollCapture ? "Ready to capture a scrolling page" : command == .screenText ? "Ready to read your screen" : "Ready to capture")
                                                                            : "Screen Recording permission needed",
                                   subtitle: model.hasScreenRecordingPermission
-                                    ? "Stays on this Mac · cursor \(model.includesCursor ? "shown" : "hidden") · default: \(model.defaultMode.label)"
+                                    ? command == .screenText ? "Read on this Mac with Apple Vision · nothing is saved" : "Stays on this Mac · cursor \(model.includesCursor ? "shown" : "hidden") · default: \(model.defaultMode.label)"
                                     : "Grant it once in System Settings, then choose what to capture",
                                   warning: !model.hasScreenRecordingPermission) {
                 if !model.hasScreenRecordingPermission {
@@ -299,12 +299,16 @@ struct LauncherCapturePreviewView: View {
                 HStack(spacing: 8) {
                     modeButton(.scrolling, title: "Select Area & Scroll", detail: "Scroll yourself or auto-scroll; frames are stitched into one tall image")
                 }
+            } else if command == .screenText {
+                HStack(spacing: 8) {
+                    modeButton(.area, title: "Select Text", detail: "Drag over words in an image, a video, or any app; or over a QR code")
+                }
             } else {
                 HStack(spacing: 8) {
                     ForEach(model.modes) { mode in modeButton(mode, title: mode.label, detail: help(for: mode)) }
                 }
             }
-            LauncherStatusLine(text: command == .scrollCapture
+            LauncherStatusLine(text: command == .screenText ? "↵ starts selecting · the text is on your clipboard a moment later, ready to paste" : command == .scrollCapture
                 ? "Review at fit, fit width, or 100% · annotate, mask, and run local OCR afterwards"
                 : "↵ starts the default mode · annotate, mask, erase, crop, then copy or save · local OCR")
         }
@@ -322,12 +326,12 @@ struct LauncherCapturePreviewView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                        if mode == model.defaultMode, command != .scrollCapture {
+                        if mode == model.defaultMode, command == .screenshot {
                             Text("↵").font(.system(size: 9, weight: .medium)).foregroundStyle(BoxTheme.accent)
                                 .padding(.horizontal, 4).frame(height: 14).background(BoxTheme.accentSoft, in: RoundedRectangle(cornerRadius: 3))
                         }
                     }
-                    if command == .scrollCapture {
+                    if command != .screenshot {
                         Text(detail).font(.system(size: 10)).foregroundStyle(BoxTheme.secondaryText).lineLimit(1)
                     }
                 }

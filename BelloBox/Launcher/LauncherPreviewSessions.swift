@@ -259,6 +259,7 @@ final class LauncherCapturePreview: ObservableObject {
     init(command: LauncherCommand, settings: AppSettings, permission: () -> Bool = { ScreenCapturePermission.isTrusted }) {
         hasScreenRecordingPermission = permission()
         includesCursor = settings.screenshotIncludeCursor
+        guard command != .screenText else { defaultMode = .area; modes = [.area]; return }
         switch settings.screenshotDefaultMode {
         case .area: defaultMode = command == .scrollCapture ? .scrolling : .area
         case .window: defaultMode = command == .scrollCapture ? .scrolling : .window
