@@ -61,7 +61,10 @@ struct UtilityWorkbenchView: View {
     @ViewBuilder private var controls: some View {
         switch model.command {
         case .json:
-            ToolChoiceBar(selection: $model.jsonMode, choices: [("Pretty-print", "Pretty"), ("Minify", "Minify"), ("Validate", "Validate")], label: "JSON action")
+            HStack {
+                ToolChoiceBar(selection: $model.jsonMode, choices: [("Pretty-print", "Pretty"), ("Minify", "Minify"), ("Validate", "Validate")], label: "JSON action")
+                Toggle("Sort keys", isOn: $model.jsonSortsKeys).disabled(model.jsonMode == "Validate")
+            }
         case .compare:
             HStack {
                 ToolChoiceBar(selection: $model.comparisonMode, choices: ComparisonMode.allCases.map { ($0, $0.rawValue) }, label: "Compare")
@@ -225,8 +228,17 @@ struct UtilityWorkbenchView: View {
         if let result = shownResult {
             if let visual = result.visual { AdditionalUtilityVisualView(visual: visual, compact: false, onBezierChange: { model.input = $0.map(MathTool.display).joined(separator: ", ") }).frame(height: [.markdown, .csvExplore].contains(model.command) ? 300 : model.command == .bezier ? 220 : 140) }
             if let table = result.table { tablePreview(table) }
+            if let response = result.http {
+                HStack {
+                    ToolChoiceBar(selection: $model.responsePart, choices: HTTPResponsePart.allCases.map { ($0, $0.rawValue) }, label: "Response").frame(width: 200)
+                    Spacer()
+                    Text(response.status).font(.system(size: 12, weight: .medium)).monospacedDigit()
+                        .foregroundStyle(response.code >= 400 ? BoxTheme.danger : response.code >= 300 ? BoxTheme.warning : BoxTheme.success)
+                }
+                if result.text.isEmpty { Text("The response has no \(model.responsePart.rawValue.lowercased()).").font(.callout).foregroundStyle(BoxTheme.secondaryText) }
+            }
             if !result.text.isEmpty {
-                ToolSectionHeading(title: "Result", detail: result.status)
+                if result.http == nil { ToolSectionHeading(title: "Result", detail: result.status, isWarning: result.warning && model.command == .jwt) }
                 if model.command.additionalTool != nil {
                     LauncherOutputText(text: result.text, label: model.command.title + " result", fontSize: model.command == .calculator ? 28 : 12)
                         .frame(minHeight: 150, maxHeight: .infinity).padding(6).toolSurface(.input, cornerRadius: 10)
@@ -251,7 +263,7 @@ struct UtilityWorkbenchView: View {
                     LauncherOutputText(text: result.text, label: model.command.title + " result", fontSize: 12, wraps: model.command == .url)
                         .padding(6).frame(minHeight: model.command == .url ? 64 : 160, maxHeight: model.command == .url ? 64 : .infinity).toolSurface(.input, cornerRadius: 10)
                 }
-            } else if !result.status.isEmpty {
+            } else if !result.status.isEmpty, result.http == nil {
                 Text(result.status).font(.callout).foregroundStyle(BoxTheme.secondaryText)
             }
         } else if !model.busy && model.error == nil {
@@ -338,6 +350,11 @@ struct UtilityWorkbenchView: View {
             if name { model.urlDraft?.parameters[i].name = value } else { model.urlDraft?.parameters[i].value = value }
         })
     }
+    /// Both boxes follow the longer text, so a short request leaves room for the response.
+    private var requestHeight: CGFloat {
+        let lines = [model.request.headers, model.request.body].map { text in text.prefix(2_000).reduce(1) { $1 == "\n" ? $0 + 1 : $0 } + text.prefix(2_000).count / 60 }.max() ?? 1
+        return min(140, max(64, CGFloat(lines) * 15 + 34))
+    }
     private var requestFields: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -348,10 +365,14 @@ struct UtilityWorkbenchView: View {
                 Button("Send", action: model.sendRequest).buttonStyle(PrimaryButtonStyle()).disabled(model.busy || model.request.url.isEmpty).help("Send request (⌘Return)")
             }
             HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) { Text("Headers · one per line").font(.caption).foregroundStyle(BoxTheme.secondaryText); editor("Request headers", text: $model.request.headers, height: 140) }
-                VStack(alignment: .leading, spacing: 6) { Text("Body").font(.caption).foregroundStyle(BoxTheme.secondaryText); editor("Request body", text: $model.request.body, height: 140) }
+                VStack(alignment: .leading, spacing: 6) { Text("Headers · one per line").font(.caption).foregroundStyle(BoxTheme.secondaryText); editor("Request headers", text: $model.request.headers, height: requestHeight) }
+                VStack(alignment: .leading, spacing: 6) { Text("Body").font(.caption).foregroundStyle(BoxTheme.secondaryText); editor("Request body", text: $model.request.body, height: requestHeight) }
             }
-            Text("Redirects are shown for inspection. Requests and responses are not saved to history.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
+            HStack {
+                Text("Redirects are shown for inspection. Requests and responses are not saved to history.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
+                Spacer()
+                Button("Copy as cURL", action: model.copyAsCurl).buttonStyle(LauncherChipButtonStyle()).disabled(model.request.url.isEmpty)
+            }
         }.disabled(model.sending)
     }
     private var snippetControls: some View {

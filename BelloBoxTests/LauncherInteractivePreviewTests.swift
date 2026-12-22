@@ -289,6 +289,8 @@ final class LauncherInteractivePreviewTests: XCTestCase {
         try await waitUntil { session.result != nil }
         XCTAssertTrue(session.output.contains("\"a\": [\n"), "The full formatted output is available, not an excerpt")
         session.jsonMode = "Minify"
+        try await waitUntil { session.result?.text == "{\"b\":1,\"a\":[1,2]}" }
+        session.jsonSortsKeys = true
         try await waitUntil { session.result?.text == "{\"a\":[1,2],\"b\":1}" }
         XCTAssertNil(opened.last, "Editing the preview never opens the tool")
         XCTAssertNil(defaults.stringArray(forKey: "launcherRecents"), "Focus and edits are not uses")

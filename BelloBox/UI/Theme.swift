@@ -493,11 +493,12 @@ private struct ControlHoverFeedback: ViewModifier {
 struct ToolSectionHeading: View {
     let title: String
     var detail: String? = nil
+    var isWarning = false
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title).font(.system(size: 12, weight: .semibold))
             Spacer(minLength: 8)
-            if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText).lineLimit(1) }
+            if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(isWarning ? BoxTheme.danger : BoxTheme.secondaryText).lineLimit(1) }
         }
     }
 }

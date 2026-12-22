@@ -12,6 +12,7 @@ struct WorkbenchResult {
     var url: URLInspection?
     var request: HTTPRequestDraft?
     var visual: UtilityVisual?
+    var http: HTTPInspectionResult?
     var warning = false
 }
 
@@ -30,6 +31,7 @@ final class UtilityWorkbenchModel: ObservableObject {
     @Published var utilityOptions: [String: String] = [:] { didSet { schedule() } }
     @Published var secondInput = "" { didSet { schedule() } }
     @Published var jsonMode = "Pretty-print" { didSet { schedule() } }
+    @Published var jsonSortsKeys = false { didSet { schedule() } }
     @Published var comparisonMode = ComparisonMode.lines { didSet { schedule() } }
     @Published var ignoreWhitespace = false { didSet { schedule() } }
     @Published var regexPattern = "" { didSet { schedule() } }
@@ -55,6 +57,10 @@ final class UtilityWorkbenchModel: ObservableObject {
     }
     @Published var request = HTTPRequestDraft() {
         didSet { if !busy { result = nil; message = nil; error = nil } }
+    }
+    /// Which half of the last response is shown, and copied.
+    @Published var responsePart = HTTPResponsePart.body {
+        didSet { if let response = result?.http { show(response) } }
     }
     @Published private(set) var result: WorkbenchResult?
     @Published private(set) var error: String? {
@@ -205,6 +211,13 @@ final class UtilityWorkbenchModel: ObservableObject {
         do { try snippets.remove(snippetID); newSnippet(); message = "Snippet deleted." }
         catch { self.error = error.localizedDescription }
     }
+    private func show(_ response: HTTPInspectionResult) {
+        result = WorkbenchResult(text: response.text(responsePart), status: response.status, http: response, warning: response.code >= 400)
+    }
+    func copyAsCurl() {
+        NSPasteboard.general.clearContents()
+        message = NSPasteboard.general.setString(request.curlCommand(), forType: .string) ? "Copied the cURL command." : "Could not copy."
+    }
     func sendRequest() {
         task?.cancel(); runID = UUID()
         let id = runID, draft = request
@@ -213,7 +226,7 @@ final class UtilityWorkbenchModel: ObservableObject {
             do {
                 let response = try await HTTPRequestTool.send(draft)
                 guard let self, self.runID == id, !Task.isCancelled else { return }
-                self.result = WorkbenchResult(text: response.text, status: response.status)
+                self.show(response)
                 self.busy = false; self.sending = false
             } catch {
                 guard let self, self.runID == id, !Task.isCancelled else { return }
@@ -222,7 +235,7 @@ final class UtilityWorkbenchModel: ObservableObject {
         }
     }
     private func makeOperation() -> @Sendable () throws -> WorkbenchResult {
-        let command = command, input = input, second = secondInput, jsonMode = jsonMode, mode = comparisonMode, ignore = ignoreWhitespace
+        let command = command, input = input, second = secondInput, jsonMode = jsonMode, sortsKeys = jsonSortsKeys, mode = comparisonMode, ignore = ignoreWhitespace
         let pattern = regexPattern, replacement = replacement, insensitive = regexIgnoreCase, multiline = regexMultiline, regexOutput = regexOutput
         let unit = epochUnit, zoneID = zoneID, from = fromFormat, to = toFormat, infer = inferTypes, delimiter = delimiter
         let kind = generatorKind, count = generatorCount, length = generatorLength, format = generatorFormat
@@ -235,14 +248,18 @@ final class UtilityWorkbenchModel: ObservableObject {
             case .json:
                 let value = try DeveloperJSON.parse(input)
                 if jsonMode == "Validate" { return WorkbenchResult(text: "Valid JSON.\n\(input.utf8.count.formatted()) UTF-8 bytes · \(input.count.formatted()) characters", status: "Valid JSON") }
-                return WorkbenchResult(text: value.formatted(pretty: jsonMode == "Pretty-print"), status: "Valid JSON · keys sorted · numbers preserved")
+                let pretty = jsonMode == "Pretty-print"
+                return WorkbenchResult(text: sortsKeys ? value.formatted(pretty: pretty) : DeveloperJSON.reformatted(input, pretty: pretty),
+                                       status: "Valid JSON · \(sortsKeys ? "keys sorted" : "key order kept") · numbers preserved")
             case .compare:
                 guard !input.isEmpty, !second.isEmpty else {
                     return WorkbenchResult(text: "", status: "Paste or type the \(input.isEmpty ? "first" : "second") text to see what changed.")
                 }
                 let result = try TextComparison.compare(input, second, mode: mode, ignoreWhitespace: ignore)
                 return WorkbenchResult(text: result.text, status: "\(result.added) added · \(result.removed) removed", comparison: result)
-            case .jwt: return WorkbenchResult(text: try JWTInspector.inspect(input), status: "Decoded locally · signature not verified")
+            case .jwt:
+                let token = try JWTInspector.read(input)
+                return WorkbenchResult(text: token.text, status: (token.expiry ?? "No expiry set") + " · signature not verified", warning: token.isExpired)
             case .regex:
                 guard !pattern.isEmpty else { return WorkbenchResult(text: "", status: "Enter a regular expression to see live matches.") }
                 let match = try RegexTester.inspect(text: input, pattern: pattern, replacement: replacement, caseInsensitive: insensitive, multiline: multiline)

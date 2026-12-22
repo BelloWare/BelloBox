@@ -196,9 +196,54 @@ final class DeveloperUtilityTests: XCTestCase {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [UtilityHTTPProtocol.self]
         let response = try await HTTPRequestTool.send(HTTPRequestDraft(url: "https://example.test/fixture"), configuration: configuration)
-        XCTAssertTrue(response.status.hasPrefix("HTTP 201"))
+        XCTAssertTrue(response.status.hasPrefix("HTTP 201 Created"))
+        XCTAssertEqual(response.text(.body), response.body); XCTAssertEqual(response.text(.headers), response.headers)
         XCTAssertTrue(response.body.contains("\"id\": 9007199254740993"))
         XCTAssertTrue(response.headers.lowercased().contains("x-fixture: yes"))
+    }
+
+    func testReformattingKeepsKeyOrderNumbersAndEscapes() throws {
+        let text = "{ \"z\":1.50,\"a\":[ ],\"m\":{ },\"s\":\"a, b: {\\\"x\\\"} \\u00e9\",\"l\":[1,{\"k\":null}] }"
+        let pretty = DeveloperJSON.reformatted(text)
+        XCTAssertEqual(pretty, "{\n  \"z\": 1.50,\n  \"a\": [],\n  \"m\": {},\n  \"s\": \"a, b: {\\\"x\\\"} \\u00e9\",\n  \"l\": [\n    1,\n    {\n      \"k\": null\n    }\n  ]\n}")
+        XCTAssertEqual(DeveloperJSON.reformatted(pretty, pretty: false), "{\"z\":1.50,\"a\":[],\"m\":{},\"s\":\"a, b: {\\\"x\\\"} \\u00e9\",\"l\":[1,{\"k\":null}]}")
+        for sample in [text, "[]", "{}", "[[],[[]],{}]", "\"x\"", "-1e5", "[1,[2,[3]],\"[\"]"] {
+            XCTAssertEqual(try DeveloperJSON.parse(DeveloperJSON.reformatted(sample)), try DeveloperJSON.parse(sample), sample)
+            // With one key per object the two layouts must agree exactly.
+            if !sample.contains("z") { XCTAssertEqual(DeveloperJSON.reformatted(sample), try DeveloperJSON.parse(sample).formatted(), sample) }
+        }
+    }
+
+    func testJSONMistakesNameTheSpotAndTheCause() {
+        func message(_ text: String) -> String { do { _ = try DeveloperJSON.parse(text); return "" } catch { return error.localizedDescription } }
+        XCTAssertEqual(message("{\"é\":[1,],\"b\":2}"), "Expected a JSON value at line 1, column 9. Remove the comma before it.\n{\"é\":[1,▸],\"b\":2}")
+        XCTAssertTrue(message("{\"a\":1,}").contains("Remove the comma"))
+        XCTAssertTrue(message("{'a':1}").contains("double quotes, not single"))
+        XCTAssertTrue(message("{\"a\":1 \"b\":2}").contains("comma may be missing"))
+        XCTAssertTrue(message("{\n  name: 1}").contains("line 2, column 3. Text and names need double quotes"))
+        XCTAssertTrue(message("[1, 2").contains("ends too early"))
+        XCTAssertTrue(message("[1, // two\n2]").contains("no comments"))
+    }
+
+    func testTokensLeadWithTheirExpiry() throws {
+        func part(_ text: String) -> String { Data(text.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "") }
+        let token = part("{\"alg\":\"none\"}") + "." + part("{\"z\":1,\"exp\":1000000,\"a\":2}") + ".x"
+        let expired = try JWTInspector.read(token, now: Date(timeIntervalSince1970: 1_000_000 + 7_200))
+        XCTAssertEqual(expired.expiry, "Expired 2 hours ago"); XCTAssertTrue(expired.isExpired)
+        XCTAssertEqual(try JWTInspector.read(token, now: Date(timeIntervalSince1970: 1_000_000 - 7_200)).expiry, "Expires in 2 hours")
+        XCTAssertLessThan(try XCTUnwrap(expired.text.range(of: "TIMES")).lowerBound, try XCTUnwrap(expired.text.range(of: "PAYLOAD")).lowerBound)
+        XCTAssertLessThan(try XCTUnwrap(expired.text.range(of: "\"z\"")).lowerBound, try XCTUnwrap(expired.text.range(of: "\"a\"")).lowerBound)
+        XCTAssertNil(try JWTInspector.read(part("{}") + "." + part("{}") + ".x").expiry)
+    }
+
+    func testCopiedCurlCommandsImportAsTheSameRequest() throws {
+        let drafts = [HTTPRequestDraft(method: "GET", url: "https://example.com/a?b=c&d=e"),
+                      HTTPRequestDraft(method: "POST", url: "https://example.com", headers: "Content-Type: application/json\nX-Note: it's fine", body: "{\"say\":\"it's $5 \\n ok\"}\nsecond line"),
+                      HTTPRequestDraft(method: "DELETE", url: "https://example.com/1", headers: "Accept: */*"),
+                      HTTPRequestDraft(method: "GET", url: "https://example.com", headers: "Content-Type: text/plain", body: "@not-a-file"),
+                      HTTPRequestDraft(method: "HEAD", url: "https://example.com")]
+        for draft in drafts { XCTAssertEqual(try CurlImporter.parse(draft.curlCommand()), draft, draft.curlCommand()) }
+        XCTAssertEqual(drafts[2].curlCommand(), "curl -X DELETE 'https://example.com/1' \\\n  -H 'Accept: */*'")
     }
 
     func testLauncherSuggestionsSearchAndFavorites() {

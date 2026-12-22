@@ -54,14 +54,22 @@ enum TextComparison {
 }
 
 enum JWTInspector {
-    static func inspect(_ raw: String, now: Date = Date()) throws -> String {
+    struct Reading {
+        let text: String
+        /// "Expires in 3 hours", or nil for a token without an expiry.
+        var expiry: String?
+        var isExpired = false
+    }
+    static func inspect(_ raw: String, now: Date = Date()) throws -> String { try read(raw, now: now).text }
+
+    static func read(_ raw: String, now: Date = Date()) throws -> Reading {
         try UtilityLimits.check(raw)
         var token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if token.lowercased().hasPrefix("bearer ") { token = String(token.dropFirst(7)) }
         let parts = token.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count != 5 else { throw UtilityError("This is an encrypted JWT (JWE). Its payload needs a decryption key and cannot be decoded here.") }
         guard parts.count == 3 else { throw UtilityError("A signed JWT has three dot-separated parts: header.payload.signature.") }
-        func decode(_ part: Substring) throws -> DeveloperJSON {
+        func decode(_ part: Substring) throws -> (json: DeveloperJSON, text: String) {
             guard !part.isEmpty, part.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 }) else {
                 throw UtilityError("The token contains an invalid Base64URL segment.")
             }
@@ -70,11 +78,11 @@ enum JWTInspector {
             guard let data = Data(base64Encoded: base64), let text = String(data: data, encoding: .utf8) else { throw UtilityError("The token segment is not UTF-8 JSON.") }
             let json = try DeveloperJSON.parse(text)
             guard case .object = json else { throw UtilityError("JWT header and payload must be JSON objects.") }
-            return json
+            return (json, DeveloperJSON.reformatted(text))
         }
         let header = try decode(parts[0]), payload = try decode(parts[1])
-        var times: [String] = []
-        if case .object(let claims) = payload {
+        var times: [String] = [], reading: (expiry: String, isExpired: Bool)?
+        if case .object(let claims) = payload.json {
             let formatter = ISO8601DateFormatter()
             for (key, label) in [("exp", "Expires"), ("iat", "Issued"), ("nbf", "Not before")] {
                 if let claim = claims[key] {
@@ -83,12 +91,17 @@ enum JWTInspector {
                         times.append("\(label): invalid numeric date"); continue
                     }
                     let date = Date(timeIntervalSince1970: seconds)
+                    if key == "exp" {
+                        reading = date <= now ? ("Expired \(DeveloperTime.roughly(now.timeIntervalSince(date))) ago", true) : ("Expires in \(DeveloperTime.roughly(date.timeIntervalSince(now)))", false)
+                    }
                     let relative = key == "exp" ? (date <= now ? " · expired \(DeveloperTime.roughly(now.timeIntervalSince(date))) ago" : " · in \(DeveloperTime.roughly(date.timeIntervalSince(now)))") : ""
                     times.append("\(label): \(formatter.string(from: date))\(relative)")
                 }
             }
         }
-        return (["DECODED · SIGNATURE NOT VERIFIED", "", "HEADER", header.formatted(), "", "PAYLOAD", payload.formatted()] + (times.isEmpty ? [] : ["", "TIMES (UTC)"] + times)).joined(separator: "\n")
+        let lines = ["DECODED · SIGNATURE NOT VERIFIED", ""] + (times.isEmpty ? [] : ["TIMES (UTC)"] + times + [""])
+            + ["PAYLOAD", payload.text, "", "HEADER", header.text]
+        return Reading(text: lines.joined(separator: "\n"), expiry: reading?.expiry, isExpired: reading?.isExpired == true)
     }
 }
 

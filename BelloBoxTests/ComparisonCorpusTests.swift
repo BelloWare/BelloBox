@@ -5,6 +5,7 @@ import XCTest
 /// Rust port's synthetic TextComparison oracle (115 cases, SHA-256 6af24b2d…fddfb);
 /// the expected rows are Swift 6.3.3's alignment, cross-checked against the Rust
 /// port of the same algorithm. The macOS 14 runtime differs on five of them.
+/// The three JSON error messages are this app's own wording, not the port's.
 final class ComparisonCorpusTests: XCTestCase {
     private struct Case: Decodable {
         let id: String

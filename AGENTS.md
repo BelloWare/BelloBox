@@ -331,6 +331,9 @@ a key, is missing: it reads as guidance, never as a red error. Use `counted(_:_:
 for every count in user text. Editing `urlDraft` rebuilds the URL at once; there is no Build button, and
 `URLInspection.isTracking` lists what Remove Tracking drops. `RegexTester.commonPatterns` feeds the Patterns menu.
 Add tests inside a test class, not before a file's last brace: helper classes at the end never run.
+`DeveloperJSON.reformatted` keeps key order, numbers and escapes; JSON Tools sorts only on request. Parser errors
+give line, column, a hint and an excerpt with ▸ at the spot. `HTTPInspectionResult` is shown and copied one half at a
+time (`responsePart`); `HTTPRequestDraft.curlCommand()` must import back as the same draft.
 `CronSchedule.summary` is nil unless a short sentence is exact.
 `UtilityWorkbenchWindows` owns independent windows outside palette lifetime.
 All 51 developer tools stay open across outside clicks, focus changes and later

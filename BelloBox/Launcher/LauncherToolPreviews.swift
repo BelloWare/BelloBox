@@ -72,6 +72,8 @@ struct LauncherWorkbenchPreviewView: View {
                 LauncherChoiceBar(selection: $model.regexOutput, choices: [("Matches", "Matches"), ("Extract", "Extract"), ("Replace", "Replace")], label: "Regex output")
             } else if model.command == .compare {
                 LauncherChoiceBar(selection: $model.comparisonMode, choices: ComparisonMode.allCases.map { ($0, $0.rawValue) }, label: "Compare")
+            } else if model.command == .http, model.result?.http != nil {
+                LauncherChoiceBar(selection: $model.responsePart, choices: HTTPResponsePart.allCases.map { ($0, $0.rawValue) }, label: "Response")
             } else if model.command == .generate {
                 LauncherChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0 == .random ? "Random" : $0 == .records ? "Records" : $0.rawValue) }, label: "Generate")
             }
@@ -85,7 +87,7 @@ struct LauncherWorkbenchPreviewView: View {
         if let message = model.message { return message }
         if model.command.additionalTool != nil, let result = model.result { return "\(result.text.utf8.count.formatted()) UTF-8 bytes · complete result" }
         switch model.command {
-        case .jwt: return "Decoded locally · signature not verified"
+        case .jwt: return "Decoded on this Mac · nothing is sent or saved"
         case .url: return "+ stays a literal plus · edits rebuild the URL below"
         case .http: return "Redirects are shown, not followed · nothing is saved"
         case .regex: return "ICU regular expressions"
@@ -411,7 +413,7 @@ struct LauncherWorkbenchPreviewView: View {
                 } else if model.sending {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Waiting for the server…").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText) }.padding(8)
                 } else if !model.busy {
-                    Text(model.result == nil ? "Import a cURL command or enter a URL, then choose Send." : "The response appears here after you choose Send.")
+                    Text(model.result?.http != nil ? "The response has no \(model.responsePart.rawValue.lowercased())." : model.result == nil ? "Import a cURL command or enter a URL, then choose Send." : "The response appears here after you choose Send.")
                         .font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText).padding(8)
                 }
             }

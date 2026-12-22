@@ -30,6 +30,16 @@ struct HTTPRequestDraft: Equatable {
         if !body.isEmpty { request.httpBody = Data(body.utf8) }
         return request
     }
+
+    /// The same request for a terminal; importing it again gives this draft back.
+    func curlCommand() -> String {
+        func quoted(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let method = method.uppercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        var parts = ["curl " + (method == "HEAD" ? "-I " : method == (body.isEmpty ? "GET" : "POST") ? "" : "-X \(method) ") + quoted(url)]
+        parts += headers.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map { "-H " + quoted($0) }
+        if !body.isEmpty { parts.append("--data-raw " + quoted(body)) }
+        return parts.joined(separator: " \\\n  ")
+    }
 }
 
 enum CurlImporter {
@@ -141,11 +151,22 @@ enum CurlImporter {
     }
 }
 
+enum HTTPResponsePart: String, CaseIterable { case body = "Body", headers = "Headers" }
+
 struct HTTPInspectionResult {
+    var code = 200
     let status: String
     let headers: String
     let body: String
-    var text: String { status + "\n\n" + headers + "\n\n" + body }
+    func text(_ part: HTTPResponsePart) -> String { part == .body ? body : headers }
+    /// The words that go with common codes, always in English like the rest of the app.
+    static func reason(_ code: Int) -> String? {
+        [200: "OK", 201: "Created", 202: "Accepted", 204: "No Content", 206: "Partial Content", 301: "Moved Permanently", 302: "Found", 303: "See Other",
+         304: "Not Modified", 307: "Temporary Redirect", 308: "Permanent Redirect", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found",
+         405: "Method Not Allowed", 406: "Not Acceptable", 408: "Request Timeout", 409: "Conflict", 410: "Gone", 413: "Content Too Large", 415: "Unsupported Media Type",
+         418: "I'm a Teapot", 422: "Unprocessable Content", 429: "Too Many Requests", 500: "Internal Server Error", 501: "Not Implemented", 502: "Bad Gateway",
+         503: "Service Unavailable", 504: "Gateway Timeout"][code]
+    }
 }
 final class RequestRedirectPolicy: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -174,8 +195,8 @@ enum HTTPRequestTool {
         let duration = ProcessInfo.processInfo.systemUptime - start
         let headers = http.allHeaderFields.map { "\($0.key): \($0.value)" }.sorted().joined(separator: "\n")
         var body = String(data: data, encoding: .utf8) ?? "Binary response (\(data.count.formatted()) bytes)."
-        if !truncated, let json = try? DeveloperJSON.parse(body) { body = json.formatted() }
-        let status = "HTTP \(http.statusCode) · \(String(format: "%.0f", duration * 1_000)) ms · \(data.count.formatted()) bytes" + (truncated ? " · preview limited to 2 MB" : "")
-        return HTTPInspectionResult(status: status, headers: headers, body: body)
+        if !truncated, (try? DeveloperJSON.parse(body)) != nil { body = DeveloperJSON.reformatted(body) }
+        let status = "HTTP \(http.statusCode)" + (HTTPInspectionResult.reason(http.statusCode).map { " " + $0 } ?? "") + " · \(String(format: "%.0f", duration * 1_000)) ms · \(data.count.formatted()) bytes" + (truncated ? " · preview limited to 2 MB" : "")
+        return HTTPInspectionResult(code: http.statusCode, status: status, headers: headers, body: body)
     }
 }
