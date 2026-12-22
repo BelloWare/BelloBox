@@ -28,6 +28,7 @@ struct OnboardingView: View {
                 content
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .padding(28)
+                    .clearScrollerTrack()
             }
             .id(step)
 
@@ -140,7 +141,7 @@ struct OnboardingView: View {
     private var behaviorStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             stepHeader("Choose how Bello Box appears", systemImage: "switch.2")
-            Text("Keep the automatic hint on for quick mouse selections, or turn it off and use a keyboard shortcut only.")
+            Text("Keep the toolbar on for quick mouse selections, or turn it off and use a keyboard shortcut only.")
                 .foregroundStyle(BoxTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -148,7 +149,7 @@ struct OnboardingView: View {
                 Toggle(isOn: $settings.launchAtLoginEnabled) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Open Bello Box when I start my Mac")
-                            .font(.headline)
+                            .font(.body.weight(.medium))
                         Text("Keeps the menu-bar toolbox ready after sign-in.")
                             .font(.caption)
                             .foregroundStyle(BoxTheme.secondaryText)
@@ -157,9 +158,9 @@ struct OnboardingView: View {
 
                 Toggle(isOn: $settings.floatingButtonEnabled) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Show auto hint after selecting text")
-                            .font(.headline)
-                        Text("Bello Box shows the command palette next to fresh text selections.")
+                        Text("Show the toolbar when I select text")
+                            .font(.body.weight(.medium))
+                        Text("It sits beside your selection with the tools that fit.")
                             .font(.caption)
                             .foregroundStyle(BoxTheme.secondaryText)
                     }
@@ -167,9 +168,9 @@ struct OnboardingView: View {
 
                 Toggle(isOn: $settings.globalHotkeyEnabled) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Enable global shortcut \(settings.globalHotkey.displayString)")
-                            .font(.headline)
-                        Text("Press the shortcut to show the same command palette for the current selection.")
+                        Text("Open the palette from any app with \(settings.globalHotkey.displayString)")
+                            .font(.body.weight(.medium))
+                        Text("Search apps and tools, with suggestions for whatever is selected.")
                             .font(.caption)
                             .foregroundStyle(BoxTheme.secondaryText)
                     }
@@ -177,13 +178,12 @@ struct OnboardingView: View {
 
                 HotkeyRecorderView(settings: settings)
                     .disabled(!settings.globalHotkeyEnabled)
-                    .padding(.leading, 44)
 
                 hotkeyConflictWarnings()
             }
-            .toggleStyle(.switch)
+            .settingsRows()
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 12).fill(.primary.opacity(0.05)))
+            .surfaceCard()
         }
     }
 
@@ -215,8 +215,8 @@ struct OnboardingView: View {
 
                 Toggle(isOn: $settings.screenshotHotkeyEnabled) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Enable screenshot shortcut \(settings.screenshotHotkey.displayString)")
-                            .font(.headline)
+                        Text("Take a screenshot from any app with \(settings.screenshotHotkey.displayString)")
+                            .font(.body.weight(.medium))
                         Text("Opens the capture overlay for window, screen, or rectangle screenshots.")
                             .font(.caption)
                             .foregroundStyle(BoxTheme.secondaryText)
@@ -224,12 +224,11 @@ struct OnboardingView: View {
                 }
                 ScreenshotHotkeyRecorderView(settings: settings)
                     .disabled(!settings.screenshotHotkeyEnabled)
-                    .padding(.leading, 44)
 
                 Toggle(isOn: $settings.screenshotIncludeCursor) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Include cursor in screenshots")
-                            .font(.headline)
+                            .font(.body.weight(.medium))
                         Text("Useful when the pointer location is part of what you are explaining.")
                             .font(.caption)
                             .foregroundStyle(BoxTheme.secondaryText)
@@ -239,27 +238,19 @@ struct OnboardingView: View {
                 Toggle(isOn: $settings.screenshotAutoCopy) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Auto-copy captured screenshots")
-                            .font(.headline)
+                            .font(.body.weight(.medium))
                         Text("Copies the image as soon as the screenshot editor opens.")
                             .font(.caption)
                             .foregroundStyle(BoxTheme.secondaryText)
                     }
                 }
 
-                Stepper(value: $settings.scrollingScreenshotMaxFrames, in: 2...60) {
-                    Text("Scrolling screenshot max frames: \(settings.scrollingScreenshotMaxFrames)")
-                }
-
-                Toggle(isOn: $settings.scrollingScreenshotAutoCompact) {
-                    Text("Remove repeated sticky headers and footers")
-                }
-
                 Divider()
 
                 Toggle(isOn: $settings.recordingHotkeyEnabled) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Enable recording shortcut \(settings.recordingHotkey.displayString)")
-                            .font(.headline)
+                        Text("Start a recording from any app with \(settings.recordingHotkey.displayString)")
+                            .font(.body.weight(.medium))
                         Text("Opens the same capture overlay, then shows recording options inline.")
                             .font(.caption)
                             .foregroundStyle(BoxTheme.secondaryText)
@@ -267,13 +258,12 @@ struct OnboardingView: View {
                 }
                 RecordingHotkeyRecorderView(settings: settings)
                     .disabled(!settings.recordingHotkeyEnabled)
-                    .padding(.leading, 44)
 
                 hotkeyConflictWarnings()
             }
-            .toggleStyle(.switch)
+            .settingsRows()
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 12).fill(.primary.opacity(0.05)))
+            .surfaceCard()
         }
     }
 
@@ -304,7 +294,7 @@ struct OnboardingView: View {
                     bullet("keyboard", "Summon with a hotkey", "\(settings.globalHotkey.displayString) shows the Bello Box command palette for whatever you have selected.")
                 }
                 if settings.floatingButtonEnabled {
-                    bullet("cursorarrow.rays", "Use auto hint", "Select text with the mouse and the Bello Box command palette appears nearby.")
+                    bullet("cursorarrow.rays", "Use the toolbar", "Select text with the mouse and a small Bello Box toolbar appears beside it.")
                 }
                 bullet("camera.viewfinder", "Capture screenshots and recordings", "Screen Recording is requested lazily if you did not grant it yet. OCR only runs from the screenshot editor when you ask for it.")
             }
@@ -331,18 +321,8 @@ struct OnboardingView: View {
                     .foregroundStyle(BoxTheme.secondaryText)
             }
             Spacer()
-            VStack(spacing: 5) {
               Text("Step \(step + 1) of \(stepCount) · \(["Welcome", "Permissions", "Behavior", "Capture", "AI Provider", "Ready"][step])")
-                .font(.caption2).foregroundStyle(BoxTheme.secondaryText)
-              HStack(spacing: 6) {
-                ForEach(0..<stepCount, id: \.self) { index in
-                    Circle()
-                        .fill(index == step ? BoxTheme.accent : Color.primary.opacity(0.18))
-                        .frame(width: 7, height: 7)
-                }
-              }
-              .accessibilityHidden(true)
-            }
+                .font(.caption).foregroundStyle(BoxTheme.secondaryText)
             Spacer()
             if step < stepCount - 1 {
                 Button("Continue") { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) { step += 1 } }
@@ -371,7 +351,7 @@ struct OnboardingView: View {
         case (false, true):
             return "Select text in any app, then press \(settings.globalHotkey.displayString) to summon the Bello Box command palette."
         case (false, false):
-            return "Open Bello Box from the menu bar when you need it. You can re-enable auto hint or the shortcut in Settings anytime."
+            return "Open Bello Box from the menu bar when you need it. You can turn on the toolbar or the shortcut in Settings anytime."
         }
     }
 
@@ -390,7 +370,7 @@ struct OnboardingView: View {
             Spacer()
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12).fill(.primary.opacity(0.05)))
+        .surfaceCard()
     }
 
     private func stepHeader(_ title: String, systemImage: String) -> some View {

@@ -122,9 +122,9 @@ struct ProviderConfigView: View {
                           }
                       }
                   } label: {
-                        Image(systemName: "chevron.down.circle.fill").foregroundStyle(BoxTheme.accent)
+                        Image(systemName: "list.bullet")
                   }
-                    .menuStyle(.borderlessButton)
+                    .toolMenuStyle()
                     .fixedSize()
                     if settings.providerKind.isHTTP {
                         Button {

@@ -121,7 +121,6 @@ struct LauncherPreviewField: View {
             .frame(height: 18)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .toolSurface(.input, cornerRadius: 6)
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(BoxTheme.separator))
     }
 }
 
@@ -140,7 +139,6 @@ struct LauncherPreviewEditor: View {
             .frame(height: height)
             .padding(.horizontal, 4).padding(.vertical, 1)
             .toolSurface(.input, cornerRadius: 7)
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(BoxTheme.separator))
             .accessibilityLabel(label)
     }
 }
@@ -157,7 +155,7 @@ struct LauncherChipButtonStyle: ButtonStyle {
             .padding(.horizontal, 8).frame(height: 22)
             .background {
                 ZStack {
-                    if prominent { BoxTheme.accentGradient }
+                    if prominent { BoxTheme.accentFill }
                     else {
                         ToolSurface(role: .control)
                         if configuration.isPressed { BoxTheme.accentSoft }
@@ -204,7 +202,7 @@ struct LauncherOptionMenu<Value: Hashable>: View {
                 Text(choices.first { $0.0 == selection }?.1 ?? label)
             }.font(.system(size: 10, weight: .medium)).lineLimit(1)
         }
-        .menuStyle(.borderlessButton).fixedSize()
+        .toolMenuStyle().fixedSize()
         .accessibilityLabel(label)
         .accessibilityIdentifier("launcherOption_\(label)")
     }
@@ -222,7 +220,6 @@ struct LauncherOutputWell<Content: View>: View {
             .frame(maxWidth: .infinity, minHeight: 0, idealHeight: height ?? 0, maxHeight: .infinity)
             .frame(height: height)
             .toolSurface(.output, cornerRadius: 8)
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(BoxTheme.separator))
     }
 }
 

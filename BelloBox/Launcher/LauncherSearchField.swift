@@ -27,7 +27,7 @@ struct LauncherSearchField: NSViewRepresentable {
     var onSubmit: () -> Void
     var onEscape: () -> Void
     var onReady: (LauncherSearchTextField) -> Void
-    var placeholder = "Search apps and tools…"
+    var placeholder = "Search, or type a sum…"
     var accessibilityID = "launcherSearch"
     var accessibilityLabel = "Search apps and tools"
     var fontSize: CGFloat = 19

@@ -462,7 +462,7 @@ struct RecordingReviewView: View {
                 } label: {
                     Text("Copy")
                 }
-                .menuStyle(.borderlessButton).fixedSize()
+                .toolMenuStyle().fixedSize()
                 .accessibilityLabel("Copy file")
             } else {
                 Button("Copy File") { viewModel.copyFile() }

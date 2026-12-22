@@ -38,7 +38,7 @@ struct UtilityWorkbenchView: View {
             Divider()
             footer
                 .background(ChromeSurface())
-        }.tint(BoxTheme.accent)
+        }.tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
             .task(id: model.command) {
                 if model.command == .regex { focusedEditor = "Regular expression" }
             }
@@ -156,10 +156,10 @@ struct UtilityWorkbenchView: View {
             Text(title).font(.system(size: 12, weight: .semibold))
             Spacer()
             if !second && ![LauncherCommand.snippets, .compare].contains(model.command) {
-                Button("Example") { model.input = example }.buttonStyle(ToolLinkButtonStyle()).font(.caption)
+                Button("Example") { model.input = example }.buttonStyle(LauncherChipButtonStyle())
             }
-            Button("Paste") { model.pasteInput(second: second) }.buttonStyle(ToolLinkButtonStyle()).font(.caption)
-            Button("Clear") { if second { model.secondInput = "" } else { model.input = "" } }.buttonStyle(ToolLinkButtonStyle()).font(.caption)
+            Button("Paste") { model.pasteInput(second: second) }.buttonStyle(LauncherChipButtonStyle())
+            Button("Clear") { if second { model.secondInput = "" } else { model.input = "" } }.buttonStyle(LauncherChipButtonStyle())
         }
     }
     private func editor(_ title: String, text: Binding<String>, height: CGFloat) -> some View {
@@ -169,7 +169,6 @@ struct UtilityWorkbenchView: View {
             .scrollContentBackground(.hidden)
             .padding(9).frame(height: height)
             .toolSurface(.input, cornerRadius: 10)
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(BoxTheme.separator))
             .accessibilityLabel(title)
     }
     @ViewBuilder private var extraControls: some View {
@@ -207,7 +206,6 @@ struct UtilityWorkbenchView: View {
                 if model.command.additionalTool != nil {
                     LauncherOutputText(text: result.text, label: model.command.title + " result")
                         .frame(height: 210).padding(6).toolSurface(.input, cornerRadius: 10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(BoxTheme.separator))
                 } else if let comparison = result.comparison {
                     if model.comparisonMode == .words {
                         Text(wordDiff(comparison)).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)

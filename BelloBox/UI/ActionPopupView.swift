@@ -225,7 +225,7 @@ struct ActionPopupView: View {
         case (false, true):
             return "Tip: select text anywhere, then press \(settings.globalHotkey.displayString) to open the Bello Box board."
         case (false, false):
-            return "Tip: turn on auto hint or the global shortcut in Settings to open Bello Box faster."
+            return "Tip: turn on the selection toolbar or the global shortcut in Settings to open Bello Box faster."
         }
     }
 }

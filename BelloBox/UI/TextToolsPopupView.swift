@@ -188,11 +188,11 @@ struct TextToolsPopupView: View {
                 Text("Input · \(viewModel.input.count.formatted()) characters").font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Button("Paste") { if let text = NSPasteboard.general.string(forType: .string) { viewModel.input = text } }
-                    .buttonStyle(ToolLinkButtonStyle()).font(.caption).help("Paste clipboard text as input")
+                    .buttonStyle(LauncherChipButtonStyle()).help("Paste clipboard text as input")
                 Button("Clear") { viewModel.input = "" }
-                    .buttonStyle(ToolLinkButtonStyle()).font(.caption).disabled(viewModel.input.isEmpty)
+                    .buttonStyle(LauncherChipButtonStyle()).disabled(viewModel.input.isEmpty)
                 Button("Reset", action: viewModel.resetInput)
-                    .buttonStyle(ToolLinkButtonStyle()).font(.caption)
+                    .buttonStyle(LauncherChipButtonStyle())
                     .disabled(!viewModel.canResetInput)
                     .help("Restore the text this tool opened with")
             }
@@ -333,11 +333,9 @@ struct TextToolsPopupView: View {
                         Button(name) { setModel(name) }
                     }
                 } label: {
-                    Image(systemName: "chevron.down.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(BoxTheme.accent)
+                    Image(systemName: "list.bullet")
                 }
-                .menuStyle(.borderlessButton)
+                .toolMenuStyle()
                 .fixedSize()
                 .help("Pick a common model")
             }

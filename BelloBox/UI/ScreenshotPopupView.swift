@@ -1054,7 +1054,7 @@ struct ScreenshotPopupView: View {
             } label: {
                 Text(viewModel.zoomLabel).font(.caption.monospacedDigit()).frame(minWidth: 88)
             }
-            .menuStyle(.borderlessButton).fixedSize()
+            .toolMenuStyle().fixedSize()
             .accessibilityLabel("Zoom")
             .accessibilityValue(viewModel.zoomLabel)
             .help("Fit (⌘9), Actual Size (⌘0), or a magnification. Scroll to pan.")

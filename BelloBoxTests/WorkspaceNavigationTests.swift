@@ -12,6 +12,34 @@ final class WorkspaceNavigationTests: XCTestCase {
         }
     }
 
+    func testHomeShelfFollowsThePaletteAndNeverListsAToolTwice() {
+        let name = "HomeShelf.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let shelf = HomeShelf(defaults: defaults)
+        XCTAssertEqual(Set(shelf.favorites), [.json, .compare, .screenshot, .worldClock])
+        XCTAssertTrue(shelf.recents.isEmpty)
+
+        LauncherStoredLists.save(recents: ["settings", "json", "qr", "removedTool", "regex"], in: defaults)
+        shelf.reload()
+        XCTAssertEqual(shelf.recents, [.qr, .regex], "Favorites, app pages and unknown IDs are left out")
+        shelf.toggleFavorite(.qr)
+        XCTAssertTrue(shelf.isFavorite(.qr))
+        XCTAssertEqual(shelf.recents, [.regex])
+        XCTAssertTrue(LauncherModel(selection: TextSelection(text: "", anchorRect: nil, appName: nil, bundleID: nil, pid: nil), snippets: SnippetStore(), defaults: defaults).favorites.contains("qr"), "The palette sees the same list")
+        shelf.toggleFavorite(.qr)
+        XCTAssertFalse(LauncherStoredLists.favorites(in: defaults).contains("qr"))
+    }
+
+    func testEveryToolHasAFamilyColorAndSharedSymbolsAgree() {
+        for command in LauncherCommand.allCases {
+            XCTAssertNotNil(ToolFamily.bySymbol[command.symbol], command.id)
+        }
+        XCTAssertEqual(LauncherCommand.screenshot.family, .capture)
+        XCTAssertEqual(LauncherCommand.jsonSchema.family, .data)
+        XCTAssertEqual(LauncherCommand.jwt.family, .network)
+    }
+
     func testHomeShowsARegularWindowAndOnlyOpensToolsWhenRequested() throws {
         let name = "WorkspaceNavigation.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

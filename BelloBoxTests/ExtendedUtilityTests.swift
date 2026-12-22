@@ -9,11 +9,10 @@ final class ExtendedUtilityTests: XCTestCase {
     }
     func testExactlyTwentyMoreToolsAreDiscoverableAndGroupedWithoutHidingOldTools() {
         XCTAssertEqual(AdditionalUtilityKind.allCases.filter { $0.extendedDefinition != nil }.count, 20)
-        XCTAssertEqual(DeveloperToolBrowser.commands(query: "", group: nil, newOnly: false).count, 51)
-        XCTAssertEqual(DeveloperToolBrowser.commands(query: "", group: nil, newOnly: true).count, 20)
-        XCTAssertEqual(DeveloperToolBrowser.commands(query: "bezier", group: nil, newOnly: true), [.bezier])
-        XCTAssertTrue(DeveloperToolBrowser.commands(query: "JSON", group: .design, newOnly: true).isEmpty)
-        let grouped = AdditionalUtilityKind.Group.allCases.flatMap { DeveloperToolBrowser.commands(query: "", group: $0, newOnly: false) }
+        XCTAssertEqual(DeveloperToolBrowser.commands(query: "", group: nil).count, 51)
+        XCTAssertEqual(DeveloperToolBrowser.commands(query: "bezier", group: nil), [.bezier])
+        XCTAssertTrue(DeveloperToolBrowser.commands(query: "JSON", group: .design).isEmpty)
+        let grouped = AdditionalUtilityKind.Group.allCases.flatMap { DeveloperToolBrowser.commands(query: "", group: $0) }
         XCTAssertEqual(Set(grouped).count, 51)
         for kind in AdditionalUtilityKind.allCases where kind.extendedDefinition != nil {
             XCTAssertEqual(LauncherCommand.search(kind.title, input: "", favorites: [], recents: []).first, kind.command)

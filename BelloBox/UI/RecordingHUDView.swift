@@ -69,11 +69,14 @@ struct RecordingHUDView: View {
                         Text(warning)
                     }
                 } label: {
-                    chip(inputChipTitle, symbol: runtime.inputOverlayWarning == nil ? "keyboard" : "exclamationmark.triangle",
-                         on: runtime.isInputOverlayEnabled, help: "", accessibilityLabel: "Input tracking")
+                    Label(inputChipTitle, systemImage: runtime.inputOverlayWarning == nil ? "keyboard" : "exclamationmark.triangle")
                 }
-                .menuStyle(.borderlessButton)
+                // AppKit draws only the label's text and image, so the chip goes around the menu.
+                .toolMenuStyle().controlSize(.small).font(.caption2.weight(.medium))
                 .fixedSize()
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background { ToolSurface(role: .control).clipShape(Capsule()) }
+                .overlay(Capsule().strokeBorder(BoxTheme.separator))
                 .help(runtime.inputOverlayWarning ?? "Keys: \(runtime.keystrokeMode.label). Clicks: \(runtime.clickOverlayMode.label). Change tracking while recording or paused.")
                 .accessibilityLabel("Input tracking")
                 .accessibilityValue("Keys: \(runtime.keystrokeMode.label). Clicks: \(runtime.clickOverlayMode.label)")
@@ -83,6 +86,8 @@ struct RecordingHUDView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        // The card is the whole panel; anything smaller shows a second outline.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .popupCard()
         .onReceive(Self.timer) { value in
             guard !isPaused else { return }
@@ -193,7 +198,7 @@ struct RecordingFinishingView: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(BoxTheme.accentGradient))
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(BoxTheme.accentFill))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Finishing Recording").font(.headline)
                     Text("Saving movie").font(.caption2).foregroundStyle(BoxTheme.secondaryText)
@@ -234,7 +239,7 @@ struct RecordingConversionView: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(BoxTheme.accentGradient))
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(BoxTheme.accentFill))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Writing GIF").font(.headline)
                     Text("The movie is saved; the GIF is being built from it").font(.caption2).foregroundStyle(BoxTheme.secondaryText)

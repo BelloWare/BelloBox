@@ -35,6 +35,8 @@ final class LauncherModel: ObservableObject {
     private var navigated = false
     @Published private(set) var results: [LauncherResult] = []
     var onOpenApp: (AppShortcut) -> Void = { _ in }
+    /// Test seam: tests never write to the person's clipboard.
+    var pasteboard = NSPasteboard.general
     func isRunning(_ app: AppShortcut) -> Bool { appIndex.runningIDs.contains(app.id) }
 
     func setApps(_ index: LauncherAppIndex, keepFocus: Bool = false) {
@@ -55,8 +57,9 @@ final class LauncherModel: ObservableObject {
         let tools = LauncherCommand.ranked(query, favorites: favorites, recents: recents,
                                            suggested: suggestions, learnedScores: learnedScores)
         let apps = appIndex.matches(query, hasSelection: context.hasText)
+        let answer = LauncherQuickAnswer.make(query).map { [LauncherResult.answer($0)] } ?? []
         guard !apps.isEmpty else {
-            results = tools.map { .tool($0.command) }
+            results = answer + tools.map { .tool($0.command) }
             return
         }
         let title = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -65,7 +68,7 @@ final class LauncherModel: ObservableObject {
             let exact = tool.command.title.localizedCaseInsensitiveCompare(title) == .orderedSame
             return (result: LauncherResult.tool(tool.command), score: exact ? 13_000 : tool.score)
         }
-        results = (ranked + apps).sorted { $0.score > $1.score }.map(\.result)
+        results = answer + (ranked + apps).sorted { $0.score > $1.score }.map(\.result)
     }
 
     @Published var query = "" {
@@ -119,8 +122,8 @@ final class LauncherModel: ObservableObject {
         self.worldClockPreferences = worldClockPreferences ?? WorldClockPreferencesStore(defaults: defaults)
         self.clockResponder = clockResponder
         self.previewBuilder = previewBuilder
-        favorites = Set(defaults.stringArray(forKey: "launcherFavorites") ?? ["json", "compare", "screenshot", "worldClock"])
-        recents = defaults.stringArray(forKey: "launcherRecents") ?? []
+        favorites = LauncherStoredLists.favorites(in: defaults)
+        recents = LauncherStoredLists.recents(in: defaults)
         learnedScores = LauncherUsageStore(defaults: defaults).scores(for: context.contentKind)
         rebuildResults()
         selectedID = results.first?.id
@@ -382,7 +385,7 @@ final class LauncherModel: ObservableObject {
     }
     func toggleFavorite(_ command: LauncherCommand) {
         if favorites.contains(command.id) { favorites.remove(command.id) } else { favorites.insert(command.id) }
-        defaults.set(favorites.sorted(), forKey: "launcherFavorites")
+        LauncherStoredLists.save(favorites: favorites, in: defaults)
         rebuildResults()
     }
     func move(_ direction: Int) {
@@ -396,7 +399,14 @@ final class LauncherModel: ObservableObject {
         switch result {
         case .tool(let command): open(command)
         case .application(let app): onOpenApp(app)
+        case .answer(let answer): copy(answer)
         }
+    }
+    /// Answers copy to the clipboard, then the palette gets out of the way.
+    func copy(_ answer: LauncherQuickAnswer) {
+        pasteboard.clearContents()
+        pasteboard.setString(answer.text, forType: .string)
+        onClose()
     }
     /// Opens a command with what its preview was showing. `customize` lets a
     /// preview button choose a specific action (a capture mode, a quick action).
@@ -404,7 +414,7 @@ final class LauncherModel: ObservableObject {
         selectedID = command.id
         LauncherUsageStore(defaults: defaults).record(command, kind: context.contentKind)
         recents = [command.id] + recents.filter { $0 != command.id }.prefix(7)
-        defaults.set(recents, forKey: "launcherRecents")
+        LauncherStoredLists.save(recents: recents, in: defaults)
         if command.isDeveloperTool {
             let tool = workbenchModel(for: command)
             // Remove every palette owner before the host closes the palette.

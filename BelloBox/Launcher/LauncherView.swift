@@ -79,6 +79,9 @@ struct LauncherView: View {
                     }
                     ForEach(model.results) { result in
                         switch result {
+                        case .answer(let answer):
+                            LauncherAnswerRow(answer: answer, selected: model.selectedID == result.id) { model.copy(answer) }
+                                .id(result.id)
                         case .application(let app):
                             LauncherAppRow(app: app, selected: model.selectedID == result.id,
                                            running: model.isRunning(app)) { model.onOpenApp(app) }
@@ -112,28 +115,26 @@ struct LauncherView: View {
         if case .application(let app) = model.selectedResult {
             return model.isRunning(app) ? "Bring to Front" : "Open App"
         }
+        if case .answer = model.selectedResult { return "Copy" }
         return "Open"
     }
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Image(systemName: "shippingbox").font(.system(size: 12)).foregroundStyle(BoxTheme.secondaryText)
-            Text("Bello Box").font(.system(size: 10, weight: .medium)).foregroundStyle(BoxTheme.secondaryText)
-            Divider().frame(height: 12).padding(.horizontal, 3)
             Button { model.useClipboard() } label: {
-                Label("Use Clipboard", systemImage: "doc.on.clipboard").font(.system(size: 10))
+                Label("Use Clipboard", systemImage: "doc.on.clipboard").font(.system(size: 11))
             }.buttonStyle(.plain).foregroundStyle(BoxTheme.secondaryText).help("Use clipboard text as input")
             Spacer()
             if model.featuresClock, model.query.isEmpty {
                 keycap("←"); keycap("→")
-                Text("Time").font(.system(size: 10)).foregroundStyle(BoxTheme.secondaryText)
+                Text("Time").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
                     .help("← → move 15 minutes, ⌥ moves an hour, ⇧ moves a day")
                 Divider().frame(height: 12).padding(.horizontal, 3)
             }
             keycap("↑"); keycap("↓")
-            Text("Navigate").font(.system(size: 10)).foregroundStyle(BoxTheme.secondaryText)
+            Text("Navigate").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
             Divider().frame(height: 12).padding(.horizontal, 3)
-            Text(openLabel).font(.system(size: 10, weight: .medium)).foregroundStyle(BoxTheme.secondaryText)
+            Text(openLabel).font(.system(size: 11, weight: .medium)).foregroundStyle(BoxTheme.secondaryText)
             keycap("↵")
         }.padding(.horizontal, 16).frame(height: 41)
             .background(ChromeSurface())
@@ -141,8 +142,7 @@ struct LauncherView: View {
     private func keycap(_ key: String) -> some View {
         Text(key).font(.system(size: 10, weight: .medium)).foregroundStyle(BoxTheme.secondaryText)
             .padding(.horizontal, 5).frame(height: 19)
-            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.primary.opacity(0.06)))
+            .background(BoxTheme.fill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -176,10 +176,16 @@ private struct LauncherCommandRow: View {
             Button(action: onOpen) {
                 HStack(spacing: 11) {
                     ToolBadge(symbol: command.symbol, size: 27)
-                    Text(command.title).font(.system(size: 13, weight: selected ? .semibold : .medium)).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(command.title).font(.system(size: 13, weight: .medium))
+                        Text(command.subtitle).font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
+                    }.lineLimit(1)
                     Spacer(minLength: 12)
-                    Text(bestMatch ? "Best match" : category).font(.system(size: 10))
-                        .foregroundStyle(bestMatch ? BoxTheme.accent : .secondary)
+                    if bestMatch {
+                        Text("Best match").font(.system(size: 10, weight: .medium)).foregroundStyle(BoxTheme.accent)
+                            .padding(.horizontal, 7).frame(height: 18)
+                            .background(BoxTheme.accent.opacity(0.12), in: Capsule())
+                    }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).help(command.subtitle).accessibilityIdentifier("command_\(command.id)")
                 .accessibilityLabel(command.title).accessibilityHint(command.subtitle)
@@ -209,7 +215,7 @@ private struct LauncherCommandRow: View {
                     .clipShape(RoundedRectangle(cornerRadius: expanded ? 12 : 8))
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: expanded ? 12 : 8).strokeBorder(expanded ? BoxTheme.accent.opacity(0.28) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: expanded ? 12 : 8).strokeBorder(expanded ? BoxTheme.separator : .clear))
         .onHover { hovered = $0 }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: selected)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
@@ -220,9 +226,48 @@ private struct LauncherCommandRow: View {
         if let session { return session.accessibilitySummary }
         return preview?.accessibilitySummary ?? "Preparing preview"
     }
-    private var category: String {
-        if command.isDeveloperTool { return "Developer" }
-        return [.settings, .home].contains(command) ? "Bello Box" : "Utility"
+}
+
+/// The worked-out result of what was typed. Return or a click copies it.
+private struct LauncherAnswerRow: View {
+    let answer: LauncherQuickAnswer
+    let selected: Bool
+    let onCopy: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: onCopy) {
+            HStack(spacing: 11) {
+                if case .color(let color) = answer.kind {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color(.sRGB, red: color.red, green: color.green, blue: color.blue, opacity: color.alpha))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(BoxTheme.separator))
+                        .frame(width: 27, height: 27).accessibilityHidden(true)
+                } else {
+                    ToolBadge(symbol: answer.symbol, size: 27)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(answer.text).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                    Text(answer.detail).font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
+                }.lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                Label("Copy", systemImage: "doc.on.doc").font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(BoxTheme.accent).opacity(selected || hovered ? 1 : 0)
+            }
+            .padding(.horizontal, 10).frame(height: 42)
+            .background {
+                if selected || hovered {
+                    ToolSurface(role: selected ? .card : .control).clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? BoxTheme.separator : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Copy \(answer.text)")
+        .accessibilityIdentifier("launcherAnswer")
+        .accessibilityLabel("\(answer.detail) \(answer.text)").accessibilityHint("Copies the answer")
+        .accessibilityValue(selected ? "Selected" : "Not selected")
+        .onHover { hovered = $0 }
     }
 }
 
@@ -242,20 +287,25 @@ private struct LauncherAppRow: View {
                     if let icon { Image(nsImage: icon).resizable() }
                     else { Image(systemName: "app").resizable() }
                 }.frame(width: 27, height: 27).accessibilityHidden(true)
-                Text(app.name).font(.system(size: 13, weight: selected ? .semibold : .medium)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(app.name).font(.system(size: 13, weight: .medium))
+                    Text(running ? "Application · Running" : "Application").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
+                }.lineLimit(1)
                 Spacer(minLength: 8)
                 if running {
                     Label("Running", systemImage: "circle.fill")
                         .labelStyle(.iconOnly).font(.system(size: 6)).foregroundStyle(BoxTheme.success)
                 }
-                Text("Application").font(.system(size: 10)).foregroundStyle(BoxTheme.secondaryText)
                 Image(systemName: "return").font(.system(size: 11, weight: .medium))
                     .foregroundStyle(BoxTheme.accent).frame(width: 24).opacity(selected ? 1 : 0)
             }
             .padding(.horizontal, 10).frame(height: 42)
-            .background(selected ? BoxTheme.accentSoft : hovered ? Color.primary.opacity(0.05) : .clear,
-                        in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? BoxTheme.accent.opacity(0.30) : .clear))
+            .background {
+                if selected || hovered {
+                    ToolSurface(role: selected ? .card : .control).clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? BoxTheme.separator : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(app.path)

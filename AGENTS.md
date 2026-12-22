@@ -80,7 +80,7 @@ by Core Graphics so rasterization preserves the soft edge. Converter directions
 follow recognizable selection formats; Use as Input reverses the direction.
 Paired editors have independent Paste actions and equal heights; full editors
 size from a bounded prefix. Home's developer browser searches all 51 developer
-tools by task group and can isolate the 20 additions in 0.0.74.
+tools by task group.
 Existing popup routes remain in `SelectionOverlayController.swift`. The global
 shortcut reads AX selection without synthesizing copy; clipboard import is an
 explicit palette action. `SelectionRequest` gives an empty immediate AX read
@@ -234,16 +234,32 @@ explicit Search actions open the palette. `HomeCategory` organizes the tool
 catalog and Home has ⌘1–⌘4 category shortcuts plus ⌘K search. Shared colors,
 `ToolBadge`, `ShortcutBadge`, surfaces, and button styles live in `UI/Theme.swift`.
 Use these tokens when adding or updating tools; honor Reduce Motion.
-Home and Settings share `SidebarItemStyle` and a 200 pt sidebar. `ToolSectionHeading`
-provides the common section hierarchy. Quiet dividers use `BoxTheme.separator`;
+Home (`UI/MainView.swift`, pieces in `UI/HomeComponents.swift`) searches the tool
+catalog inline: ⌘F focuses, Return opens the first match, Escape clears; ⌘K opens
+the palette, which also finds apps. `HomeShelf` splits the overview into four
+start tiles, favorites, up to three recents and the remaining everyday tools and
+never lists a tool twice. The Developer page has sections per `DeveloperToolBrowser`
+group. `LauncherStoredLists` is the only reader/writer of stored favorites/recents.
+Settings and Setup use `settingsRows()`: `ToolSwitchRowStyle`, labelled content and
+labelled `ToolMenuPicker`s put the name left and the control right. Menus use
+`toolMenuStyle()` (quiet ink); orange text is for links, selection and emphasis.
+`clearScrollerTrack()` hides the opaque legacy scroller track on glass.
+`LauncherQuickAnswer` answers sums, percentages, unit conversions, colors and
+10/13-digit Unix timestamps typed in the palette search, as the first result
+(`LauncherResult.answer`). Return or a click copies it and closes the palette.
+Parsing is strict: dates, versions, names and lone numbers must stay searches.
+Home and Settings share `SidebarItemStyle` (34 pt rows, tinted selection) and a
+200 pt sidebar. `ToolSectionHeading` provides the common section hierarchy. Quiet dividers use `BoxTheme.separator`;
 selected tabs use a raised surface and orange ink, reserving filled orange for
 primary actions. World Clock icon controls reuse `ToolIconButtonStyle` at their
 existing reserved sizes. Ask AI measures a bounded prefix for selection-preview
 height (32–120 pt), so short text leaves room for the prompt and writing actions;
 the complete selection remains scrollable. Provider model-load errors take
 their own layout space instead of overlapping the next field.
-Surfaces are quiet warm gray in light mode and graphite in dark mode. Tool badges
-share the orange accent; semantic status colors stay distinct. `ToolChoiceBar`
+Surfaces are neutral gray in light mode and graphite in dark mode, flat and without
+shadows. Tool badges use one color per `ToolFamily` (`BoxTheme.tint(for:)`); every
+command needs a family, and commands sharing a symbol must agree. Semantic status
+colors stay distinct. `ToolChoiceBar`
 serves compact previews and full tool tabs, `ToolTextFieldStyle` styles native
 fields, and `ToolLinkButtonStyle` prevents macOS link buttons from reverting to
 blue. Native controls also inherit `accentColor(accentFill)`. Text actions use
@@ -273,7 +289,7 @@ DEBUG `BELLOBOX_E2E_POPUP_VIEWPORT=width,height` reviews constrained tool panels
 `BELLOBOX_E2E_TEXT_TOOLS_TEXT` opens an isolated text editor fixture.
 The palette follows the orange toolbox icon: `BoxTheme.accent` is adaptive
 text/icon ink (burnt orange in light, peach in dark); use
-`accentFill`/`accentGradient` behind white labels; `BoxTheme.brand` is the
+`accentFill` behind white labels; `BoxTheme.brand` is the
 icon's own orange for decorative washes and badges only, never text. Use the
 semantic success/warning/danger colors for status text (warning stays golden so
 it is never mistaken for the accent). `ThemeContrastTests` verifies small-text

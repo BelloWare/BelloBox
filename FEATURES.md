@@ -37,6 +37,20 @@ a name, such as Calculator, an exact search favors the app with no selection
 and the tool with selected text. App search runs locally and opening an app
 never passes it your selected text.
 
+### Quick answers
+
+Type a question into the palette's search and the answer appears as the first
+result. **Return** copies it.
+
+- **Sums:** `12*8.5`, `(125 + 75) × 1.08`, `sqrt(144) + 2^3`
+- **Percentages:** `20% of 80`, `15% off 200`, `200 + 10%`
+- **Units:** `5 km to mi`, `72f to c`, `2 GiB to MiB`
+- **Colors:** `#ff6600`, `rgb(255 102 0)`, `hsl(24 100% 50%)`
+- **Unix timestamps:** `1700000000` or its 13-digit millisecond form
+
+Answers are worked out on this Mac. Dates, version numbers and names stay
+ordinary searches.
+
 > The toolbar and popups never steal focus from the app you're working in, so
 > your selection stays put.
 
@@ -286,11 +300,15 @@ recording shortcut.
 Opening Bello Box (from Finder or Launchpad, or **Open Bello Box** in the menu)
 shows a home window with:
 
-- The app version and a one-line description.
-- Live **status**: whether an AI provider is configured and whether Accessibility
-  is granted, each with a quick action to fix it.
-- A short how-to.
-- Buttons for **Settings**, the **Setup Guide**, and **Check for Updates**.
+- A **search field** that filters tools as you type (**⌘F** to focus, **Return**
+  to open the first match, **Esc** to clear).
+- Start tiles for **Screenshot**, **Record**, **Ask AI** and **Transcribe**.
+- Your **favorites** (hover a tool and click the star), recent tools, and the
+  other everyday tools.
+- **Developer**, **Capture** and **Text & AI** pages (**⌘2–⌘4**), with developer
+  tools grouped by task.
+- Live **status** for the selection tools and AI, plus **Settings**, the
+  **Setup guide**, and **Check for updates**.
 
 It opens centered, and re-opening the app brings it back. The app uses a regular
 Dock icon whenever the main app is running.
@@ -308,7 +326,7 @@ Dock icon whenever the main app is running.
 ## Onboarding
 
 - On first launch a short guide walks you through what Bello Box does, granting
-  Accessibility and Screen Recording, launch-at-login, auto hint behavior,
+  Accessibility and Screen Recording, launch-at-login, the selection toolbar,
   global shortcuts for the tool board, screenshots, and recordings, and
   connecting your AI provider.
 - You can **Skip** the setup and configure it later.

@@ -43,7 +43,7 @@ struct WorldClockView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            ToolBadge(symbol: "globe.americas.fill", size: 34)
+            ToolBadge(symbol: LauncherCommand.worldClock.symbol, size: 34)
             VStack(alignment: .leading, spacing: 4) {
                 Text("World Clock").font(.system(size: 20, weight: .semibold))
                 Text("One moment. Every time zone.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
@@ -80,7 +80,7 @@ struct WorldClockView: View {
                     Label("Reference: \(viewModel.anchorName)", systemImage: "mappin.and.ellipse")
                         .font(.caption)
                 }
-                .menuStyle(.borderlessButton).fixedSize()
+                .toolMenuStyle().fixedSize()
                 .help("The date and timeline use this location")
             }
 

@@ -297,7 +297,7 @@ struct AnnotationCanvasView: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
-                    .background(Circle().fill(BoxTheme.accentGradient))
+                    .background(Circle().fill(BoxTheme.accentFill))
                     .overlay(Circle().strokeBorder(.white.opacity(0.45), lineWidth: 1))
                     .shadow(color: .black.opacity(0.28), radius: 5, y: 2)
                     .offset(x: -10, y: -10)

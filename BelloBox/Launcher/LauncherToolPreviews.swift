@@ -213,7 +213,7 @@ struct LauncherWorkbenchPreviewView: View {
         } label: {
             Label(model.zoneID, systemImage: "globe").font(.system(size: 10)).lineLimit(1)
         }
-        .menuStyle(.borderlessButton).fixedSize()
+        .toolMenuStyle().fixedSize()
         .help("Time zone for the result; type any IANA zone in the full tool")
         .accessibilityIdentifier("launcherPreviewZone")
     }
@@ -230,7 +230,7 @@ struct LauncherWorkbenchPreviewView: View {
                     Button("Semicolon") { model.delimiter = ";" }
                 } label: {
                     Text(model.delimiter == "\t" ? "Tab" : model.delimiter == ";" ? "Semicolon" : "Comma").font(.system(size: 10))
-                }.menuStyle(.borderlessButton).fixedSize().help("CSV delimiter")
+                }.toolMenuStyle().fixedSize().help("CSV delimiter")
                 if model.fromFormat == .csv {
                     Toggle("Infer types", isOn: $model.inferTypes).toggleStyle(.checkbox).controlSize(.mini).previewCaption().fixedSize()
                         .help("Numbers, booleans, and null instead of strings")
@@ -249,7 +249,7 @@ struct LauncherWorkbenchPreviewView: View {
                 } label: {
                     Label(model.snippetID.flatMap { id in model.snippets.snippets.first { $0.id == id }?.name } ?? "Saved snippets (\(model.snippets.snippets.count))",
                           systemImage: "folder").font(.system(size: 10)).lineLimit(1)
-                }.menuStyle(.borderlessButton).fixedSize().help("Load a saved snippet as the template")
+                }.toolMenuStyle().fixedSize().help("Load a saved snippet as the template")
                     .accessibilityIdentifier("launcherPreviewSnippets")
                 Text("\(model.input.count.formatted()) characters · {{selection}}, {{date}}, {{timestamp}}, {{uuid}} are built in").previewCaption()
                 Spacer(minLength: 0)
@@ -277,7 +277,7 @@ struct LauncherWorkbenchPreviewView: View {
                         Button(method) { model.request.method = method }
                     }
                 } label: { Text(model.request.method).font(.system(size: 10, weight: .semibold, design: .monospaced)) }
-                    .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Method")
+                    .toolMenuStyle().fixedSize().accessibilityLabel("Method")
                 LauncherPreviewField(text: $model.request.url, placeholder: "https://example.com", label: "Request URL", onEscape: onEscape)
                 Button { model.sendRequest() } label: { Label("Send", systemImage: "paperplane") }
                     .buttonStyle(LauncherChipButtonStyle(prominent: true))

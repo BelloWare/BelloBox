@@ -40,10 +40,12 @@ provider about the previewed time only when you press **Send**.
 
 Opening Bello Box from the Dock or Finder brings up **Home**, a workspace with
 Overview, Developer, Capture, and Text & AI categories. Use **⌘1–⌘4** to switch
-categories and **⌘K** to search all tools. The global shortcut opens the compact
-palette from other apps. Home and the tools share the warm orange accent of the
-app icon on cream (light) and charcoal (dark) surfaces, with consistent
-controls and color-coded icons in both themes. Choose **System**, **Light**, or
+categories, type in the search field (**⌘F**) to filter tools as you go, and press
+**⌘K** to open the palette, which also finds apps. Favorites, recent tools and the
+everyday tools share one overview. The global shortcut opens the compact palette
+from other apps, and typing `12*8.5`, `5 km to mi`, `#ff6600` or a Unix timestamp
+there answers right away. Surfaces are neutral in both themes; each group of tools
+has its own icon color, and orange marks selection and main actions. Choose **System**, **Light**, or
 **Dark** in Settings → General. Theme previews show each option, and changes
 apply to windows that are already open. Shared accent and status text colors
 are checked for contrast on both themes.
@@ -198,7 +200,7 @@ Bello Box does not ship a model or an API key. In **Settings** you choose:
 - **Codex options** — model and reasoning effort through `codex app-server`,
   using your existing Codex login.
 - The **system prompt** that shapes every transformation.
-- Optional **auto hint**, **launch at login**, and global shortcuts for the command
+- Optional **selection toolbar**, **launch at login**, and global shortcuts for the command
   palette, screenshots, and recordings.
 
 A **Test connection** button verifies your configuration. For screenshot OCR,

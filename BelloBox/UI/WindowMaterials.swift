@@ -61,13 +61,13 @@ struct WorkspaceBackground: View {
         ZStack {
             if policy.usesGlass {
                 NativeWindowMaterial(role: role)
-                // Keep the native material visible. A heavy tint here stacks
-                // with every card and turns a glass window into an opaque one.
-                BoxTheme.background.opacity(scheme == .dark ? 0.18 : 0.035)
+                // The material alone turns gray over most desktops. This much
+                // of the window color keeps light mode light while the desktop
+                // still shows through; Solid is the opaque choice.
+                BoxTheme.background.opacity(scheme == .dark ? 0.72 : 0.70)
             } else {
                 BoxTheme.background
             }
-            LinearGradient(colors: [BoxTheme.brand.opacity(policy.usesGlass ? 0.012 : 0.025), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
         }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -118,7 +118,7 @@ struct ChromeSurface: View {
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         let glass = WindowMaterialPolicy(style: style, reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased).usesGlass
-        BoxTheme.surface.opacity(glass ? 0.08 : 1)
+        BoxTheme.surface.opacity(glass ? 0.22 : 1)
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -129,10 +129,10 @@ enum ToolSurfaceRole {
     var color: Color { self == .card || self == .control ? BoxTheme.surface : BoxTheme.well }
     var glassOpacity: Double {
         switch self {
-        case .card: return 0.14
-        case .control: return 0.20
-        case .input: return 0.30
-        case .output: return 0.28
+        case .card: return 0.36
+        case .control: return 0.38
+        case .input: return 0.38
+        case .output: return 0.36
         }
     }
 }
@@ -157,7 +157,10 @@ extension View {
         modifier(WorkspaceSurface(role: role, newWindow: newWindow))
     }
     func toolSurface(_ role: ToolSurfaceRole = .card, cornerRadius: CGFloat = 8) -> some View {
-        background { ToolSurface(role: role).clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        // Places that hold text always look like it, on every screen.
+        return background { ToolSurface(role: role).clipShape(shape) }
+            .overlay(shape.strokeBorder(role == .input || role == .output ? BoxTheme.separator : .clear).allowsHitTesting(false))
     }
 }
 
@@ -197,4 +200,38 @@ struct WindowSurfaceChoices: View {
                 .font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
         }
     }
+}
+
+/// With "always show scroll bars", AppKit paints an opaque white or black track
+/// over the glass. Placed behind scrolled content, this keeps the bar and drops
+/// only the track.
+struct ClearScrollerTrack: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ view: NSView, context: Context) { (view as? Probe)?.install() }
+
+    private final class Probe: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // SwiftUI configures its own scroller while attaching; follow it.
+            DispatchQueue.main.async { [weak self] in self?.install() }
+        }
+        func install() {
+            guard let scroll = enclosingScrollView, !(scroll.verticalScroller is TracklessScroller) else { return }
+            let scroller = TracklessScroller()
+            scroller.scrollerStyle = scroll.scrollerStyle
+            scroll.verticalScroller = scroller
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+    }
+    private final class TracklessScroller: NSScroller {
+        override class var isCompatibleWithOverlayScrollers: Bool { true }
+        override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+        override func draw(_ dirtyRect: NSRect) { drawKnob() }
+    }
+}
+
+extension View {
+    /// Apply to the content of a vertical `ScrollView`.
+    func clearScrollerTrack() -> some View { background(ClearScrollerTrack()) }
 }

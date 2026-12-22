@@ -379,7 +379,7 @@ struct LauncherRecordingPreviewView: View {
                 Menu {
                     ForEach(RecordingAudioSource.allCases) { source in Button(source.label) { model.options.audioSource = source } }
                 } label: { Text(model.options.audioSource.label).font(.system(size: 10)) }
-                    .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Audio source").accessibilityIdentifier("launcherPreviewAudio")
+                    .toolMenuStyle().fixedSize().accessibilityLabel("Audio source").accessibilityIdentifier("launcherPreviewAudio")
                 Toggle("Cursor", isOn: $model.options.includeCursor).toggleStyle(.checkbox).controlSize(.mini).previewCaption().fixedSize()
                 Toggle("Click rings", isOn: Binding(get: { model.options.clickOverlayMode != .off },
                                                     set: { model.options.clickOverlayMode = $0 ? .ringsAndLabels : .off }))
@@ -388,7 +388,7 @@ struct LauncherRecordingPreviewView: View {
                 Menu {
                     ForEach(KeystrokeCaptureMode.allCases) { mode in Button(mode.label) { model.options.keystrokeMode = mode } }
                 } label: { Text(model.options.keystrokeMode.label).font(.system(size: 10)) }
-                    .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Keystroke overlay")
+                    .toolMenuStyle().fixedSize().accessibilityLabel("Keystroke overlay")
                 Spacer(minLength: 0)
                 Button { onStart(model.options) } label: {
                     Label(model.options.outputFormat == .gif ? "Record GIF…" : "Start Recording…", systemImage: "record.circle")

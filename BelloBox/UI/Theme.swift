@@ -3,63 +3,105 @@ import SwiftUI
 
 /// Shared color, surface, and control tokens for every Bello Box window.
 ///
-/// The palette follows the app icon: a warm orange toolbox on cream. `brand` is
-/// the icon's own orange and is decorative only (washes, badges, marker
+/// Surfaces are neutral, so color always means something: orange for actions and
+/// selection, one hue per tool family (`ToolFamily`), and the semantic colors.
+/// `brand` is the icon's own orange and is decorative only (washes, marker
 /// fills). `accent` is the readable ink version of that orange, darkened in
 /// light mode and lifted to peach in dark mode so small text still clears
 /// 4.5:1 on the solid accessibility surfaces. Glass also responds to the
 /// desktop behind it. `accentFill`/`accentDeep` sit behind white labels.
 enum BoxTheme {
-    static let accent = adaptive(light: (0.54, 0.21, 0.025), dark: (1, 0.73, 0.52))
+    static let accent = adaptive(light: (0.66, 0.245, 0.01), dark: (1, 0.66, 0.40))
     // Opaque ink keeps descriptions legible over a changing glass backdrop;
     // system secondaryLabelColor blends the text itself with that backdrop.
-    static let primaryText = adaptive(light: (0.10, 0.095, 0.09), dark: (0.98, 0.975, 0.97))
-    static let secondaryText = adaptive(light: (0.26, 0.245, 0.23), dark: (0.87, 0.855, 0.84))
-    static let accentFill = Color(red: 0.74, green: 0.34, blue: 0.05)
-    static let accentDeep = Color(red: 0.64, green: 0.28, blue: 0.05)
+    static let primaryText = adaptive(light: (0.10, 0.10, 0.10), dark: (0.96, 0.96, 0.96))
+    static let secondaryText = adaptive(light: (0.33, 0.33, 0.33), dark: (0.72, 0.72, 0.72))
+    static let accentFill = Color(red: 0.78, green: 0.31, blue: 0.03)
+    static let accentDeep = Color(red: 0.70, green: 0.27, blue: 0.03)
     static let accentSoft = accent.opacity(0.09)
     /// The icon's orange. Never use it for text; it fails small-text contrast.
     static let brand = adaptive(light: (0.89, 0.46, 0.15), dark: (0.95, 0.53, 0.22))
     static let brandSoft = brand.opacity(0.14)
-    static let background = adaptive(light: (0.965, 0.960, 0.951), dark: (0.085, 0.083, 0.080))
-    static let surface = adaptive(light: (1, 0.998, 0.994), dark: (0.145, 0.141, 0.136))
-    static let well = adaptive(light: (0.947, 0.941, 0.931), dark: (0.112, 0.108, 0.103))
-    static let border = adaptive(light: (0.865, 0.849, 0.824), dark: (0.280, 0.266, 0.248))
-    static let separator = adaptive(light: (0.64, 0.60, 0.55), dark: (0.90, 0.88, 0.85)).opacity(0.16)
+    static let background = adaptive(light: (0.962, 0.962, 0.962), dark: (0.098, 0.098, 0.098))
+    static let surface = adaptive(light: (1, 1, 1), dark: (0.155, 0.155, 0.155))
+    static let well = adaptive(light: (0.945, 0.945, 0.945), dark: (0.125, 0.125, 0.125))
+    static let border = adaptive(light: (0.85, 0.85, 0.85), dark: (0.28, 0.28, 0.28))
+    static let separator = adaptive(light: (0, 0, 0), dark: (1, 1, 1)).opacity(0.10)
+    /// Neutral backing for hover, key caps and quiet selections.
+    static let fill = adaptive(light: (0, 0, 0), dark: (1, 1, 1)).opacity(0.06)
     static let sidebarWidth: CGFloat = 200
-    static let success = adaptive(light: (0.08, 0.42, 0.27), dark: (0.40, 0.83, 0.63))
+    static let success = adaptive(light: (0.08, 0.42, 0.22), dark: (0.42, 0.83, 0.55))
     // Warning stays golden so it never reads as the orange accent.
     static let warning = adaptive(light: (0.50, 0.36, 0), dark: (1, 0.80, 0.42))
-    static let danger = adaptive(light: (0.70, 0.14, 0.26), dark: (1, 0.53, 0.59))
-    static let teal = adaptive(light: (0.06, 0.40, 0.43), dark: (0.38, 0.81, 0.81))
-    static let cyan = adaptive(light: (0.04, 0.39, 0.54), dark: (0.40, 0.79, 0.96))
-    static let purple = adaptive(light: (0.46, 0.26, 0.70), dark: (0.77, 0.63, 1))
-    static let pink = adaptive(light: (0.65, 0.20, 0.43), dark: (1, 0.57, 0.75))
-    static var accentGradient: LinearGradient {
-        LinearGradient(colors: [accentFill, accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
+    static let danger = adaptive(light: (0.70, 0.14, 0.20), dark: (1, 0.53, 0.56))
+    static let teal = adaptive(light: (0.02, 0.41, 0.42), dark: (0.35, 0.80, 0.79))
+    static let cyan = adaptive(light: (0.04, 0.37, 0.62), dark: (0.45, 0.74, 1))
+    static let purple = adaptive(light: (0.42, 0.26, 0.74), dark: (0.75, 0.65, 1))
+    static let pink = adaptive(light: (0.69, 0.17, 0.44), dark: (1, 0.57, 0.76))
     private static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let c = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
             return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
         })
     }
-    // Tool identity uses one brand family. Semantic colors remain reserved for
-    // states such as recording, errors, warnings, and meeting quality.
-    static func tint(for symbol: String) -> Color { accent }
+    /// A tool's color says what kind of tool it is, wherever its symbol shows.
+    static func tint(for symbol: String) -> Color { ToolFamily.bySymbol[symbol]?.color ?? accent }
+}
 
+/// What a tool works on. Shared by badges in Home, the palette and tool windows.
+enum ToolFamily {
+    case capture, text, data, numbers, design, network, app
+
+    var color: Color {
+        switch self {
+        case .capture: return BoxTheme.accent
+        case .text: return BoxTheme.purple
+        case .data: return BoxTheme.cyan
+        case .numbers: return BoxTheme.teal
+        case .design: return BoxTheme.pink
+        case .network: return BoxTheme.success
+        case .app: return BoxTheme.secondaryText
+        }
+    }
+
+    static let bySymbol: [String: ToolFamily] = Dictionary(
+        LauncherCommand.allCases.map { ($0.symbol, $0.family) }, uniquingKeysWith: { first, _ in first })
+}
+
+extension LauncherCommand {
+    var family: ToolFamily {
+        if let group = additionalTool?.group {
+            switch group {
+            case .math: return .numbers
+            case .design: return .design
+            case .data: return .data
+            case .text: return .text
+            case .security: return .network
+            }
+        }
+        switch self {
+        case .screenshot, .scrollCapture, .recording, .videoToGIF: return .capture
+        case .json, .convert: return .data
+        case .time, .cron, .generate, .worldClock: return .numbers
+        case .url, .http, .jwt: return .network
+        case .settings, .home: return .app
+        default: return .text
+        }
+    }
 }
 
 struct ToolBadge: View {
     let symbol: String
     var size: CGFloat = 34
+    /// Only for badges that don't stand for a tool, such as Settings sections.
+    var tint: Color?
     var body: some View {
+        let color = tint ?? BoxTheme.tint(for: symbol)
         Image(systemName: symbol)
             .font(.system(size: size * 0.43, weight: .semibold))
-            .foregroundStyle(BoxTheme.tint(for: symbol))
+            .foregroundStyle(color)
             .frame(width: size, height: size)
-            .background(BoxTheme.tint(for: symbol).opacity(0.11), in: RoundedRectangle(cornerRadius: size * 0.28))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.28).strokeBorder(BoxTheme.tint(for: symbol).opacity(0.1)))
+            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -69,8 +111,7 @@ struct ShortcutBadge: View {
     var body: some View {
         Text(text).font(.system(size: 11, weight: .medium, design: .monospaced))
             .foregroundStyle(BoxTheme.secondaryText).padding(.horizontal, 7).padding(.vertical, 4)
-            .toolSurface(.control, cornerRadius: 5)
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(BoxTheme.separator))
+            .background(BoxTheme.fill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 }
 
@@ -79,9 +120,9 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.white).padding(.horizontal, 13).frame(minHeight: 28)
-            .background(BoxTheme.accentGradient, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.12)))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+            .background(configuration.isPressed ? BoxTheme.accentDeep : BoxTheme.accentFill,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .opacity(isEnabled ? 1 : 0.4)
             .contentShape(RoundedRectangle(cornerRadius: 8))
             .modifier(ControlHoverFeedback(radius: 8))
     }
@@ -108,7 +149,6 @@ struct ToolCardButtonStyle: ButtonStyle {
             .toolSurface(.card, cornerRadius: 12)
             .background(configuration.isPressed ? BoxTheme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(BoxTheme.separator))
-            .shadow(color: .black.opacity(0.035), radius: 3, y: 1)
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(RoundedRectangle(cornerRadius: 12))
             .modifier(ControlHoverFeedback(radius: 12))
@@ -187,8 +227,11 @@ extension View {
     }
     func surfaceCard() -> some View {
         toolSurface(.card, cornerRadius: 12)
-            .shadow(color: .black.opacity(0.025), radius: 3, y: 1)
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(BoxTheme.separator))
+    }
+    /// Menus read as controls, not links: quiet ink, so orange keeps its meaning.
+    func toolMenuStyle() -> some View {
+        menuStyle(.borderlessButton).tint(BoxTheme.primaryText).accentColor(BoxTheme.primaryText)
     }
     func toolPanel() -> some View { padding(10).surfaceCard() }
     func appearPop() -> some View { modifier(AppearAnimation()) }
@@ -250,7 +293,44 @@ struct AppearanceChoice: View {
             }
         }
         .padding(8).frame(maxWidth: .infinity)
-        .background(dark ? Color(red: 0.082, green: 0.074, blue: 0.068) : Color(red: 0.965, green: 0.948, blue: 0.925))
+        .background(dark ? Color(white: 0.11) : Color(white: 0.955))
+    }
+}
+
+/// A setting that is on or off: its label on the left, a native switch on the
+/// right. Clicking the label works too, as it did with a checkbox.
+struct ToolSwitchRowStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label.fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                .onTapGesture { configuration.isOn.toggle() }
+                .accessibilityHidden(true)
+            Toggle(configuration).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(BoxTheme.accentFill)
+        }
+    }
+}
+
+/// Settings read as rows: the name on the left, its control on the right.
+private struct SettingsRowsKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var settingsRows: Bool {
+        get { self[SettingsRowsKey.self] }
+        set { self[SettingsRowsKey.self] = newValue }
+    }
+}
+struct SettingsRowStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label
+            Spacer(minLength: 12)
+            configuration.content
+        }
+    }
+}
+extension View {
+    func settingsRows() -> some View {
+        environment(\.settingsRows, true).labeledContentStyle(SettingsRowStyle()).toggleStyle(ToolSwitchRowStyle())
     }
 }
 
@@ -272,7 +352,6 @@ struct ToolTextFieldStyle: TextFieldStyle {
         configuration.textFieldStyle(.plain).font(.system(size: 13))
             .padding(.horizontal, 10).padding(.vertical, 7)
             .toolSurface(.input, cornerRadius: 6)
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(BoxTheme.separator))
     }
 }
 
@@ -286,6 +365,7 @@ struct ToolMenuPicker<Value: Hashable, Options: View>: View {
     @Binding var selection: Value
     let options: Options
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.settingsRows) private var settingsRows
 
     init(_ title: String, value: String, showsLabel: Bool = true, compact: Bool = false,
          selection: Binding<Value>, @ViewBuilder options: () -> Options) {
@@ -298,12 +378,24 @@ struct ToolMenuPicker<Value: Hashable, Options: View>: View {
     }
 
     var body: some View {
+        if settingsRows, showsLabel {
+            HStack(spacing: 12) {
+                Text(title).accessibilityHidden(true)
+                Spacer(minLength: 12)
+                menu(value).fixedSize()
+            }
+        } else {
+            menu(showsLabel ? "\(title): \(value)" : value)
+        }
+    }
+
+    private func menu(_ text: String) -> some View {
         Menu {
             Picker(title, selection: $selection) { options }.labelsHidden().pickerStyle(.inline)
         } label: {
-            Text(showsLabel ? "\(title): \(value)" : value).lineLimit(1)
+            Text(text).lineLimit(1)
         }
-        .menuStyle(.borderlessButton).font(.system(size: compact ? 11 : 12))
+        .toolMenuStyle().font(.system(size: compact ? 11 : 12))
         .controlSize(compact ? .small : .regular)
         .foregroundStyle(BoxTheme.primaryText)
         .padding(.horizontal, 8).frame(minHeight: compact ? 22 : 26)
@@ -386,7 +478,7 @@ private struct ControlHoverFeedback: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
         content.overlay(RoundedRectangle(cornerRadius: radius)
-            .strokeBorder(BoxTheme.accent.opacity(hovered && isEnabled ? 0.45 : 0))
+            .fill(BoxTheme.fill.opacity(hovered && isEnabled ? 0.8 : 0))
             .allowsHitTesting(false))
             .onHover { hovered = $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: hovered)
@@ -412,14 +504,9 @@ struct SidebarItemStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(selected ? BoxTheme.accent : Color.primary)
-            .padding(.horizontal, 12).frame(height: 40)
-            .background {
-                if selected { RoundedRectangle(cornerRadius: 8).fill(BoxTheme.accentSoft) }
-                else if configuration.isPressed { ToolSurface(role: .control).clipShape(RoundedRectangle(cornerRadius: 8)) }
-            }
-            .overlay(alignment: .leading) {
-                if selected { Capsule().fill(BoxTheme.accent).frame(width: 3, height: 16) }
-            }
+            .padding(.horizontal, 10).frame(height: 34)
+            .background(selected ? BoxTheme.accent.opacity(0.12) : configuration.isPressed ? BoxTheme.fill : .clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 8))
             .modifier(ControlHoverFeedback(radius: 8))
     }

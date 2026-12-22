@@ -195,7 +195,7 @@ private struct ScreenshotOverlayEditorView: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BoxTheme.accentGradient))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BoxTheme.accentFill))
 
             AnnotationToolbarView(viewModel: viewModel, showExportActions: true, onClose: viewModel.requestClose)
         }

@@ -191,9 +191,9 @@ struct QRCodePopupView: View {
                 Text("Encoded text").font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Button("Clear") { viewModel.text = "" }
-                    .buttonStyle(ToolLinkButtonStyle()).font(.caption).disabled(viewModel.text.isEmpty)
-                Button("Paste Text", action: viewModel.pasteText)
-                    .buttonStyle(ToolLinkButtonStyle()).font(.caption)
+                    .buttonStyle(LauncherChipButtonStyle()).disabled(viewModel.text.isEmpty)
+                Button("Paste", action: viewModel.pasteText)
+                    .buttonStyle(LauncherChipButtonStyle())
                     .help("Use text from your clipboard")
             }
             LiteralTextEditor(text: $viewModel.text, label: "Encoded text", focusesWhenAttached: true)

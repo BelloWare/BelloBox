@@ -114,7 +114,7 @@ struct AnnotationToolbarView: View {
             Divider()
             Text("Choose tools with ⌥⌘1 through ⌥⌘9")
         } label: { Image(systemName: "ellipsis.circle") }
-        .menuStyle(.borderlessButton)
+        .toolMenuStyle()
         .fixedSize()
         .accessibilityLabel("Image options")
         .overlayTooltip("Image size and reset crop")
@@ -241,7 +241,7 @@ struct AnnotationToolbarView: View {
                     .font(.system(size: 12, weight: .medium))
                     .frame(width: 22, height: 22)
             }
-            .menuStyle(.borderlessButton)
+            .toolMenuStyle()
             .fixedSize()
             .accessibilityLabel("Mask pattern")
             .accessibilityValue(viewModel.maskStyle.maskPattern.label)

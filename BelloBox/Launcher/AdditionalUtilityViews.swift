@@ -78,11 +78,11 @@ struct AdditionalUtilityEditor: View {
                             if compact {
                                 HStack(spacing: 6) {
                                     Text(compactLabel(definition)).font(.system(size: 10)).foregroundStyle(BoxTheme.secondaryText).fixedSize()
-                                    field(option(definition.id), label: definition.label, placeholder: definition.label)
+                                    field(option(definition.id), label: definition.label, placeholder: compact ? definition.label : "")
                                 }
                             } else {
                                 Text(definition.label).font(.caption).foregroundStyle(BoxTheme.secondaryText)
-                                field(option(definition.id), label: definition.label, placeholder: definition.label)
+                                field(option(definition.id), label: definition.label, placeholder: compact ? definition.label : "")
                             }
                         }.disabled(kind == .bitwise && definition.id == "operand" && model.utilityOptions["operation"] == "NOT")
                     }
@@ -116,10 +116,9 @@ struct AdditionalUtilityEditor: View {
             } else { ForEach(definition.choices, id: \.self) { value in choice(value, id: definition.id) } }
         } label: {
             Text(definition.label + ": " + option(definition.id).wrappedValue).lineLimit(1)
-        }.menuStyle(.borderlessButton).font(.system(size: compact ? 11 : 13))
+        }.toolMenuStyle().font(.system(size: compact ? 11 : 13))
             .controlSize(compact ? .small : .regular).fixedSize().padding(.horizontal, 8).frame(height: compact ? 26 : 32)
             .toolSurface(.input, cornerRadius: 7)
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(BoxTheme.separator))
             .accessibilityLabel(definition.label).accessibilityValue(option(definition.id).wrappedValue)
     }
     private func choice(_ value: String, id: String) -> some View {
@@ -135,7 +134,6 @@ struct AdditionalUtilityEditor: View {
                                 accessibilityLabel: label, fontSize: 13, focusesWhenAttached: label == mainLabel,
                                 monospaced: true, consumesVerticalArrows: false)
                 .frame(height: 22).padding(8).toolSurface(.input, cornerRadius: 8)
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(BoxTheme.separator))
         }
     }
     private func compactLabel(_ field: AdditionalUtilityKind.Field) -> String {
@@ -145,7 +143,6 @@ struct AdditionalUtilityEditor: View {
         LiteralTextEditor(text: text, label: label, monospaced: true, focusesWhenAttached: !compact && !secondary, fontSize: compact ? 11 : 13)
             .frame(height: compact ? 46 : fullEditorHeight).padding(compact ? 4 : 8)
             .toolSurface(.input, cornerRadius: compact ? 7 : 10)
-            .overlay(RoundedRectangle(cornerRadius: compact ? 7 : 10).strokeBorder(BoxTheme.separator))
     }
     private var fullEditorHeight: CGFloat {
         // Measure a bounded prefix, including wraps, so short inputs leave room
@@ -288,7 +285,6 @@ struct AdditionalUtilityVisualView: View {
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .toolSurface(.input, cornerRadius: 10)
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(BoxTheme.separator))
     }
     private func inline(_ text: String) -> Text {
         Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))

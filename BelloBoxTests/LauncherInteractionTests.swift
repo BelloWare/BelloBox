@@ -14,6 +14,44 @@ final class LauncherInteractionTests: XCTestCase {
         try test(model)
     }
 
+    func testQuickAnswersWorkOutSumsUnitsColorsAndTimes() {
+        let utc = TimeZone(identifier: "UTC")!
+        func answer(_ query: String) -> String? { LauncherQuickAnswer.make(query, zone: utc)?.text }
+        for (query, expected) in [
+            ("12*8.5", "102"), ("0.1 + 0.2", "0.3"), ("(125 + 75) × 1.08 =", "216"), ("1,200 * 3", "3600"), ("2**10", "1024"),
+            ("max(3, 9) - 1", "8"), ("20% of 80", "16"), ("15% off 200", "170"), ("200 + 10%", "220"), ("99.99 - 50%", "49.995"),
+            ("5 km to mi", "3.10685596119 mi"), ("5km in miles", "3.10685596119 mi"), ("72f to c", "22.2222222222 °C"),
+            ("5 in in cm", "12.7 cm"), ("1,500 m -> km", "1.5 km"), ("2 GiB to MiB", "2048 MiB"),
+            ("#ff6600", "rgb(255 102 0)"), ("rgb(255 102 0)", "#FF6600"), ("1700000000", "2023-11-14 22:13:20 +00:00"),
+            ("1700000000000", "2023-11-14 22:13:20 +00:00")
+        ] { XCTAssertEqual(answer(query), expected, query) }
+        for query in ["", "42", "1.2.3", "json", "base64", "2026-12-23", "12/23/2026", "2026-12", "c++", "vs code (beta)", "10/0", "1,2 + 3",
+                      "5 km to kg", "5 km to km", "0123456789", "#zzz", "sqrt", "-5", "-300 c to f"] {
+            XCTAssertNil(answer(query), query)
+        }
+    }
+
+    @MainActor
+    func testReturnCopiesAQuickAnswerAndClosesThePalette() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "BelloBoxTests.answer.\(UUID().uuidString)"))
+        let model = LauncherModel(selection: TextSelection(text: "", anchorRect: nil, appName: nil, bundleID: nil, pid: nil),
+                                  snippets: SnippetStore(), defaults: defaults)
+        let pasteboard = NSPasteboard(name: .init("BelloBoxTests.answer.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        model.pasteboard = pasteboard
+        var closed = 0
+        model.onClose = { closed += 1 }
+        model.query = "12*8.5"
+        XCTAssertEqual(model.selectedID, "answer")
+        XCTAssertNil(model.expandedCommand)
+        model.openSelected()
+        XCTAssertEqual(pasteboard.string(forType: .string), "102")
+        XCTAssertEqual(closed, 1)
+        model.query = "json"
+        XCTAssertFalse(model.results.contains { $0.id == "answer" })
+        XCTAssertEqual(model.selectedCommand, .json)
+    }
+
     func testAppSearchMatchesNamesPrefixesInitialsAndRunningAppsWithoutDuplicates() throws {
         let calculator = try XCTUnwrap(AppShortcut(url: URL(fileURLWithPath: "/System/Applications/Calculator.app")))
         let activity = try XCTUnwrap(AppShortcut(url: URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")))

@@ -144,7 +144,7 @@ struct ScrollCaptureHUDView: View {
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: 24, height: 24)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(BoxTheme.accentGradient))
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(BoxTheme.accentFill))
             .accessibilityHidden(true)
     }
 

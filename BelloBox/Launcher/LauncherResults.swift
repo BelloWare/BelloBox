@@ -5,11 +5,14 @@ import AppKit
 enum LauncherResult: Identifiable, Equatable {
     case tool(LauncherCommand)
     case application(AppShortcut)
+    /// Something worked out from the search text itself; Return copies it.
+    case answer(LauncherQuickAnswer)
 
     var id: String {
         switch self {
         case .tool(let command): return command.id
         case .application(let app): return "app:" + app.id
+        case .answer: return "answer"
         }
     }
 

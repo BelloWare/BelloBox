@@ -220,7 +220,7 @@ struct LauncherClockPreviewView: View {
             } label: {
                 Label("Reference: \(clock.anchorName)", systemImage: "mappin.and.ellipse").font(.system(size: 10))
             }
-            .menuStyle(.borderlessButton).fixedSize()
+            .toolMenuStyle().fixedSize()
             .help("The day and timeline follow this location. Changes stay in the preview.")
             .accessibilityIdentifier("launcherClockReference")
         }.font(.system(size: 10)).lineLimit(1)

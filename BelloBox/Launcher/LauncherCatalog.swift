@@ -35,25 +35,33 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         case .home: return "Home & Status"
         }
     }
+    /// For places too narrow for the full title.
+    var shortTitle: String {
+        switch self {
+        case .recording: return "Record"
+        case .transcribe: return "Transcribe"
+        default: return title
+        }
+    }
     var subtitle: String {
         switch self {
         case .calculator, .units, .numberBase, .color, .contrast, .gradient, .markdown, .jsonPointer, .jsonFlatten, .jsonCode, .sqlInsert, .xmlJSON, .unicode, .stringEscape, .extract, .listSet, .semver, .subnet, .chmod, .hmac, .jsonSchema, .jsonMerge, .jsonRedact, .jsonLines, .csvExplore, .envFile, .plist, .sqlFormat, .httpHeaders, .cookies, .certificate, .sshKey, .uuidInspect, .bitwise, .statistics, .dateMath, .aspectRatio, .bezier, .boxShadow, .textTable: return additionalTool!.subtitle
-        case .json: return "Pretty-print, minify, and validate without rounding numbers"
-        case .compare: return "Find changes between selections, clipboard text, and JSON fields"
+        case .json: return "Format, minify, and validate without rounding numbers"
+        case .compare: return "See what changed between two texts or JSON files"
         case .jwt: return "Read token claims and expiration times locally"
         case .regex: return "Test patterns, inspect groups, extract, and replace"
         case .url: return "Edit URL components and repeated query parameters"
-        case .time: return "Unix seconds, milliseconds, ISO dates, and time differences"
+        case .time: return "Convert Unix time and ISO dates, or compare two"
         case .cron: return "Explain five-field cron and preview upcoming runs"
         case .convert: return "Convert structured data and preview rows as a table"
-        case .snippets: return "Save reusable text with fields you fill before inserting"
+        case .snippets: return "Save reusable text with fields you fill in"
         case .http: return "Import a cURL command, edit the request, then send"
         case .generate: return "UUIDs, random strings, timestamps, and sample records"
         case .transcribe: return "Turn microphone speech into text and replay the audio"
-        case .ai: return "Rewrite, explain, summarize, or ask about the selected text"
+        case .ai: return "Rewrite, explain, summarize, or ask about text"
         case .screenshot: return "Capture an area, window, or screen and annotate"
-        case .scrollCapture: return "Capture a scrolling page and stitch it into one tall image"
-        case .recording: return "Record screen, audio, cursor, clicks, and keys as a movie or GIF"
+        case .scrollCapture: return "Stitch a scrolling page into one tall image"
+        case .recording: return "Record the screen with audio as a movie or GIF"
         case .videoToGIF: return "Turn a movie on this Mac into a trimmed, resized GIF"
         case .worldClock: return "Compare live time or plan a meeting across locations"
         case .qr: return "Create a scannable code from text or a link"

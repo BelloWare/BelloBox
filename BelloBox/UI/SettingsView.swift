@@ -32,10 +32,11 @@ struct SettingsView: View {
                 // Keep filtering and keyboard guidance visible while the table scrolls.
                 pageContent
             } else {
-                ScrollView { pageContent }.id(selectedCategory)
+                ScrollView { pageContent.clearScrollerTrack() }.id(selectedCategory)
             }
         }
         .frame(minWidth: 900, minHeight: 680)
+        .settingsRows().textFieldStyle(ToolTextFieldStyle())
         .workspaceBackground().buttonStyle(SecondaryButtonStyle()).tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
         .windowSurfacePreferences(settings)
         .background(DialogWindowReader { dialogHost.window = $0 })
@@ -132,14 +133,14 @@ struct SettingsView: View {
             }
 
             settingsSection("Selection & Shortcuts", subtitle: "Control how the small selection toolbar appears.", systemImage: "cursorarrow.rays") {
-                Toggle("Show auto hint after I select text", isOn: $settings.floatingButtonEnabled)
-                Toggle("Enable global shortcut \(settings.globalHotkey.displayString)", isOn: $settings.globalHotkeyEnabled)
+                Toggle("Show the toolbar when I select text", isOn: $settings.floatingButtonEnabled)
+                Toggle("Open the palette from any app", isOn: $settings.globalHotkeyEnabled)
                 LabeledContent("Shortcut") {
                     HotkeyRecorderView(settings: settings)
                         .disabled(!settings.globalHotkeyEnabled)
                 }
                 hotkeyConflictWarnings()
-                helpText("Auto hint appears after mouse selections. Use the shortcut to search apps and tools. Selected text suggests relevant tools.")
+                helpText("The toolbar appears after you select text with the mouse. The palette searches apps and tools, and suggests tools that fit your selection.")
             }
 
             settingsSection("Live Transcribe", subtitle: "Uses the OpenAI gateway configured under AI Provider.", systemImage: "waveform") {
@@ -198,7 +199,7 @@ struct SettingsView: View {
     private var capturePage: some View {
         VStack(alignment: .leading, spacing: 14) {
             settingsSection("Screenshot Shortcut", subtitle: "Open the unified selector: hover a window, click blank space for the screen, or drag a rectangle.", systemImage: "camera.viewfinder") {
-                Toggle("Enable screenshot shortcut \(settings.screenshotHotkey.displayString)", isOn: $settings.screenshotHotkeyEnabled)
+                Toggle("Take a screenshot from any app", isOn: $settings.screenshotHotkeyEnabled)
                 LabeledContent("Shortcut") {
                     ScreenshotHotkeyRecorderView(settings: settings)
                         .disabled(!settings.screenshotHotkeyEnabled)
@@ -215,9 +216,7 @@ struct SettingsView: View {
                     captureHint("Drag", "Captures the rectangle you draw and keeps editing inline.")
                 }
                 Divider()
-                Stepper(value: $settings.scrollingScreenshotMaxFrames, in: 2...60) {
-                    Text("Scrolling max frames: \(settings.scrollingScreenshotMaxFrames)")
-                }
+                stepper("Most frames in a scrolling capture", value: $settings.scrollingScreenshotMaxFrames, in: 2...60)
                 Toggle("Remove repeated sticky headers/footers", isOn: $settings.scrollingScreenshotAutoCompact)
                 Divider()
                 ToolMenuPicker("Advanced capture engine", value: settings.screenshotCaptureEngine.label, selection: $settings.screenshotCaptureEngine) {
@@ -251,13 +250,16 @@ struct SettingsView: View {
     private var recordingPage: some View {
         settingsSection("Recording Defaults", subtitle: "Set the options used when a recording target is selected.", systemImage: "record.circle") {
             Toggle("Include cursor in recordings", isOn: $settings.recordingIncludeCursor)
-            AudioSourcePickerView(
-                audioSource: Binding(
-                    get: { settings.recordingAudioSource },
-                    set: { settings.recordingAudioSource = $0 }
-                ),
-                microphoneDeviceID: $settings.recordingLastMicrophoneDeviceID
-            )
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Audio")
+                AudioSourcePickerView(
+                    audioSource: Binding(
+                        get: { settings.recordingAudioSource },
+                        set: { settings.recordingAudioSource = $0 }
+                    ),
+                    microphoneDeviceID: $settings.recordingLastMicrophoneDeviceID
+                )
+            }
             ToolMenuPicker("Click overlays", value: settings.recordingClickOverlayMode.label, selection: Binding(
                 get: { settings.recordingClickOverlayMode },
                 set: { settings.recordingClickOverlayMode = $0 }
@@ -296,9 +298,7 @@ struct SettingsView: View {
                     Text(preset.label).tag(preset)
                 }
             }
-            Stepper(value: $settings.recordingCountdownSeconds, in: 0...10) {
-                Text("Countdown: \(settings.recordingCountdownSeconds)s")
-            }
+            stepper("Countdown", value: $settings.recordingCountdownSeconds, in: 0...10, unit: " s")
             ToolMenuPicker("Output", value: settings.recordingOutputFormat.label, selection: Binding(
                 get: { settings.recordingOutputFormat },
                 set: { settings.recordingOutputFormat = $0 }
@@ -318,7 +318,7 @@ struct SettingsView: View {
                 helpText("GIFs are silent. The movie is recorded first and kept; the GIF is written from it when you stop.")
             }
             Divider()
-            Toggle("Enable recording shortcut \(settings.recordingHotkey.displayString)", isOn: $settings.recordingHotkeyEnabled)
+            Toggle("Start a recording from any app", isOn: $settings.recordingHotkeyEnabled)
             LabeledContent("Shortcut") {
                 RecordingHotkeyRecorderView(settings: settings)
                     .disabled(!settings.recordingHotkeyEnabled)
@@ -337,14 +337,14 @@ struct SettingsView: View {
             }
             Toggle("Use OCR language correction", isOn: $settings.ocrUseLanguageCorrection)
             Toggle("Show OCR text-region overlay by default", isOn: $settings.ocrShowTextRegions)
-            TextField("OCR language hints, comma separated", text: Binding(
-                get: { settings.ocrLanguageHintsText },
-                set: { settings.setOCRLanguageHintsText($0) }
-            ))
-            Divider()
-            Stepper(value: $settings.llmOCRMaxUploadLongEdge, in: 800...5000, step: 100) {
-                Text("LLM OCR max long edge: \(settings.llmOCRMaxUploadLongEdge) px")
+            LabeledContent("Languages to expect") {
+                TextField("en-US, ja-JP", text: Binding(
+                    get: { settings.ocrLanguageHintsText },
+                    set: { settings.setOCRLanguageHintsText($0) }
+                )).frame(maxWidth: 260).accessibilityLabel("OCR language hints, comma separated")
             }
+            Divider()
+            stepper("Longest edge sent for LLM OCR", value: $settings.llmOCRMaxUploadLongEdge, in: 800...5000, step: 100, unit: " px")
             Toggle("Include Mac OCR as LLM OCR hint", isOn: $settings.llmOCRIncludeLocalOCRHint)
             helpText("LLM OCR still asks before uploading the edited screenshot image.")
         }
@@ -405,11 +405,20 @@ struct SettingsView: View {
 
     private var promptPage: some View {
         settingsSection("System Prompt", subtitle: "This instruction is sent with text AI actions.", systemImage: "text.alignleft") {
-            TextEditor(text: $settings.systemPrompt)
-                .font(.callout.monospaced())
-                .frame(minHeight: 220)
+            LiteralTextEditor(text: $settings.systemPrompt, label: "System prompt")
+                .frame(height: 260).padding(8).toolSurface(.input, cornerRadius: 8)
             Button("Reset to default") { settings.resetSystemPrompt() }
                 .font(.caption)
+        }
+    }
+
+    private func stepper(_ title: String, value: Binding<Int>, in range: ClosedRange<Int>, step: Int = 1, unit: String = "") -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 8) {
+                Text(value.wrappedValue.formatted() + unit).monospacedDigit().foregroundStyle(BoxTheme.secondaryText)
+                Stepper(title, value: value, in: range, step: step).labelsHidden()
+                    .accessibilityValue(value.wrappedValue.formatted() + unit)
+            }
         }
     }
 
@@ -421,7 +430,7 @@ struct SettingsView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 10) {
-                ToolBadge(symbol: systemImage, size: 32)
+                ToolBadge(symbol: systemImage, size: 32, tint: BoxTheme.accent)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 13, weight: .semibold))
                     Text(subtitle).font(.caption).foregroundStyle(BoxTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
