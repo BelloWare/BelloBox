@@ -31,6 +31,72 @@ final class LauncherInteractionTests: XCTestCase {
         }
     }
 
+    func testQuickAnswersCountDays() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        // Late on 23 December 2026 in New York, already the 24th in UTC.
+        let now = Date(timeIntervalSince1970: 1_798_086_600)
+        func answer(_ query: String) -> LauncherQuickAnswer? { LauncherQuickAnswer.make(query, zone: zone, now: now) }
+        for (query, expected, detail) in [
+            ("today + 30 days", "2027-01-22", "Friday, 30 days after today"),
+            ("Tomorrow - 1 week", "2026-12-17", "Thursday, 1 week before 2026-12-24 · 7 days"),
+            ("2027-01-31 + 1 month", "2027-02-28", "Sunday, 1 month after 2027-01-31 · 28 days"),
+            ("in 2 weeks", "2027-01-06", "Wednesday, 2 weeks after today · 14 days"),
+            ("90 days from now", "2027-03-23", "Tuesday, 90 days after today"),
+            ("3 years ago", "2023-12-23", "Saturday, 3 years before today · 1096 days"),
+            ("days until 2027-01-15", "23 days", "Friday, 15 January 2027 · 3 weeks and 2 days"),
+            ("how many days until dec 25", "2 days", "Friday, 25 December 2026"),
+            ("days until 1 March", "68 days", "Monday, 1 March 2027 · 9 weeks and 5 days"),
+            ("days until feb 29", "433 days", "Tuesday, 29 February 2028 · 61 weeks and 6 days"),
+            ("days since sept 1", "113 days", "Tuesday, 1 September 2026 · 16 weeks and 1 day"),
+            ("days until 2026-12-22", "1 day ago", "Tuesday, 22 December 2026"),
+            ("2026-12-23 to 2027-01-15", "23 days", "2026-12-23 to 2027-01-15 · 3 weeks and 2 days"),
+            // Clocks change on 14 March 2027; a day stays a day.
+            ("2027-03-13 to 2027-03-15", "2 days", "2027-03-13 to 2027-03-15")
+        ] {
+            XCTAssertEqual(answer(query)?.text, expected, query)
+            XCTAssertEqual(answer(query)?.detail, detail, query)
+        }
+        for query in ["today", "2026-12-23", "dec 25", "5 days", "2026-02-30 + 1 day", "days until 2026-13-01", "days until launch", "days until feb 30",
+                      "notes to self", "2027-01-15 + 99999 years", "in 5", "today + 0.5 days", "week"] {
+            XCTAssertNil(answer(query), query)
+        }
+        XCTAssertEqual(answer("7 days to h")?.text, "168 h")
+        // Cairo skips midnight itself on 24 April 2026, so that day has 23 hours.
+        let cairo = try XCTUnwrap(TimeZone(identifier: "Africa/Cairo"))
+        XCTAssertEqual(LauncherQuickAnswer.make("2026-04-24 to 2026-04-25", zone: cairo, now: now)?.text, "1 day")
+        XCTAssertEqual(LauncherQuickAnswer.make("2026-04-23 + 1 day", zone: cairo, now: now)?.text, "2026-04-24")
+    }
+
+    func testQuickAnswersTellTheTimeInOtherPlaces() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
+        // 09:30 on 23 December 2026 in Singapore.
+        let now = Date(timeIntervalSince1970: 1_797_989_400)
+        func answer(_ query: String) -> LauncherQuickAnswer? { LauncherQuickAnswer.make(query, zone: zone, now: now) }
+        for (query, expected, detail) in [
+            ("time in tokyo", "10:30", "Tokyo · Wednesday, 23 December · 1 hour ahead"),
+            ("San Francisco time", "17:30", "San Francisco · Tuesday, 22 December · 16 hours behind"),
+            ("what time is it in Mumbai", "07:00", "Mumbai · Wednesday, 23 December · 2 hours 30 minutes behind"),
+            ("time in kuala lumpur", "09:30", "Kuala Lumpur · Wednesday, 23 December · same time as here"),
+            ("15:00 london", "23:00", "Here, when it is 15:00 in London"),
+            ("6pm new york", "07:00 next day", "Here, when it is 18:00 in New York"),
+            ("9am in tokyo", "10:00", "Tokyo, when it is 09:00 here"),
+            ("8:15 to PST", "16:15 previous day", "PST, when it is 08:15 here"),
+            ("time in washington dc", "20:30", "Washington DC · Tuesday, 22 December · 13 hours behind"),
+            ("12am utc", "08:00", "Here, when it is 00:00 in UTC"),
+            ("15:00 london to new york", "10:00", "New York, when it is 15:00 in London"),
+            ("12:30pm sao paulo in berlin", "16:30", "Berlin, when it is 12:30 in Sao Paulo")
+        ] {
+            XCTAssertEqual(answer(query)?.text, expected, query)
+            XCTAssertEqual(answer(query)?.detail, detail, query)
+        }
+        for query in ["time", "screen time", "time in", "time in narnia", "15 london", "25:00 london", "13pm london", "9:75 tokyo", "cst time",
+                      "lon time", "tokyo", "12:30", "3d printer"] {
+            XCTAssertNil(answer(query), query)
+        }
+        XCTAssertEqual(WorldClockZoneCatalog.search("boston", excluding: []).map(\.id), ["America/New_York"])
+        XCTAssertEqual(WorldClockZoneCatalog.search("bay area", excluding: []).map(\.id), ["America/Los_Angeles"])
+    }
+
     @MainActor
     func testReturnCopiesAQuickAnswerAndClosesThePalette() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "BelloBoxTests.answer.\(UUID().uuidString)"))

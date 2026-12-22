@@ -6,9 +6,28 @@ import SwiftUI
 struct ActionPopupView: View {
     static let preferredSize = CGSize(width: 720, height: 600)
 
+    /// A long passage starts folded, so the actions stay in view.
+    private static func startsExpanded(_ text: String) -> Bool { text.count <= 800 }
+
+    /// Before anything has run there is no result to show, so the popup opens
+    /// only as tall as its prompt and actions. It grows when a request starts.
+    static func idleSize(text: String, actionCount: Int, isConfigured: Bool) -> CGSize {
+        let width = preferredSize.width
+        var height: CGFloat = isConfigured ? 196 : 242
+        if !text.isEmpty {
+            let columns = 3
+            let rows = (actionCount + columns - 1) / columns
+            height += 64 + CGFloat(rows) * 40
+            if startsExpanded(text) { height += selectionPreviewHeight(text: text, width: width - 24) }
+        }
+        return CGSize(width: width, height: min(preferredSize.height, height))
+    }
+
     @ObservedObject var viewModel: ActionPopupViewModel
     @ObservedObject var settings: AppSettings
     var onMinimize: () -> Void = {}
+    /// The first request started, so the popup needs room for a result.
+    var onFirstRun: () -> Void = {}
 
     @State private var showsSelection = true
     @FocusState private var instructionFocused: Bool
@@ -37,6 +56,7 @@ struct ActionPopupView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
+                    .clearScrollerTrack()
                 }
             }
         }
@@ -46,10 +66,14 @@ struct ActionPopupView: View {
         .appearPop()
         .onExitCommand { viewModel.close() }
         .onAppear {
-            showsSelection = viewModel.selection.text.count <= 800
+            showsSelection = Self.startsExpanded(viewModel.selection.text)
             instructionFocused = true
         }
-        .onChange(of: viewModel.didRun) { if $0 { showsSelection = false } }
+        .onChange(of: viewModel.didRun) { didRun in
+            guard didRun else { return }
+            showsSelection = false
+            onFirstRun()
+        }
     }
 
     // MARK: - Sections
@@ -70,7 +94,7 @@ struct ActionPopupView: View {
             }
             .frame(height: Self.selectionPreviewHeight(text: viewModel.selection.text, width: width))
         } label: {
-            Text("Selected text · \(viewModel.selection.text.count.formatted()) characters")
+            Text("Selected text · \(viewModel.selection.text.count.formatted()) character\(viewModel.selection.text.count == 1 ? "" : "s")")
                 .font(.system(size: 12, weight: .semibold))
         }
         .padding(8)

@@ -451,7 +451,7 @@ final class WorldClockViewModel: ObservableObject {
         let minutes = (magnitude % 3_600) / 60
         let offset = String(format: "UTC%@%02d:%02d", sign, hours, minutes)
         if let abbreviation = timeZone.abbreviation(for: date), !abbreviation.hasPrefix("GMT") {
-            return "\(abbreviation) - \(offset)"
+            return "\(abbreviation) · \(offset)"
         }
         return offset
     }

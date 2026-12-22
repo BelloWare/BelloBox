@@ -26,7 +26,7 @@ final class TextToolsPopupViewModel: ObservableObject {
         }
     }
 
-    @Published var input: String { didSet { statusMessage = nil; lineCache = nil } }
+    @Published var input: String { didSet { statusMessage = nil; results = [:] } }
     @Published private(set) var statusMessage: String?
     @Published var category: Category = .caseConvert { didSet { statusMessage = nil } }
     @Published var caseStyle: CaseConverter.Style = .upper { didSet { statusMessage = nil } }
@@ -60,32 +60,39 @@ final class TextToolsPopupViewModel: ObservableObject {
     var provider: ProviderKind { tokenProvider }
 
     // Outputs
-    var caseOutput: String { CaseConverter.convert(input, to: caseStyle) }
-    var encodeOutput: String { TextEncoder.encode(input, encodeMethod) }
-    var decodeResult: TextDecoder.Decoded? { TextDecoder.decode(input, as: decodeFormat) }
-    var prettyResult: PrettyPrinter.Result? { PrettyPrinter.prettyPrint(input) }
-    /// Sorting 490 KB of lines takes ~0.2 s and one render asks for the result
-    /// several times (result, Copy, Use as Input, Replace), so keep the last one.
-    var lineOutput: String {
-        if let cached = lineCache, cached.operation == lineOp { return cached.output }
-        let output = LineTool.apply(input, lineOp)
-        lineCache = (lineOp, output)
-        return output
-    }
-    /// Cleared on every edit: String == would match é with e + U+0301.
-    private var lineCache: (operation: LineTool.Operation, output: String)?
+    var caseOutput: String { once(caseStyle) { CaseConverter.convert(input, to: caseStyle) } }
+    var encodeOutput: String { once(encodeMethod) { TextEncoder.encode(input, encodeMethod) } }
+    var decodeResult: TextDecoder.Decoded? { once(decodeFormat) { TextDecoder.decode(input, as: decodeFormat) } }
+    var prettyResult: PrettyPrinter.Result? { once("pretty") { PrettyPrinter.prettyPrint(input) } }
+    var lineOutput: String { once(lineOp) { LineTool.apply(input, lineOp) } }
     var hashes: [(HashTool.Algorithm, String)] {
-        HashTool.Algorithm.allCases.map { ($0, HashTool.hash(input, $0)) }
+        once("hashes") { HashTool.Algorithm.allCases.map { ($0, HashTool.hash(input, $0)) } }
     }
     var stats: [(String, String)] {
-        [
-            ("Characters", "\(TextStats.characters(input))"),
-            ("Characters (no spaces)", "\(TextStats.charactersNoSpaces(input))"),
-            ("Words", "\(TextStats.words(input))"),
-            ("Lines", "\(TextStats.lines(input))"),
-        ]
+        once("stats") {
+            [
+                ("Characters", "\(TextStats.characters(input))"),
+                ("Characters (no spaces)", "\(TextStats.charactersNoSpaces(input))"),
+                ("Words", "\(TextStats.words(input))"),
+                ("Lines", "\(TextStats.lines(input))"),
+            ]
+        }
     }
-    var tokenEstimate: Int { TokenEstimator.estimate(input, model: model, provider: provider) }
+    var tokenEstimate: Int {
+        once("\(provider.rawValue) \(model)") { TokenEstimator.estimate(input, model: model, provider: provider) }
+    }
+
+    /// One render asks for a result several times (result, Copy, Use as Input,
+    /// Replace), and a 490 KB text takes up to 0.2 s each time. Results last
+    /// until the next edit; comparing texts instead would match é with e + U+0301.
+    private func once<Value>(_ key: AnyHashable, _ make: () -> Value) -> Value {
+        if let known = results[key] { return known as! Value }
+        let value = make()
+        // Not `results[key] = value`: a missing result is worth remembering too.
+        results.updateValue(value, forKey: key)
+        return value
+    }
+    private var results: [AnyHashable: Any] = [:]
     var tokenFamily: String { TokenEstimator.familyLabel(model: model, provider: provider) }
     var modelLabel: String { model.isEmpty ? "no model set" : model }
 
@@ -162,7 +169,13 @@ struct TextToolsPopupView: View {
             categoryBar
             inputField
             Divider()
-            ScrollView { content.frame(maxWidth: .infinity, alignment: .leading) }
+            // The result fills whatever height is left; only a small window scrolls.
+            GeometryReader { geometry in
+                ScrollView {
+                    content.frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
+                        .clearScrollerTrack()
+                }
+            }
             footer
         }
         .padding(12)
@@ -185,7 +198,7 @@ struct TextToolsPopupView: View {
     private var inputField: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text("Input · \(viewModel.input.count.formatted()) characters").font(.system(size: 12, weight: .semibold))
+                Text("Input · \(viewModel.input.count.formatted()) character\(viewModel.input.count == 1 ? "" : "s")").font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Button("Paste") { if let text = NSPasteboard.general.string(forType: .string) { viewModel.input = text } }
                     .buttonStyle(LauncherChipButtonStyle()).help("Paste clipboard text as input")
@@ -405,7 +418,7 @@ struct TextToolsPopupView: View {
                             .allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
-                .frame(height: 210)
+                .frame(minHeight: 120, maxHeight: .infinity)
                 .padding(.horizontal, 2).padding(.vertical, 3)
                 .toolSurface(.input, cornerRadius: 10)
         }

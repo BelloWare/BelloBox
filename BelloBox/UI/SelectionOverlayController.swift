@@ -556,12 +556,17 @@ final class SelectionOverlayController: NSObject {
         let view = ActionPopupView(
             viewModel: viewModel,
             settings: settings,
-            onMinimize: { [weak self] in self?.minimizePopup() }
+            onMinimize: { [weak self] in self?.minimizePopup() },
+            onFirstRun: { [weak self] in
+                // An animated resize runs its own event loop; let SwiftUI finish first.
+                DispatchQueue.main.async { self?.growPopup(to: ActionPopupView.preferredSize) }
+            }
         )
+        let idle = ActionPopupView.idleSize(text: selection.text, actionCount: viewModel.quickActions.count, isConfigured: viewModel.isConfigured)
         present(
             view,
-            size: ActionPopupView.preferredSize,
-            minimumSize: CGSize(width: 480, height: 360),
+            size: handoff?.run == true ? ActionPopupView.preferredSize : idle,
+            minimumSize: CGSize(width: 480, height: min(360, idle.height)),
             anchorRect: selection.anchorRect,
             centered: true,
             minimizedIcon: "wand.and.stars",
@@ -2401,6 +2406,12 @@ final class SelectionOverlayController: NSObject {
         )
         panel.setFrame(NSRect(origin: origin, size: size), display: true, animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         popupFullSize = size
+    }
+
+    /// Makes room without shrinking a popup that is already larger.
+    private func growPopup(to size: CGSize) {
+        guard let current = popupPanel?.frame.size else { return }
+        resizePopup(to: CGSize(width: max(current.width, size.width), height: max(current.height, size.height)))
     }
 
     private func minimizePopup() {

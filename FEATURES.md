@@ -45,11 +45,15 @@ result. **Return** copies it.
 - **Sums:** `12*8.5`, `(125 + 75) × 1.08`, `sqrt(144) + 2^3`
 - **Percentages:** `20% of 80`, `15% off 200`, `200 + 10%`
 - **Units:** `5 km to mi`, `72f to c`, `2 GiB to MiB`
+- **Dates:** `today + 30 days`, `2 weeks ago`, `days until dec 25`,
+  `2026-12-23 to 2027-01-15`
+- **Times elsewhere:** `time in tokyo`, `6pm new york` (their 6 pm on your
+  clock), `9am in london` (your 9 am on theirs), `15:00 london to new york`
 - **Colors:** `#ff6600`, `rgb(255 102 0)`, `hsl(24 100% 50%)`
 - **Unix timestamps:** `1700000000` or its 13-digit millisecond form
 
-Answers are worked out on this Mac. Dates, version numbers and names stay
-ordinary searches.
+Answers are worked out on this Mac. A date on its own, version numbers and
+names stay ordinary searches.
 
 > The toolbar and popups never steal focus from the app you're working in, so
 > your selection stays put.

@@ -10,6 +10,18 @@ final class AISelectionLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(passage, 120)
     }
 
+    func testThePopupOpensOnlyAsTallAsItsContentNeeds() {
+        func height(_ text: String, configured: Bool = true) -> CGFloat {
+            ActionPopupView.idleSize(text: text, actionCount: 8, isConfigured: configured).height
+        }
+        let passage = String(repeating: "A longer passage wraps. ", count: 30)
+        XCTAssertLessThan(height(""), height("Selected words"))
+        XCTAssertLessThan(height("Selected words"), height(passage))
+        XCTAssertLessThan(height(String(repeating: passage, count: 10)), height(passage), "A long passage starts folded")
+        XCTAssertGreaterThan(height("", configured: false), height(""))
+        XCTAssertLessThanOrEqual(height(passage, configured: false), ActionPopupView.preferredSize.height)
+    }
+
     func testLongAndMultilineSelectionsStayBoundedOnNarrowWindows() {
         for text in [String(repeating: "Long selection ", count: 50_000), String(repeating: "line\n", count: 500), String(repeating: "🌏你好世界", count: 1_000)] {
             let wide = ActionPopupView.selectionPreviewHeight(text: text, width: 696)

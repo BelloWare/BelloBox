@@ -217,14 +217,23 @@ struct ClearScrollerTrack: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.install() }
         }
         func install() {
-            guard let scroll = enclosingScrollView, !(scroll.verticalScroller is TracklessScroller) else { return }
-            let scroller = TracklessScroller()
-            scroller.scrollerStyle = scroll.scrollerStyle
-            scroll.verticalScroller = scroller
-            scroll.reflectScrolledClipView(scroll.contentView)
+            guard let scroll = enclosingScrollView else { return }
+            // A scroller takes its direction from the shape it is created with.
+            if !(scroll.verticalScroller is TracklessScroller) {
+                scroll.verticalScroller = TracklessScroller(frame: NSRect(x: 0, y: 0, width: 16, height: 100), style: scroll.scrollerStyle)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            if scroll.hasHorizontalScroller, !(scroll.horizontalScroller is TracklessScroller) {
+                scroll.horizontalScroller = TracklessScroller(frame: NSRect(x: 0, y: 0, width: 100, height: 16), style: scroll.scrollerStyle)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
         }
     }
     private final class TracklessScroller: NSScroller {
+        convenience init(frame: NSRect, style: NSScroller.Style) {
+            self.init(frame: frame)
+            scrollerStyle = style
+        }
         override class var isCompatibleWithOverlayScrollers: Bool { true }
         override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
         override func draw(_ dirtyRect: NSRect) { drawKnob() }
@@ -232,6 +241,6 @@ struct ClearScrollerTrack: NSViewRepresentable {
 }
 
 extension View {
-    /// Apply to the content of a vertical `ScrollView`.
+    /// Apply to the content of a `ScrollView`.
     func clearScrollerTrack() -> some View { background(ClearScrollerTrack()) }
 }

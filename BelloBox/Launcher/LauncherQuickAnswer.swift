@@ -1,10 +1,10 @@
 import Foundation
 
 /// An answer to something typed into the palette's search field: a sum, a unit
-/// conversion, a color, or a Unix timestamp. Parsing is strict on purpose, so
-/// app names, dates, and version numbers never turn into arithmetic.
+/// conversion, a date question, the time somewhere, a color, or a Unix timestamp. Parsing is strict
+/// on purpose, so app names, lone dates, and version numbers stay searches.
 struct LauncherQuickAnswer: Equatable {
-    enum Kind: Equatable { case math, unit, color(UtilityColor), time }
+    enum Kind: Equatable { case math, unit, color(UtilityColor), time, date }
     let kind: Kind
     /// What the row shows large and what Return copies.
     let text: String
@@ -17,13 +17,15 @@ struct LauncherQuickAnswer: Equatable {
         case .unit: return "ruler"
         case .color: return "eyedropper"
         case .time: return "clock"
+        case .date: return "calendar"
         }
     }
 
-    static func make(_ query: String, zone: TimeZone = .current) -> LauncherQuickAnswer? {
+    static func make(_ query: String, zone: TimeZone = .current, now: Date = Date()) -> LauncherQuickAnswer? {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (2...200).contains(text.count) else { return nil }
-        return color(text) ?? time(text, zone: zone) ?? unit(text) ?? math(text)
+        return color(text) ?? time(text, zone: zone) ?? LauncherDateAnswer(zone: zone, now: now).answer(text)
+            ?? unit(text) ?? LauncherPlaceTimeAnswer(zone: zone, now: now).answer(text) ?? math(text)
     }
 
     // MARK: - Kinds
@@ -107,7 +109,7 @@ struct LauncherQuickAnswer: Equatable {
         return Double(text.replacingOccurrences(of: ",", with: "")).flatMap { $0.isFinite ? $0 : nil }
     }
 
-    private static func match(_ pattern: String, _ text: String) -> [String]? {
+    static func match(_ pattern: String, _ text: String) -> [String]? {
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let found = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         return (1..<found.numberOfRanges).map { Range(found.range(at: $0), in: text).map { String(text[$0]) } ?? "" }

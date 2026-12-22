@@ -21,6 +21,7 @@ struct ToolViewport<Content: View>: View {
                                                 ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0)
             ScrollView(layout.axes) {
                 content.frame(width: layout.contentSize.width, height: layout.contentSize.height)
+                    .clearScrollerTrack()
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }

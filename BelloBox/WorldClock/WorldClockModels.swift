@@ -100,7 +100,7 @@ struct WorldClockZoneOption: Identifiable, Equatable {
     fileprivate let searchTerms: String
 
     var subtitle: String {
-        region.isEmpty ? id : "\(region) - \(id)"
+        region.isEmpty ? id : "\(region) · \(id)"
     }
 }
 
@@ -140,15 +140,39 @@ enum WorldClockZoneCatalog {
         "UTC": "UTC",
     ]
 
+    /// Large cities without a zone of their own, countries, and abbreviations.
+    /// Commas separate the names, so a single place can be matched exactly.
     private static let aliases: [String: String] = [
-        "America/Los_Angeles": "san francisco bay area pacific time pst pdt",
-        "America/New_York": "eastern time est edt",
-        "America/Chicago": "central time cst cdt",
-        "America/Denver": "mountain time mst mdt",
-        "Asia/Kolkata": "bengaluru bangalore mumbai delhi india ist",
-        "Asia/Shanghai": "beijing china cst",
-        "Europe/London": "uk britain england gmt bst",
-        "UTC": "gmt universal coordinated",
+        "America/Los_Angeles": "san francisco, bay area, seattle, san diego, las vegas, silicon valley, california, pacific time, pacific, pst, pdt",
+        "America/New_York": "boston, washington, washington dc, miami, atlanta, philadelphia, nyc, eastern time, eastern, est, edt",
+        "America/Chicago": "dallas, houston, austin, texas, central time, central, cst, cdt",
+        "America/Denver": "salt lake city, mountain time, mountain, mst, mdt",
+        "America/Toronto": "ottawa, montreal",
+        "America/Sao_Paulo": "são paulo, rio de janeiro, brasilia",
+        "Asia/Dubai": "abu dhabi, uae",
+        "Asia/Ho_Chi_Minh": "hanoi, saigon, vietnam",
+        "Asia/Hong_Kong": "hkt",
+        "Asia/Jakarta": "indonesia",
+        "Asia/Kolkata": "bengaluru, bangalore, mumbai, delhi, new delhi, chennai, hyderabad, india, ist",
+        "Asia/Seoul": "korea, south korea, kst",
+        "Asia/Shanghai": "beijing, shenzhen, guangzhou, hangzhou, chengdu, china, cst",
+        "Asia/Singapore": "sgt",
+        "Asia/Taipei": "taiwan",
+        "Asia/Tokyo": "osaka, kyoto, japan, jst",
+        "Australia/Sydney": "canberra, aest, aedt",
+        "Europe/Amsterdam": "netherlands",
+        "Europe/Berlin": "munich, frankfurt, hamburg, cologne, germany, cet, cest",
+        "Europe/London": "uk, britain, england, scotland, edinburgh, manchester, gmt, bst",
+        "Europe/Madrid": "barcelona, spain",
+        "Europe/Paris": "lyon, france",
+        "Europe/Rome": "milan, italy",
+        "Europe/Zurich": "geneva, switzerland",
+        "Pacific/Auckland": "wellington, new zealand",
+        "UTC": "gmt, universal, coordinated",
+    ]
+
+    private static let abbreviations: Set<String> = [
+        "pst", "pdt", "est", "edt", "cdt", "mst", "mdt", "dc", "nyc", "uae", "ist", "kst", "sgt", "jst", "hkt", "aest", "aedt", "cet", "cest", "uk", "bst"
     ]
 
     static let all: [WorldClockZoneOption] = {
@@ -171,6 +195,23 @@ enum WorldClockZoneCatalog {
             .joined(separator: " ")
             .lowercased()
         return WorldClockZoneOption(id: identifier, name: name, region: region, searchTerms: searchTerms)
+    }
+
+    /// The one zone a place name stands for, or nothing when it is unknown or
+    /// ambiguous. Unlike `search`, part of a name is not enough.
+    static func zone(named place: String) -> WorldClockZoneOption? {
+        func plain(_ text: String) -> String { text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        let place = plain(place.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard place.count >= 2 else { return nil }
+        // GMT also names London, which leaves it in summer.
+        if ["utc", "gmt"].contains(place) { return option(for: "UTC") }
+        if let named = all.first(where: { plain($0.name) == place }) { return named }
+        let matches = aliases.filter { plain($0.value).components(separatedBy: ", ").contains(place) }
+        guard matches.count == 1, let identifier = matches.first?.key else { return nil }
+        // Someone asking for Seattle should read Seattle, not Los Angeles.
+        let name = place.split(separator: " ").map { abbreviations.contains(String($0)) ? $0.uppercased() : $0.capitalized }.joined(separator: " ")
+        let zone = option(for: identifier)
+        return WorldClockZoneOption(id: zone.id, name: name, region: zone.region, searchTerms: zone.searchTerms)
     }
 
     static func search(_ query: String, excluding excludedIDs: Set<String>, limit: Int = 10) -> [WorldClockZoneOption] {

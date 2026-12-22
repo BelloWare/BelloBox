@@ -79,7 +79,8 @@ struct LauncherWorkbenchPreviewView: View {
     }
 
     private var footerText: String {
-        if let error = model.error { return error }
+        // The result area explains the problem; repeating it here is only noise.
+        if model.error != nil { return "" }
         if model.busy { return model.sending ? "Waiting for the server…" : "Calculating…" }
         if let message = model.message { return message }
         if model.command.additionalTool != nil, let result = model.result { return "\(result.text.utf8.count.formatted()) UTF-8 bytes · complete result" }
@@ -95,7 +96,7 @@ struct LauncherWorkbenchPreviewView: View {
     }
     private var footer: some View {
         HStack(spacing: 8) {
-            LauncherStatusLine(text: footerText, warning: model.error != nil || model.result?.warning == true)
+            LauncherStatusLine(text: footerText, warning: model.result?.warning == true)
             Spacer(minLength: 6)
             if model.busy {
                 ProgressView().controlSize(.mini)
@@ -342,7 +343,9 @@ struct LauncherWorkbenchPreviewView: View {
         LauncherOutputWell() {
             ZStack(alignment: .topLeading) {
                 if let error = model.error {
-                    Text(error).font(.system(size: 11)).foregroundStyle(BoxTheme.danger).textSelection(.enabled)
+                    // A selection that suits another tool is not a mistake, and
+                    // the header already carries the warning sign.
+                    Text(error).font(.system(size: 11)).foregroundStyle(BoxTheme.primaryText).textSelection(.enabled)
                         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 } else if !text.isEmpty {
                     LauncherOutputText(text: text, label: "\(model.command.title) result")

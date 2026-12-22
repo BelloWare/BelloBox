@@ -247,7 +247,10 @@ labelled `ToolMenuPicker`s put the name left and the control right. Menus use
 `LauncherQuickAnswer` answers sums, percentages, unit conversions, colors and
 10/13-digit Unix timestamps typed in the palette search, as the first result
 (`LauncherResult.answer`). Return or a click copies it and closes the palette.
-Parsing is strict: dates, versions, names and lone numbers must stay searches.
+`LauncherDateAnswer` counts calendar days (in UTC, so clock changes never matter)
+and `LauncherPlaceTimeAnswer` tells and converts times through the exact lookup
+`WorldClockZoneCatalog.zone(named:)`; ambiguous abbreviations such as CST get no answer.
+Parsing is strict: lone dates, versions, names and lone numbers must stay searches.
 Home and Settings share `SidebarItemStyle` (34 pt rows, tinted selection) and a
 200 pt sidebar. `ToolSectionHeading` provides the common section hierarchy. Quiet dividers use `BoxTheme.separator`;
 selected tabs use a raised surface and orange ink, reserving filled orange for
@@ -272,6 +275,7 @@ World Clock, Settings, and Setup share `AppWindowChrome` and standard-sized nati
 World Clock remains floating across Spaces without the smaller utility style.
 Ask AI centers in the selection's display (the pointer's display without a
 selection), fits its visible frame, and scrolls its content on smaller screens.
+It opens at `ActionPopupView.idleSize` and grows to `preferredSize` on the first run.
 Other unanchored tool popups center too; recording HUDs keep pointer-relative
 placement. `ScreenPlacement.popupFrame` fits both size and position.
 `ToolViewport` preserves usable layout dimensions and enables scrolling only

@@ -166,6 +166,9 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
             // selection. Explicit search prefixes still take precedence.
             if let i = suggested.firstIndex(of: command) { score += 1_000 - i * 200 }
             if let i = recents.firstIndex(of: command.id) { score += 40 - i }
+            // Between equal matches the everyday tool comes first: "a" means Ask
+            // AI. Less than a favorite or a recent tool is worth.
+            if !query.isEmpty, !command.isDeveloperTool { score += 20 }
             score += min(LauncherUsageStore.maximumBonus, max(0, learnedScores[command.id] ?? 0))
             let title = command.title.lowercased()
             if !query.isEmpty && title.hasPrefix(query.lowercased()) {

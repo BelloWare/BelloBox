@@ -184,10 +184,12 @@ struct AnnotationToolbarView: View {
         case .blur:
             maskControls
         case .select, .crop, .highlight:
-            Text(Self.tooltip(for: viewModel.activeTool))
-                .font(.caption2)
+            // Short enough for one line; the button's tooltip has the full text.
+            Text(Self.hint(for: viewModel.activeTool))
+                .font(.system(size: 11))
                 .foregroundStyle(BoxTheme.secondaryText)
-                .lineLimit(2)
+                .lineLimit(1)
+                .fixedSize()
         }
     }
 
@@ -265,6 +267,14 @@ struct AnnotationToolbarView: View {
             .labelsHidden().controlSize(.small)
             .frame(width: 34)
             .overlayTooltip("Stroke and text color")
+    }
+
+    private static func hint(for tool: AnnotationTool) -> String {
+        switch tool {
+        case .select: return "Drag to move"
+        case .crop: return "Drag to crop"
+        default: return "Drag to highlight"
+        }
     }
 
     static func tooltip(for tool: AnnotationTool) -> String {
