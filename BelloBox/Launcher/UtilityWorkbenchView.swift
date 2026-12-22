@@ -207,8 +207,10 @@ struct UtilityWorkbenchView: View {
     }
     @ViewBuilder private var resultArea: some View {
         if let error = model.error {
-            Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(BoxTheme.danger).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: 10).fill(BoxTheme.danger.opacity(0.07)))
+            Label(error, systemImage: model.isIncomplete ? "arrow.turn.left.up" : "exclamationmark.circle").font(.callout)
+                .foregroundStyle(model.isIncomplete ? BoxTheme.secondaryText : BoxTheme.danger).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10).fill(model.isIncomplete ? Color.primary.opacity(0.035) : BoxTheme.danger.opacity(0.07)))
         }
         if let result = shownResult {
             if let visual = result.visual { AdditionalUtilityVisualView(visual: visual, compact: false, onBezierChange: { model.input = $0.map(MathTool.display).joined(separator: ", ") }).frame(height: [.markdown, .csvExplore].contains(model.command) ? 300 : model.command == .bezier ? 220 : 140) }
@@ -216,7 +218,7 @@ struct UtilityWorkbenchView: View {
             if !result.text.isEmpty {
                 ToolSectionHeading(title: "Result", detail: result.status)
                 if model.command.additionalTool != nil {
-                    LauncherOutputText(text: result.text, label: model.command.title + " result")
+                    LauncherOutputText(text: result.text, label: model.command.title + " result", fontSize: model.command == .calculator ? 28 : 12)
                         .frame(minHeight: 150, maxHeight: .infinity).padding(6).toolSurface(.input, cornerRadius: 10)
                 } else if let comparison = result.comparison {
                     if model.comparisonMode == .words {
@@ -257,7 +259,7 @@ struct UtilityWorkbenchView: View {
                 Button("Cancel", action: model.cancel).buttonStyle(SecondaryButtonStyle())
             } else if let message = model.message { Text(message).font(.caption).foregroundStyle(BoxTheme.secondaryText).lineLimit(2) }
             Spacer()
-            if !model.busy && model.result == nil && !model.input.isEmpty && model.command != .http && model.command != .url {
+            if !model.busy && model.result == nil && model.error == nil && !model.input.isEmpty && model.command != .http && model.command != .url {
                 Button("Refresh", action: model.schedule).buttonStyle(SecondaryButtonStyle())
             }
             if model.canChain {

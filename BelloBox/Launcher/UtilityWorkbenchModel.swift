@@ -57,7 +57,11 @@ final class UtilityWorkbenchModel: ObservableObject {
         didSet { if !busy { result = nil; message = nil; error = nil } }
     }
     @Published private(set) var result: WorkbenchResult?
-    @Published private(set) var error: String?
+    @Published private(set) var error: String? {
+        didSet { if error == nil { isIncomplete = false } }
+    }
+    /// `error` asks for a missing part, such as a key; nothing entered is wrong.
+    private(set) var isIncomplete = false
     @Published private(set) var message: String?
     @Published private(set) var busy = false
     @Published private(set) var sending = false
@@ -160,6 +164,7 @@ final class UtilityWorkbenchModel: ObservableObject {
                 self.busy = false
             } catch {
                 guard let self, self.runID == id, !Task.isCancelled else { return }
+                self.isIncomplete = (error as? UtilityError)?.isIncomplete == true
                 self.error = error.localizedDescription; self.busy = false
             }
         }
@@ -239,7 +244,7 @@ final class UtilityWorkbenchModel: ObservableObject {
                 guard !pattern.isEmpty else { return WorkbenchResult(text: "", status: "Enter a regular expression to see live matches.") }
                 let match = try RegexTester.inspect(text: input, pattern: pattern, replacement: replacement, caseInsensitive: insensitive, multiline: multiline)
                 let output = regexOutput == "Extract" ? match.extracted : regexOutput == "Replace" ? match.replaced : match.details
-                return WorkbenchResult(text: output, status: "\(match.ranges.count) matches · ICU regular expressions", regex: match)
+                return WorkbenchResult(text: output, status: "\(counted(match.ranges.count, "match", "matches")) · ICU regular expressions", regex: match)
             case .url:
                 let url = try URLInspection(input)
                 return WorkbenchResult(text: try url.rebuilt(), status: "URL parsed · + stays a literal plus", url: url)
@@ -258,7 +263,7 @@ final class UtilityWorkbenchModel: ObservableObject {
             case .snippets:
                 return WorkbenchResult(text: SnippetTemplate.render(input, selection: selectionText, values: fields, uuid: uuid), status: "Template preview · date and timestamp use UTC")
             case .generate:
-                return WorkbenchResult(text: try DeveloperGenerator.generate(kind: kind, count: count, length: length, format: format), status: "Generated \(count) items")
+                return WorkbenchResult(text: try DeveloperGenerator.generate(kind: kind, count: count, length: length, format: format), status: "Generated \(counted(count, "item"))")
             case .http:
                 var request = HTTPRequestDraft()
                 if input.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("curl") { request = try CurlImporter.parse(input) }

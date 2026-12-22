@@ -6,7 +6,7 @@ enum JSONSchemaTool {
     static let supported: Set<String> = ["$schema", "$defs", "$ref", "$comment", "title", "description", "default", "examples", "readOnly", "writeOnly", "deprecated", "type", "enum", "const", "properties", "required", "additionalProperties", "minProperties", "maxProperties", "items", "prefixItems", "minItems", "maxItems", "uniqueItems", "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "allOf", "anyOf", "oneOf", "not"]
     static let types: Set<String> = ["null", "boolean", "object", "array", "number", "integer", "string"]
     static func validate(_ input: String, schema text: String) throws -> WorkbenchResult {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw UtilityError("Add a JSON schema in the second editor, or load the example. Remote references and unsupported keywords are reported.") }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw UtilityError(incomplete: "Add a JSON schema in the second editor, or load the example. Remote references and unsupported keywords are reported.") }
         let value = try DeveloperJSON.parse(input), schema = try DeveloperJSON.parse(text)
         var checker = Checker(root: schema)
         try checker.lint(schema, depth: 0)

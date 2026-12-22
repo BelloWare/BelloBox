@@ -36,7 +36,7 @@ enum ProtocolTools {
         var object: [String: DeveloperJSON] = ["headers": .array(fields)]
         if let startLine { object["startLine"] = .string(startLine) }
         let duplicates = counts.values.filter { $0 > 1 }.count
-        return .init(text: DeveloperJSON.object(object).formatted(), status: "\(fields.count) fields · \(duplicates) repeated names preserved" + (body ? " · body omitted" : ""))
+        return .init(text: DeveloperJSON.object(object).formatted(), status: "\(counted(fields.count, "field"))\(duplicates == 0 ? "" : " · \(counted(duplicates, "repeated name")) preserved")" + (body ? " · body omitted" : ""))
     }
     static func cookies(_ input: String, request: Bool) throws -> WorkbenchResult {
         let lines = DataWorkshop.normalizedLines(input).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -70,7 +70,7 @@ enum ProtocolTools {
             }
             guard records.count <= 5_000 else { throw UtilityError("Use up to 5,000 cookies.") }
         }
-        return .init(text: DeveloperJSON.array(records).formatted(), status: "\(records.count) \(records.count == 1 ? "cookie" : "cookies") · literal values and duplicates preserved · browser storage untouched")
+        return .init(text: DeveloperJSON.array(records).formatted(), status: "\(counted(records.count, "cookie")) · literal values and duplicates preserved · browser storage untouched")
     }
     struct SSHReader {
         let bytes: [UInt8]

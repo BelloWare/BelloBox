@@ -88,9 +88,11 @@ enum SQLFormatterTool {
     static func format(_ input: String, uppercase: Bool, dialect: String = "PostgreSQL") throws -> WorkbenchResult {
         let tokens = try tokenize(input, dialect: dialect)
         var lines: [String] = [], line = "", depth = 0
+        // Items after a comma belong to the clause above them.
+        var continuesClause = false
         func flush() { if !line.trimmingCharacters(in: .whitespaces).isEmpty { lines.append(line); line = "" } }
         func append(_ text: String, tight: Bool = false) {
-            if line.isEmpty { line = String(repeating: "  ", count: min(depth, 20)) + text }
+            if line.isEmpty { line = String(repeating: "  ", count: min(depth, 20) + (continuesClause ? 1 : 0)) + text }
             else { line += (tight ? "" : " ") + text }
         }
         let starters: Set<String> = ["SELECT", "FROM", "WHERE", "HAVING", "LIMIT", "OFFSET", "VALUES", "SET", "RETURNING", "UNION", "EXCEPT", "INTERSECT", "WITH"]
@@ -101,13 +103,19 @@ enum SQLFormatterTool {
             let next = index + 1 < tokens.count ? tokens[index + 1].text.uppercased() : ""
             if token.kind == .lineComment { append(text); flush(); continue }
             if token.kind == .blockComment { flush(); append(text); flush(); continue }
-            if word && (starters.contains(upper) || ["GROUP", "ORDER"].contains(upper) && next == "BY" || ["LEFT", "RIGHT", "FULL", "INNER", "CROSS"].contains(upper) && ["JOIN", "OUTER"].contains(next) || upper == "JOIN" && !(previous.map { ["LEFT", "RIGHT", "FULL", "INNER", "CROSS", "OUTER"].contains($0.text.uppercased()) } ?? false)) { flush() }
+            if word && (starters.contains(upper) || ["GROUP", "ORDER"].contains(upper) && next == "BY" || ["LEFT", "RIGHT", "FULL", "INNER", "CROSS"].contains(upper) && ["JOIN", "OUTER"].contains(next) || upper == "JOIN" && !(previous.map { ["LEFT", "RIGHT", "FULL", "INNER", "CROSS", "OUTER"].contains($0.text.uppercased()) } ?? false)) {
+                flush()
+                if depth == 0 { continuesClause = false }
+            }
             if token.kind == .literal && previous?.kind == .literal && token.newlineBefore { flush() }
             if text == ")" { depth = max(0, depth - 1) }
             let tight = [",", ";", ")", ".", "::"].contains(text) || previous.map { ["(", ".", "::"].contains($0.text) } == true || text == "(" && previous?.kind == .word && !keywords.contains(previous!.text.uppercased())
             append(text, tight: tight)
             if text == "(" { depth += 1; guard depth <= 64 else { throw UtilityError("SQL parentheses exceed 64 levels.") } }
-            if text == ";" || text == "," && depth == 0 { flush() }
+            if text == ";" || text == "," && depth == 0 {
+                flush()
+                continuesClause = text == ","
+            }
         }
         flush()
         return .init(text: lines.joined(separator: "\n"), status: "\(dialect) formatted · literals preserved · not validated or executed")

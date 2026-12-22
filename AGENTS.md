@@ -320,7 +320,9 @@ Full developer tools live in `Launcher/UtilityWorkbenchWindowController.swift`.
 Their result fills the height that is left, and `UtilityWorkbenchView.lastResult`
 stays on screen while the next one is worked out (Copy and Replace still wait).
 `UnitTool.reading` accepts a written unit ("5 km"); it sets the From menu until the
-user picks another. `CronSchedule.summary` is nil unless a short sentence is exact.
+user picks another. Throw `UtilityError(incomplete:)` when only another part, such as
+a key, is missing: it reads as guidance, never as a red error. Use `counted(_:_:)`
+for every count in user text. `CronSchedule.summary` is nil unless a short sentence is exact.
 `UtilityWorkbenchWindows` owns independent windows outside palette lifetime.
 All 51 developer tools stay open across outside clicks, focus changes and later
 shortcuts, with standard close/minimize controls and native glass styling.

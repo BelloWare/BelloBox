@@ -34,7 +34,7 @@ enum SecurityUtility {
             let octal = String(format: bits > 0o777 ? "%04o" : "%03o", bits)
             return WorkbenchResult(text: "chmod \(octal) 'path/to/file'", status: "Permissions preview · no files are changed", visual: .permissions(bits))
         }
-        guard !second.isEmpty else { throw UtilityError("Enter a secret key. It stays in this tool's temporary draft and is never saved.") }
+        guard !second.isEmpty else { throw UtilityError(incomplete: "Enter a secret key. It stays in this tool's temporary draft and is never saved.") }
         let key: Data
         if options["keyFormat"] == "Hex" {
             guard second.utf8.count <= 8_192, second.utf8.count % 2 == 0, second.utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }) else { throw UtilityError("A hex key needs an even number of hex digits (up to 8,192), without spaces or a prefix.") }

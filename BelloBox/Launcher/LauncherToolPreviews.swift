@@ -39,15 +39,17 @@ struct LauncherWorkbenchPreviewView: View {
 
     // MARK: Header and footer
 
-    private var isUnrecognized: Bool { model.error != nil && !model.busy }
+    private var isUnrecognized: Bool { model.error != nil && !model.isIncomplete && !model.busy }
     /// Always the live state of the draft, never the original selection's summary.
     private var headerTitle: String {
         if model.busy { return model.sending ? "Sending…" : "Working…" }
+        if model.isIncomplete { return model.command.title }
         if model.error != nil { return "Not recognized for \(model.command.title)" }
         if let result = model.result, !result.status.isEmpty { return result.status }
         return model.command.title
     }
     private var headerSubtitle: String? {
+        if model.isIncomplete { return "Add the missing part below" }
         if model.error != nil { return model.command.additionalTool == nil ? "Edit the input in the full tool ↵" : "Edit the draft below or try the example" }
         switch model.command {
         case .json: return model.result.map { "\($0.text.count.formatted()) characters · complete output below" }

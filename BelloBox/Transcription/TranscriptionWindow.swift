@@ -154,7 +154,8 @@ struct TranscriptionView: View {
                 Spacer()
                 Button("AI Settings", action: onSettings).buttonStyle(SecondaryButtonStyle())
             }
-            HStack(spacing: 10) {
+            // Before the first start there is no session to report on.
+            if !setup || session.phase != .idle { HStack(spacing: 10) {
                 Circle().fill(session.phase == .live ? BoxTheme.danger : BoxTheme.accent).frame(width: 8, height: 8)
                 Text(session.phase.rawValue).fontWeight(.semibold)
                 Text(time(session.elapsed)).monospacedDigit()
@@ -167,7 +168,7 @@ struct TranscriptionView: View {
                 } else if !setup {
                     Label(session.replay ? "In-memory replay" : "Replay off", systemImage: session.replay ? "waveform" : "waveform.slash")
                 }
-            }.padding(12).toolSurface()
+            }.padding(12).toolSurface() }
             if setup {
                 preferences
             } else {
@@ -201,7 +202,7 @@ struct TranscriptionView: View {
     private var preferences: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Before you start", systemImage: "mic").font(.headline)
-            Text("Start streams your default microphone to the gateway above for up to 30 minutes. Make sure everyone agrees. Your gateway’s retention policy applies.")
+            Text("Start sends your default microphone to \(host) for up to 30 minutes. Make sure everyone agrees. That service’s own retention policy applies.")
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
             Toggle("Keep audio in memory for replay and WAV export", isOn: $session.replay)
@@ -209,7 +210,7 @@ struct TranscriptionView: View {
                     "Only unfinished speech is buffered for reconnects. You can still copy or save the transcript.")
                 .foregroundStyle(BoxTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
             if settings.transcriptionModel.contains("gpt-live-transcribe") {
-                CaptionDelayPicker(delay: $session.delay)
+                CaptionDelayPicker(delay: $session.delay).fixedSize()
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(20).toolSurface(cornerRadius: 12)

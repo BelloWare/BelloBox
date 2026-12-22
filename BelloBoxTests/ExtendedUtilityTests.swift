@@ -155,6 +155,8 @@ final class ExtendedUtilityTests: XCTestCase {
         XCTAssertEqual(before.map(normalize), after.map(normalize))
         XCTAssertTrue(formatted.contains("1e-3")); XCTAssertTrue(formatted.contains(":name")); XCTAssertTrue(formatted.contains("'a'\n'b'"))
         XCTAssertEqual(try run(.sqlFormat, formatted).text, formatted)
+        XCTAssertEqual(try run(.sqlFormat, "select a, count(*) as n from t where b in (1, 2) order by a, n; select 1").text,
+                       "SELECT a,\n  count(*) AS n\nFROM t\nWHERE b IN (1, 2)\nORDER BY a,\n  n;\nSELECT 1")
         XCTAssertThrowsError(try run(.sqlFormat, "select 'unclosed"))
         XCTAssertThrowsError(try run(.sqlFormat, "select /* unclosed"))
     }
@@ -273,6 +275,12 @@ final class ExtendedUtilityTests: XCTestCase {
         XCTAssertTrue(markdown.contains("a\\|b<br>c"))
         XCTAssertTrue(try run(.textTable, "name,count\nAda,2", ["format":"Plain text"]).text.contains("Ada"))
     }
+    func testStatusLinesMentionOnlyWhatHappened() throws {
+        XCTAssertEqual(try run(.jsonLines, "{}\n{}\n").status, "2 records · numbers preserved")
+        XCTAssertEqual(try run(.jsonLines, "{}\n\n{}").status, "2 records · 1 blank line ignored · numbers preserved")
+        XCTAssertEqual(try run(.httpHeaders, "A: 1").status, "1 field")
+        XCTAssertEqual(try run(.httpHeaders, "A: 1\na: 2").status, "2 fields · 1 repeated name preserved")
+    }
     func testShadowPreviewKeepsSoftEdgesWhenRasterized() throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 1600, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let spec = BoxShadowSpec(color: try UtilityColor.parse("#00000080"), x: 0, y: 8, blur: 24, spread: 0)
@@ -281,11 +289,27 @@ final class ExtendedUtilityTests: XCTestCase {
         let alpha = Set((0..<200).map { pixels[$0 * 1600 + 200 * 4 + 3] })
         XCTAssertGreaterThan(alpha.count, 8, "Blur must produce a soft gradient, not a solid offset shape")
         XCTAssertEqual(pixels[3], 0, "The offscreen caster must never appear in the preview")
+        // Bitmap rows run from the top, so a positive CSS offset darkens the later ones.
+        let above = (0..<100).reduce(0) { $0 + Int(pixels[$1 * 1600 + 200 * 4 + 3]) }
+        let below = (100..<200).reduce(0) { $0 + Int(pixels[$1 * 1600 + 200 * 4 + 3]) }
+        XCTAssertGreaterThan(below, above, "A positive y offset must push the shadow down, as browsers do")
     }
 }
 
 @MainActor
 final class ExtendedUtilityWorkflowTests: XCTestCase {
+    func testMissingSecondInputIsGuidanceAndNotAnError() async throws {
+        for (kind, isIncomplete) in [(AdditionalUtilityKind.hmac, true), (.jsonSchema, true), (.jsonMerge, true), (.chmod, false)] {
+            let model = model(kind, input: kind == .chmod ? "not a mode" : "{}"); defer { model.cancel() }
+            model.schedule()
+            for _ in 0..<200 where model.busy { try await Task.sleep(nanoseconds: 10_000_000) }
+            XCTAssertNotNil(model.error, kind.rawValue)
+            XCTAssertEqual(model.isIncomplete, isIncomplete, kind.rawValue)
+            model.input = ""
+            XCTAssertFalse(model.isIncomplete, "A new draft starts without old guidance")
+        }
+        XCTAssertEqual([0, 1, 2].map { counted($0, "match", "matches") }, ["0 matches", "1 match", "2 matches"])
+    }
     private func model(_ kind: AdditionalUtilityKind, input: String) -> UtilityWorkbenchModel {
         UtilityWorkbenchModel(command: kind.command, selection: TextSelection(text: input, anchorRect: nil, appName: "Tests", bundleID: nil, pid: nil), snippets: SnippetStore())
     }

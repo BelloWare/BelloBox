@@ -2,8 +2,16 @@ import Foundation
 
 struct UtilityError: LocalizedError, Equatable {
     let message: String
-    init(_ message: String) { self.message = message }
+    /// The input is fine so far and only needs another part, such as a key.
+    let isIncomplete: Bool
+    init(_ message: String) { self.message = message; isIncomplete = false }
+    init(incomplete message: String) { self.message = message; isIncomplete = true }
     var errorDescription: String? { message }
+}
+
+/// "1 item", "2 items".
+func counted(_ count: Int, _ singular: String, _ plural: String? = nil) -> String {
+    "\(count) \(count == 1 ? singular : plural ?? singular + "s")"
 }
 
 enum UtilityLimits {

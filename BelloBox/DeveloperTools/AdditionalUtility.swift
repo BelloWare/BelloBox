@@ -110,7 +110,7 @@ enum AdditionalUtilityKind: String, CaseIterable, Identifiable {
         case .jsonFlatten: return "JSON or typed path entries"
         case .markdown: return "Markdown · images stay offline"
         case .xmlJSON: return "XML · DTDs and external entities are not accepted"
-        case .listSet: return "First list · one item per line"
+        case .listSet: return "List A · one item per line"
         case .semver: return "Versions · one per line"
         case .subnet: return "IPv4 / prefix · e.g. 192.168.1.42/24"
         case .chmod: return "Octal or rwx permissions · e.g. 755 or rwxr-xr-x"

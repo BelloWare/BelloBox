@@ -88,21 +88,21 @@ struct StatisticsChartView: View {
             HStack(spacing: 14) {
                 metric("Mean", value.mean); metric("Median", value.median)
                 Spacer(minLength: 0)
-                Text("\(value.count) values").font(.system(size: 10)).foregroundStyle(BoxTheme.secondaryText)
+                Text(counted(value.count, "value")).font(.system(size: 10)).foregroundStyle(BoxTheme.secondaryText)
             }
             GeometryReader { proxy in
                 HStack(alignment: .bottom, spacing: 4) {
                     ForEach(Array(value.bins.enumerated()), id: \.offset) { _, count in
                         RoundedRectangle(cornerRadius: 3).fill(BoxTheme.accent.opacity(0.65))
                             .frame(maxWidth: .infinity).frame(height: max(1, proxy.size.height * Double(count) / Double(max(1, value.bins.max() ?? 1))))
-                            .help("\(count) values")
+                            .help(counted(count, "value"))
                     }
                 }.frame(maxHeight: .infinity, alignment: .bottom)
             }
             HStack { Text(MathTool.display(value.minimum)); Spacer(); Text(MathTool.display(value.maximum)) }
                 .font(.system(size: 9, design: .monospaced)).foregroundStyle(BoxTheme.secondaryText)
         }.padding(10)
-        .accessibilityLabel("Histogram of \(value.count) values. Mean \(MathTool.display(value.mean)), median \(MathTool.display(value.median)), range \(MathTool.display(value.minimum)) to \(MathTool.display(value.maximum)).")
+        .accessibilityLabel("Histogram of \(counted(value.count, "value")). Mean \(MathTool.display(value.mean)), median \(MathTool.display(value.median)), range \(MathTool.display(value.minimum)) to \(MathTool.display(value.maximum)).")
     }
     private func metric(_ title: String, _ number: Double) -> some View {
         HStack(spacing: 5) { Text(title).foregroundStyle(BoxTheme.secondaryText); Text(MathTool.display(number)).fontWeight(.semibold) }.font(.system(size: 11, design: .monospaced))
@@ -145,13 +145,13 @@ final class ShadowPreviewNSView: NSView {
         let width = max(0, 160 + 2 * value.spread) * scale, height = max(0, 64 + 2 * value.spread) * scale
         guard width > 0, height > 0 else { return }
         // Keep the unblurred caster outside the image; only its shadow lands
-        // behind the card. AppKit's shadow offset already uses screen orientation.
+        // behind the card. Shadow offsets always count upward, and CSS counts down.
         let shift = Double(size.width) * 3 + 1_000
         let rect = CGRect(x: (Double(size.width) - width) / 2 - shift, y: (Double(size.height) - height) / 2, width: width, height: height)
         let radius = max(0, 10 + value.spread) * scale
         let color = CGColor(srgbRed: value.color.red, green: value.color.green, blue: value.color.blue, alpha: value.color.alpha)
         context.saveGState(); defer { context.restoreGState() }
-        context.setShadow(offset: CGSize(width: shift + value.x * scale, height: value.y * scale), blur: value.blur * scale / 2, color: color)
+        context.setShadow(offset: CGSize(width: shift + value.x * scale, height: -value.y * scale), blur: value.blur * scale / 2, color: color)
         context.setFillColor(CGColor(gray: 0, alpha: 1))
         context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)); context.fillPath()
     }

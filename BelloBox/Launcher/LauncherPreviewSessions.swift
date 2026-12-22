@@ -53,7 +53,7 @@ enum LauncherInteractivePreview {
     @MainActor var accessibilitySummary: String {
         switch self {
         case .workbench(let model):
-            let state = model.error.map { "Not recognized: \($0)" } ?? (model.busy ? "Working" : model.result?.status ?? "Ready")
+            let state = model.error.map { model.isIncomplete ? $0 : "Not recognized: \($0)" } ?? (model.busy ? "Working" : model.result?.status ?? "Ready")
             return "\(model.command.title). \(state). Interactive controls below."
         case .clock(let model): return model.accessibilitySummary
         case .qr(let model):

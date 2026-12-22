@@ -81,7 +81,7 @@ struct LauncherPreview: Equatable {
             let description: String
             switch json {
             case .object(let values): description = "\(values.count) properties"
-            case .array(let values): description = "\(values.count) items"
+            case .array(let values): description = counted(values.count, "item")
             default: description = "JSON value"
             }
             return code(json.formatted(), title: "Valid JSON", subtitle: description + " · numbers preserved")

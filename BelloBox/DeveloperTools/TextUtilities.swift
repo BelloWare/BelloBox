@@ -65,7 +65,7 @@ enum TextUtility {
             }
             try Task.checkCancellation()
             guard !tooMany else { throw UtilityError("Extract up to 5,000 matches at a time.") }
-            return WorkbenchResult(text: values.joined(separator: "\n"), status: "\(values.count) \(wantEmail ? "email addresses" : "links") · \(unique ? "duplicates removed" : "all occurrences")")
+            return WorkbenchResult(text: values.joined(separator: "\n"), status: "\(wantEmail ? counted(values.count, "email address", "email addresses") : counted(values.count, "link")) · \(unique ? "duplicates removed" : "all occurrences")")
         case .listSet:
             let mode = options["matching"]!, trim = mode != "Exact", insensitive = mode == "Trim & ignore case"
             func list(_ text: String) -> [(String, String)] {
@@ -86,7 +86,7 @@ enum TextUtility {
             case "Symmetric difference": result = a.filter { !keysB.contains($0.0) } + b.filter { !keysA.contains($0.0) }
             default: result = a + b.filter { !keysA.contains($0.0) }
             }
-            return WorkbenchResult(text: result.map(\.1).joined(separator: "\n"), status: "\(result.count) items · stable order · blank lines and duplicates removed")
+            return WorkbenchResult(text: result.map(\.1).joined(separator: "\n"), status: "\(counted(result.count, "item")) · stable order · blank lines and duplicates removed")
         case .semver: return try SemanticVersionTool.run(input, mode: options["mode"]!)
         default: throw UtilityError("Choose a text tool.")
         }
@@ -132,6 +132,6 @@ enum SemanticVersionTool {
             return WorkbenchResult(text: "\(a.original) \(relation) \(b.original)", status: "Semantic precedence · build metadata does not affect ordering")
         }
         let sorted = versions.enumerated().sorted { a, b in a.element == b.element ? a.offset < b.offset : mode == "Descending" ? b.element < a.element : a.element < b.element }
-        return WorkbenchResult(text: sorted.map(\.element.original).joined(separator: "\n"), status: "\(versions.count) versions · SemVer 2.0 · equal versions keep their input order")
+        return WorkbenchResult(text: sorted.map(\.element.original).joined(separator: "\n"), status: "\(counted(versions.count, "version")) · SemVer 2.0 · equal versions keep their input order")
     }
 }

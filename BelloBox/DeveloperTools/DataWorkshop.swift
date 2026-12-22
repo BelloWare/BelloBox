@@ -4,7 +4,7 @@ enum DataWorkshop {
     static func run(_ kind: AdditionalUtilityKind, input: String, second: String, options: [String: String]) throws -> WorkbenchResult {
         switch kind {
         case .jsonMerge:
-            guard !second.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw UtilityError("Add a merge patch in the second editor, or load the example.") }
+            guard !second.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw UtilityError(incomplete: "Add a merge patch in the second editor, or load the example.") }
             let target = try DeveloperJSON.parse(input), patch = try DeveloperJSON.parse(second)
             var budget = 50_000
             let result = try merge(target, patch: patch, budget: &budget)
@@ -27,7 +27,7 @@ enum DataWorkshop {
                 }
             }
             let result = try redact(DeveloperJSON.parse(input))
-            return .init(text: result.formatted(), status: "\(count) fields replaced · names match without case · review before sharing")
+            return .init(text: result.formatted(), status: "\(counted(count, "field")) replaced · names match without case · review before sharing")
         case .jsonLines:
             let result: String, count: Int
             if options["mode"] == "Array → Lines" {
@@ -40,14 +40,18 @@ enum DataWorkshop {
                 var values: [DeveloperJSON] = [], blank = 0
                 for (index, line) in lines.enumerated() {
                     try Task.checkCancellation()
-                    if line.trimmingCharacters(in: .whitespaces).isEmpty { blank += 1; continue }
+                    if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                        // A line break after the last record is normal, not a blank line.
+                        if index < lines.count - 1 { blank += 1 }
+                        continue
+                    }
                     do { values.append(try DeveloperJSON.parse(line)) }
                     catch { throw UtilityError("Record on line \(index + 1): \(error.localizedDescription)") }
                     guard values.count <= 5_000 else { throw UtilityError("Use up to 5,000 JSON records.") }
                 }
-                return .init(text: DeveloperJSON.array(values).formatted(), status: "\(values.count) records · \(blank) blank lines ignored · numbers preserved")
+                return .init(text: DeveloperJSON.array(values).formatted(), status: "\(counted(values.count, "record"))\(blank == 0 ? "" : " · \(counted(blank, "blank line")) ignored") · numbers preserved")
             }
-            return .init(text: result, status: "\(count) JSON records · one value per line")
+            return .init(text: result, status: "\(counted(count, "JSON record")) · one value per line")
         case .csvExplore: return try exploreCSV(input, options: options)
         case .envFile: return try environment(input, reverse: options["mode"] == "JSON → Env")
         case .plist: return try PlistTool.convert(input, reverse: options["mode"] == "JSON → Plist")
@@ -105,7 +109,7 @@ enum DataWorkshop {
         }
         let output = ([columns] + rows).map { $0.map { CSVCodec.escape($0, delimiter: delimiter) }.joined(separator: String(delimiter)) }.joined(separator: "\r\n")
         let preview = DataTable(columns: Array(columns.prefix(30)), rows: rows.prefix(100).map { Array($0.prefix(30)) }, totalRows: rows.count, totalColumns: columns.count)
-        return .init(text: output, status: "\(rows.count) of \(source.rows.count) rows · \(columns.count) columns · Copy includes all matches", visual: .table(preview))
+        return .init(text: output, status: "\(rows.count) of \(counted(source.rows.count, "row")) · \(counted(columns.count, "column")) · Copy includes all matches", visual: .table(preview))
     }
     static func environment(_ input: String, reverse: Bool) throws -> WorkbenchResult {
         if reverse {
@@ -153,7 +157,7 @@ enum DataWorkshop {
             }
             object[key] = .string(value)
         }
-        return .init(text: DeveloperJSON.object(object).formatted(), status: "\(object.count) variables · values stay literal · comments omitted")
+        return .init(text: DeveloperJSON.object(object).formatted(), status: "\(counted(object.count, "variable")) · values stay literal · comments omitted")
     }
     static func envKey(_ key: String) -> Bool {
         let bytes = Array(key.utf8)
@@ -190,7 +194,7 @@ enum DataWorkshop {
             }.joined(separator: " | ") + " |"
             output = ([row(sanitized[0]), rule] + sanitized.dropFirst().map(row)).joined(separator: "\n")
         }
-        return .init(text: output, status: "\(data.rows.count) rows × \(data.headers.count) columns · \(format)")
+        return .init(text: output, status: "\(counted(data.rows.count, "row")) × \(counted(data.headers.count, "column")) · \(format)")
     }
 }
 

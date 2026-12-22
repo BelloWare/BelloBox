@@ -409,8 +409,7 @@ struct VideoToGIFContent: View {
                         .buttonStyle(PrimaryButtonStyle())
                         .keyboardShortcut("o", modifiers: .command)
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 240)
+                .frame(maxWidth: .infinity, minHeight: 240, maxHeight: .infinity)
                 .surfaceCard()
             } else {
                 preview
