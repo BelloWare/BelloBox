@@ -31,6 +31,16 @@ enum DeveloperTime {
 }
 
 extension DeveloperTime {
+    /// "Wednesday, 23 December 2026 · in 7 hours"
+    static func spoken(_ date: Date, zone: TimeZone, now: Date = Date()) -> String {
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.timeZone = zone
+        day.dateFormat = "EEEE, d MMMM yyyy"
+        let distance = date.timeIntervalSince(now)
+        let relative = abs(distance) < 1 ? "now" : distance > 0 ? "in \(roughly(distance.rounded()))" : "\(roughly(-distance.rounded())) ago"
+        return "\(day.string(from: date)) · \(relative)"
+    }
     /// A length of time for reading, not for arithmetic: "23 days", "2 hours".
     static func roughly(_ seconds: TimeInterval) -> String {
         for (unit, length) in [("day", 86_400.0), ("hour", 3_600), ("minute", 60)] where seconds >= length * 2 {

@@ -37,8 +37,10 @@ struct UtilityWorkbenchView: View {
                         controls
                         inputArea
                     }
+                    // A long list of parameters must not push the rebuilt URL out of sight.
+                    if model.command == .url { resultArea }
                     extraControls
-                    resultArea
+                    if model.command != .url { resultArea }
                 }.padding(16)
                     // The result takes the height that is left; more scrolls.
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
@@ -67,8 +69,11 @@ struct UtilityWorkbenchView: View {
             }
         case .regex:
             VStack(alignment: .leading, spacing: 10) {
-                TextField("Pattern, for example [A-Z]+-\\d+", text: $model.regexPattern).textFieldStyle(ToolTextFieldStyle()).font(.system(.body, design: .monospaced)).accessibilityLabel("Regular expression")
-                    .focused($focusedEditor, equals: "Regular expression")
+                HStack {
+                    TextField("Pattern, for example [A-Z]+-\\d+", text: $model.regexPattern).textFieldStyle(ToolTextFieldStyle()).font(.system(.body, design: .monospaced)).accessibilityLabel("Regular expression")
+                        .focused($focusedEditor, equals: "Regular expression")
+                    CommonPatternMenu(pattern: $model.regexPattern).toolMenuButton()
+                }
                 HStack {
                     Toggle("Ignore case", isOn: $model.regexIgnoreCase)
                     Toggle("Multiline anchors", isOn: $model.regexMultiline)
@@ -174,9 +179,14 @@ struct UtilityWorkbenchView: View {
             Button("Clear") { if second { model.secondInput = "" } else { model.input = "" } }.buttonStyle(LauncherChipButtonStyle())
         }
     }
+    /// Compare opens with one text filled in; the cursor belongs in the empty one.
+    private var firstEditor: String? {
+        guard model.command == .compare else { return nil }
+        return !model.input.isEmpty && model.secondInput.isEmpty ? "Second text" : "First text"
+    }
     private func editor(_ title: String, text: Binding<String>, height: CGFloat) -> some View {
         LiteralTextEditor(text: text, label: title, monospaced: true,
-                          focusesWhenAttached: model.command != .regex && title != "Second text")
+                          focusesWhenAttached: model.command != .regex && (firstEditor.map { $0 == title } ?? true))
             .font(.system(size: 12, design: .monospaced))
             .scrollContentBackground(.hidden)
             .padding(9).frame(height: height)
@@ -238,8 +248,8 @@ struct UtilityWorkbenchView: View {
                     // A native text view lays out only what is on screen. One SwiftUI
                     // Text laid out the whole result on the main thread: 100 KB of
                     // pretty JSON took 25 s to appear and 296 KB never drew.
-                    LauncherOutputText(text: result.text, label: model.command.title + " result", fontSize: 12, wraps: false)
-                        .padding(6).frame(minHeight: 160, maxHeight: .infinity).toolSurface(.input, cornerRadius: 10)
+                    LauncherOutputText(text: result.text, label: model.command.title + " result", fontSize: 12, wraps: model.command == .url)
+                        .padding(6).frame(minHeight: model.command == .url ? 64 : 160, maxHeight: model.command == .url ? 64 : .infinity).toolSurface(.input, cornerRadius: 10)
                 }
             } else if !result.status.isEmpty {
                 Text(result.status).font(.callout).foregroundStyle(BoxTheme.secondaryText)
@@ -247,7 +257,7 @@ struct UtilityWorkbenchView: View {
         } else if !model.busy && model.error == nil {
             VStack(spacing: 8) {
                 Image(systemName: model.command.symbol).font(.title).foregroundStyle(BoxTheme.accent)
-                Text(model.command == .http ? "Import a cURL command or edit a request above." : model.command == .url && model.urlDraft != nil ? "Build the URL to preview your edits." : "Paste text or use an example to begin.").foregroundStyle(BoxTheme.secondaryText)
+                Text(model.command == .http ? "Import a cURL command or edit a request above." : "Paste text or use an example to begin.").foregroundStyle(BoxTheme.secondaryText)
             }.frame(maxWidth: .infinity).padding(28)
         }
     }
@@ -291,7 +301,14 @@ struct UtilityWorkbenchView: View {
                     Text("Fragment").font(.caption).foregroundStyle(BoxTheme.secondaryText).frame(width: 55, alignment: .leading)
                     TextField("Optional", text: Binding(get: { model.urlDraft?.fragment ?? "" }, set: { model.urlDraft?.fragment = $0 })).textFieldStyle(ToolTextFieldStyle())
                 }
-                Text("Query parameters · \((model.urlDraft?.parameters.count ?? 0).formatted())").font(.caption.weight(.semibold)).foregroundStyle(BoxTheme.secondaryText)
+                HStack {
+                    Text("Query parameters · \((model.urlDraft?.parameters.count ?? 0).formatted())").font(.caption.weight(.semibold)).foregroundStyle(BoxTheme.secondaryText)
+                    Spacer()
+                    if let count = model.urlDraft?.trackingCount, count > 0 {
+                        Button("Remove Tracking (\(count))") { model.urlDraft?.removeTracking() }.buttonStyle(LauncherChipButtonStyle())
+                            .help("Remove utm_…, fbclid, gclid and similar parameters")
+                    }
+                }
                 // Lazy: a URL may carry thousands of parameters within the input limit.
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(model.urlDraft?.parameters ?? []) { parameter in
@@ -308,7 +325,6 @@ struct UtilityWorkbenchView: View {
                 HStack {
                     Button("Add Parameter") { model.urlDraft?.parameters.append(URLParameter(name: "", value: "")) }.buttonStyle(SecondaryButtonStyle())
                     Spacer()
-                    Button("Build URL", action: model.buildURL).buttonStyle(PrimaryButtonStyle())
                 }
             }
         }
@@ -404,6 +420,16 @@ struct UtilityWorkbenchView: View {
         case .http: return "curl 'https://example.com' -H 'Accept: text/html'"
         default: return ""
         }
+    }
+}
+
+struct CommonPatternMenu: View {
+    @Binding var pattern: String
+    var fontSize: CGFloat = 13
+    var body: some View {
+        Menu {
+            ForEach(RegexTester.commonPatterns, id: \.name) { item in Button(item.name) { pattern = item.pattern } }
+        } label: { Text("Patterns").font(.system(size: fontSize)) }.help("Start from a common pattern")
     }
 }
 

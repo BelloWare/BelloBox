@@ -53,9 +53,7 @@ struct LauncherWorkbenchPreviewView: View {
         if model.error != nil { return model.command.additionalTool == nil ? "Edit the input in the full tool ↵" : "Edit the draft below or try the example" }
         switch model.command {
         case .json: return model.result.map { "\($0.text.count.formatted()) characters · complete output below" }
-        case .compare: return model.secondInput.isEmpty ? "Add a second text below" : nil
         case .jwt: return nil
-        case .regex: return model.regexPattern.isEmpty ? "Type a pattern to see live matches" : nil
         case .url: return nil
         case .time: return nil
         case .cron: return model.zoneID
@@ -90,9 +88,10 @@ struct LauncherWorkbenchPreviewView: View {
         case .jwt: return "Decoded locally · signature not verified"
         case .url: return "+ stays a literal plus · edits rebuild the URL below"
         case .http: return "Redirects are shown, not followed · nothing is saved"
-        case .regex: return model.result?.status ?? "ICU regular expressions"
+        case .regex: return "ICU regular expressions"
+        case .time: return "Unix seconds, milliseconds, and ISO dates"
         case .snippets: return "Name and save it in the full tool ↵ · date and timestamp use UTC"
-        case .compare: return model.result.map { "\($0.comparison?.added ?? 0) added · \($0.comparison?.removed ?? 0) removed" } ?? "Paste, pin, or type the second text"
+        case .compare: return model.result?.comparison.map { "\($0.added) added · \($0.removed) removed" } ?? "Pinned text stays until Bello Box quits"
         default: return model.result?.status ?? ""
         }
     }
@@ -156,6 +155,7 @@ struct LauncherWorkbenchPreviewView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 LauncherPreviewField(text: $model.regexPattern, placeholder: "Pattern, for example [A-Z]+-\\d+", label: "Regular expression", onEscape: onEscape)
+                CommonPatternMenu(pattern: $model.regexPattern, fontSize: 10).toolMenuStyle().fixedSize()
                 Toggle("Ignore case", isOn: $model.regexIgnoreCase).toggleStyle(.checkbox).controlSize(.mini).previewCaption().fixedSize()
                 Toggle("Multiline", isOn: $model.regexMultiline).toggleStyle(.checkbox).controlSize(.mini).previewCaption().fixedSize()
             }
@@ -393,6 +393,11 @@ struct LauncherWorkbenchPreviewView: View {
                 Text(rebuilt.text).font(.system(size: 10, design: .monospaced)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     .foregroundStyle(rebuilt.error == nil ? Color.primary : BoxTheme.warning)
                     .accessibilityIdentifier("launcherPreviewRebuiltURL")
+                if let count = model.urlDraft?.trackingCount, count > 0 {
+                    Spacer(minLength: 0)
+                    Button("Remove Tracking (\(count))") { model.urlDraft?.removeTracking() }.buttonStyle(LauncherChipButtonStyle())
+                        .help("Remove utm_…, fbclid, gclid and similar parameters")
+                }
             }
         }
     }

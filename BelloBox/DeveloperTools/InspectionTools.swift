@@ -99,6 +99,21 @@ struct RegexInspection {
     let replaced: String
 }
 enum RegexTester {
+    /// Starting points for the pattern field; each is meant to be edited further.
+    static let commonPatterns: [(name: String, pattern: String)] = [
+        ("Email address", #"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"#),
+        ("Web address", #"https?://[^\s<>"')\]]+"#),
+        ("Number", #"-?\d+(?:\.\d+)?"#),
+        ("Date (2026-12-23)", #"\b(\d{4})-(\d{2})-(\d{2})\b"#),
+        ("Time (18:30)", #"\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b"#),
+        ("IPv4 address", #"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b"#),
+        ("UUID", #"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b"#),
+        ("Hex color", ##"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b"##),
+        ("Text in quotes", #""([^"\n]*)""#),
+        ("Repeated word", #"\b(\w+)\s+\1\b"#),
+        ("Spaces at line end", #"[ \t]+$"#)
+    ]
+
     static func inspect(text: String, pattern: String, replacement: String, caseInsensitive: Bool, multiline: Bool, timeout: TimeInterval = 0.3) throws -> RegexInspection {
         guard text.utf8.count <= 100_000, pattern.utf8.count <= 4_000 else { throw UtilityError("Regex testing supports 100 KB of text and a 4 KB pattern.") }
         guard !pattern.isEmpty else { throw UtilityError("Enter a regular expression.") }
@@ -164,6 +179,14 @@ struct URLInspection {
         fragment = c.fragment ?? ""
         parameters = (c.queryItems ?? []).map { URLParameter(name: $0.name, value: $0.value ?? "", hasValue: $0.value != nil) }
     }
+    /// Parameters that only tell a site where a visitor came from.
+    static func isTracking(_ name: String) -> Bool {
+        let name = name.lowercased()
+        return name.hasPrefix("utm_") || ["fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "twclid", "ttclid", "yclid", "igshid", "igsh", "li_fat_id", "mc_cid", "mc_eid", "_hsenc", "_hsmi", "mkt_tok", "vero_id", "oly_enc_id", "oly_anon_id"].contains(name)
+    }
+    var trackingCount: Int { parameters.lazy.filter { Self.isTracking($0.name) }.count }
+    mutating func removeTracking() { parameters.removeAll { Self.isTracking($0.name) } }
+
     func rebuilt() throws -> String {
         var c = components
         c.scheme = scheme

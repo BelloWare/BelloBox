@@ -210,6 +210,83 @@ final class DeveloperUtilityTests: XCTestCase {
         XCTAssertTrue(LauncherCommand.search("doesnotexist", input: "", favorites: [], recents: []).isEmpty)
         XCTAssertEqual(Set(LauncherCommand.allCases.map(\.id)).count, LauncherCommand.allCases.count)
     }
+
+    func testCronSchedulesReadAsSentencesOnlyWhenTheyAreExact() throws {
+        for (expression, expected) in [
+            ("*/15 9-17 * * MON-FRI", "Every 15 minutes from 09:00 to 17:45, Monday to Friday"),
+            ("@daily", "At 00:00, every day"), ("30 9 * * 1,3", "At 09:30, on Monday and Wednesday"),
+            ("0 9,17 1 * *", "At 09:00 and 17:00, on day 1 of the month"), ("@yearly", "At 00:00, on day 1 of the month, in January"),
+            ("* * * * *", "Every minute, every day"), ("* 9 * * *", "Every minute from 09:00 to 09:59, every day"),
+            ("5 * * * *", "Every hour at 5 minutes past, every day"), ("0 */6 * 3-5 *", "At 00:00, 06:00, 12:00 and 18:00, every day, March to May"),
+            ("0 */2 * * *", "Every 2 hours on the hour, every day"), ("0 9 7 * SUN", "At 09:00, on day 7 of the month or on Sunday"),
+            ("0 8-18 1-7 * *", "Every hour on the hour from 08:00 to 18:00, on days 1 to 7 of the month")
+        ] { XCTAssertEqual(try CronSchedule(expression).summary, expected, expression) }
+        for expression in ["7,9,40 1,5,9 * * *", "*/7 * * * *", "0 9 */2 * 1", "0 9 */2 * *", "*/15 1,9 * * *"] {
+            XCTAssertNil(try CronSchedule(expression).summary, expression)
+        }
+        XCTAssertTrue(try CronSchedule("*/7 * * * *").explanation.hasPrefix("Minutes: every 7"))
+    }
+
+    func testDurationsForReadingUseTheLargestSensibleUnit() {
+        for (seconds, expected) in [(0.0, "0 seconds"), (1.9, "1 second"), (119, "119 seconds"), (120, "2 minutes"), (7_300, "2 hours"), (2_032_051, "23 days"), (-5, "0 seconds")] {
+            XCTAssertEqual(DeveloperTime.roughly(seconds), expected)
+        }
+    }
+
+    func testCommonPatternsFindWhatTheyName() throws {
+        let samples = ["Email address": "a.b+c@mail.example.com", "Web address": "https://example.com/a?b=1", "Number": "-3.25", "Date (2026-12-23)": "2026-12-23",
+                       "Time (18:30)": "18:30", "IPv4 address": "192.168.10.255", "UUID": "040cb071-9f29-4677-b777-a5ce2004f491", "Hex color": "#C84B0A",
+                       "Text in quotes": "\"hello there\"", "Repeated word": "the the", "Spaces at line end": "  "]
+        XCTAssertEqual(samples.count, RegexTester.commonPatterns.count)
+        for (name, pattern) in RegexTester.commonPatterns {
+            let sample = try XCTUnwrap(samples[name])
+            let found = try RegexTester.inspect(text: "x " + sample, pattern: pattern, replacement: "", caseInsensitive: false, multiline: true)
+            XCTAssertEqual(found.extracted.trimmingCharacters(in: .newlines).hasSuffix(sample), true, name)
+        }
+        let address = RegexTester.commonPatterns.first { $0.name == "IPv4 address" }!.pattern
+        XCTAssertTrue(try RegexTester.inspect(text: "999.1.1.1", pattern: address, replacement: "", caseInsensitive: false, multiline: true).ranges.isEmpty)
+    }
+
+    func testTrackingParametersAreRemovedAndTheRestKept() throws {
+        var url = try URLInspection("https://shop.example.com/a?q=green%20tea&utm_source=mail&UTM_Medium=x&fbclid=1&flag&page=2#top")
+        XCTAssertEqual(url.trackingCount, 3)
+        url.removeTracking()
+        XCTAssertEqual(try url.rebuilt(), "https://shop.example.com/a?q=green%20tea&flag&page=2#top")
+        XCTAssertFalse(URLInspection.isTracking("source"))
+        var only = try URLInspection("https://example.com/?utm_source=x"); only.removeTracking()
+        XCTAssertEqual(try only.rebuilt(), "https://example.com/")
+    }
+
+    func testTimesAreSpokenWithTheirWeekday() {
+        let zone = TimeZone(identifier: "Asia/Singapore")!, date = Date(timeIntervalSince1970: 1_798_000_000)
+        XCTAssertEqual(DeveloperTime.spoken(date, zone: zone, now: date.addingTimeInterval(-7 * 3_600)), "Wednesday, 23 December 2026 · in 7 hours")
+        XCTAssertEqual(DeveloperTime.spoken(date, zone: zone, now: date.addingTimeInterval(3 * 86_400)), "Wednesday, 23 December 2026 · 3 days ago")
+        XCTAssertEqual(DeveloperTime.spoken(date, zone: zone, now: date), "Wednesday, 23 December 2026 · now")
+    }
+
+    @MainActor func testEditingAURLRebuildsItAtOnceAndCompareWaitsForBothTexts() async throws {
+        func model(_ command: LauncherCommand, _ text: String) -> UtilityWorkbenchModel {
+            UtilityWorkbenchModel(command: command, selection: TextSelection(text: text, anchorRect: nil, appName: nil, bundleID: nil, pid: nil), snippets: SnippetStore())
+        }
+        func settle(_ model: UtilityWorkbenchModel) async throws { model.schedule(); for _ in 0..<100 where model.busy { try await Task.sleep(nanoseconds: 20_000_000) } }
+        let url = model(.url, "https://example.com/?a=1&gclid=2")
+        try await settle(url)
+        url.urlDraft?.parameters[0].value = "9"
+        XCTAssertEqual(url.output, "https://example.com/?a=9&gclid=2")
+        url.urlDraft?.removeTracking()
+        XCTAssertEqual(url.output, "https://example.com/?a=9")
+        url.urlDraft?.port = "99999"
+        XCTAssertNotNil(url.error); XCTAssertTrue(url.output.isEmpty)
+        url.urlDraft?.port = ""
+        XCTAssertNil(url.error); XCTAssertEqual(url.output, "https://example.com/?a=9")
+
+        let compare = model(.compare, "one")
+        try await settle(compare)
+        XCTAssertNil(compare.result?.comparison); XCTAssertEqual(compare.result?.status, "Paste or type the second text to see what changed.")
+        compare.secondInput = "two"
+        try await settle(compare)
+        XCTAssertEqual(compare.result?.comparison?.added, 1)
+    }
 }
 
 @MainActor
@@ -312,26 +389,4 @@ private final class UtilityHTTPProtocol: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
-
-    func testCronSchedulesReadAsSentencesOnlyWhenTheyAreExact() throws {
-        for (expression, expected) in [
-            ("*/15 9-17 * * MON-FRI", "Every 15 minutes from 09:00 to 17:45, Monday to Friday"),
-            ("@daily", "At 00:00, every day"), ("30 9 * * 1,3", "At 09:30, on Monday and Wednesday"),
-            ("0 9,17 1 * *", "At 09:00 and 17:00, on day 1 of the month"), ("@yearly", "At 00:00, on day 1 of the month, in January"),
-            ("* * * * *", "Every minute, every day"), ("* 9 * * *", "Every minute from 09:00 to 09:59, every day"),
-            ("5 * * * *", "Every hour at 5 minutes past, every day"), ("0 */6 * 3-5 *", "At 00:00, 06:00, 12:00 and 18:00, every day, March to May"),
-            ("0 */2 * * *", "Every 2 hours on the hour, every day"), ("0 9 7 * SUN", "At 09:00, on day 7 of the month or on Sunday"),
-            ("0 8-18 1-7 * *", "Every hour on the hour from 08:00 to 18:00, on days 1 to 7 of the month")
-        ] { XCTAssertEqual(try CronSchedule(expression).summary, expected, expression) }
-        for expression in ["7,9,40 1,5,9 * * *", "*/7 * * * *", "0 9 */2 * 1", "0 9 */2 * *", "*/15 1,9 * * *"] {
-            XCTAssertNil(try CronSchedule(expression).summary, expression)
-        }
-        XCTAssertTrue(try CronSchedule("*/7 * * * *").explanation.hasPrefix("Minutes: every 7"))
-    }
-
-    func testDurationsForReadingUseTheLargestSensibleUnit() {
-        for (seconds, expected) in [(0.0, "0 seconds"), (1.9, "1 second"), (119, "119 seconds"), (120, "2 minutes"), (7_300, "2 hours"), (2_032_051, "23 days"), (-5, "0 seconds")] {
-            XCTAssertEqual(DeveloperTime.roughly(seconds), expected)
-        }
-    }
 }

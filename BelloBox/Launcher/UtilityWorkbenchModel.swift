@@ -51,7 +51,7 @@ final class UtilityWorkbenchModel: ObservableObject {
     @Published var snippetID: UUID?
     @Published var snippetValues: [String: String] = [:] { didSet { schedule() } }
     @Published var urlDraft: URLInspection? {
-        didSet { if !busy { result = nil; message = "URL edited."; error = nil } }
+        didSet { if !busy, urlDraft != nil { buildURL() } }
     }
     @Published var request = HTTPRequestDraft() {
         didSet { if !busy { result = nil; message = nil; error = nil } }
@@ -188,8 +188,8 @@ final class UtilityWorkbenchModel: ObservableObject {
     func pin() { pinText(input); message = "Pinned for comparison until Bello Box quits." }
     func buildURL() {
         guard let draft = urlDraft else { return }
-        do { result = WorkbenchResult(text: try draft.rebuilt(), status: "URL rebuilt"); error = nil; message = nil }
-        catch { self.error = error.localizedDescription }
+        do { result = WorkbenchResult(text: try draft.rebuilt(), status: "Updates as you edit"); error = nil; message = nil }
+        catch { result = nil; self.error = error.localizedDescription }
     }
     func loadSnippet(_ snippet: DeveloperSnippet) { snippetID = snippet.id; snippetName = snippet.name; snippetValues = [:]; input = snippet.template }
     func newSnippet() { snippetID = nil; snippetName = ""; snippetValues = [:]; input = "" }
@@ -237,6 +237,9 @@ final class UtilityWorkbenchModel: ObservableObject {
                 if jsonMode == "Validate" { return WorkbenchResult(text: "Valid JSON.\n\(input.utf8.count.formatted()) UTF-8 bytes · \(input.count.formatted()) characters", status: "Valid JSON") }
                 return WorkbenchResult(text: value.formatted(pretty: jsonMode == "Pretty-print"), status: "Valid JSON · keys sorted · numbers preserved")
             case .compare:
+                guard !input.isEmpty, !second.isEmpty else {
+                    return WorkbenchResult(text: "", status: "Paste or type the \(input.isEmpty ? "first" : "second") text to see what changed.")
+                }
                 let result = try TextComparison.compare(input, second, mode: mode, ignoreWhitespace: ignore)
                 return WorkbenchResult(text: result.text, status: "\(result.added) added · \(result.removed) removed", comparison: result)
             case .jwt: return WorkbenchResult(text: try JWTInspector.inspect(input), status: "Decoded locally · signature not verified")
@@ -250,7 +253,8 @@ final class UtilityWorkbenchModel: ObservableObject {
                 return WorkbenchResult(text: try url.rebuilt(), status: "URL parsed · + stays a literal plus", url: url)
             case .time:
                 guard let zone = TimeZone(identifier: zoneID) else { throw UtilityError("Choose a valid IANA time zone, for example Asia/Singapore.") }
-                return WorkbenchResult(text: try DeveloperTime.summary(input, unit: unit, zone: zone, comparedWith: second), status: "Converted time")
+                return WorkbenchResult(text: try DeveloperTime.summary(input, unit: unit, zone: zone, comparedWith: second),
+                                       status: DeveloperTime.spoken(try DeveloperTime.date(input, unit: unit, zone: zone), zone: zone))
             case .cron:
                 guard let zone = TimeZone(identifier: zoneID) else { throw UtilityError("Choose a valid IANA time zone.") }
                 let cron = try CronSchedule(input), dates = try cron.next(after: Date(), zone: zone)
