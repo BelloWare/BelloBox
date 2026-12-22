@@ -9,11 +9,11 @@ enum RecordingAudioMixerError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .noExportSession:
-            return "Could not prepare the recording audio mix."
+            return "The sound for this recording couldn't be prepared."
         case .unsupportedOutputType:
-            return "The recording audio mix could not be exported as a movie."
+            return "The recording's sound couldn't be saved with the movie."
         case let .exportFailed(message):
-            return "The recording audio mix failed. \(message)"
+            return "The sound couldn't be mixed into the recording. \(message)"
         }
     }
 }

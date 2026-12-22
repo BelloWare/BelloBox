@@ -179,13 +179,39 @@ enum AIError: LocalizedError, Equatable {
             return "The endpoint \"\(value)\" is not a valid URL."
         case let .http(status, message):
             let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            return "The provider returned HTTP \(status).\(trimmed.isEmpty ? "" : " \(trimmed)")"
+            // Gateways answer with a whole web page; the status says more than its markup.
+            let detail = trimmed.isEmpty || trimmed.hasPrefix("<") ? "" : " The provider said: \(trimmed)"
+            // A stream that already began reports its errors under a successful status.
+            if status == 200 { return "The answer stopped early.\(detail)" }
+            return "\(Self.explanation(status: status)) (HTTP \(status))\(detail)"
         case .emptyResponse:
-            return "The provider returned an empty response."
+            return "The provider sent back an empty answer. Try again, or choose another model in Settings."
         case .reasoningOutputLimit:
             return "The model used its output token limit before returning an answer. In Settings → AI Provider → Model behavior → Thinking & token limits, increase the output token limit or lower the thinking budget or reasoning effort."
         case let .transport(message):
             return message
+        }
+    }
+
+    /// Whether the fix is in Settings → AI Provider and not a matter of trying again.
+    var needsSettings: Bool {
+        switch self {
+        case .missingAPIKey, .invalidEndpoint, .reasoningOutputLimit: return true
+        case let .http(status, _): return [401, 403, 404].contains(status)
+        case .emptyResponse, .transport: return false
+        }
+    }
+
+    private static func explanation(status: Int) -> String {
+        switch status {
+        case 401: return "The provider didn't accept your API key."
+        case 403: return "This API key isn't allowed to use this model."
+        case 404: return "The model or address wasn't found. Check both in Settings."
+        case 408, 504: return "The provider took too long to answer. Try again."
+        case 413: return "The text is too long for this model."
+        case 429: return "Too many requests, or the account is out of credit. Wait a moment and try again."
+        case 500...599: return "The provider is having trouble. Try again in a moment."
+        default: return "The provider couldn't handle this request."
         }
     }
 }

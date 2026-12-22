@@ -159,15 +159,15 @@ enum OCRError: LocalizedError, Equatable {
         case .imageEncodingFailed:
             return "The screenshot could not be encoded for OCR."
         case .uploadRequiresConfirmation:
-            return "LLM OCR requires confirmation before uploading screenshot pixels."
+            return "Confirm that this screenshot may be sent to your AI provider first."
         case let .requestTooLarge(maxBytes):
-            return "The OCR upload is too large. Maximum size is \(maxBytes) bytes."
+            return "This image is too large to send. The limit is \(ByteCountFormatter.string(fromByteCount: Int64(maxBytes), countStyle: .file)). Crop it and try again."
         case .providerReturnedInvalidJSON:
-            return "The provider returned OCR data in an unexpected format."
+            return "The provider answered in a format Bello Box can't read. Try again, or use Mac text recognition."
         case .providerReturnedEmptyText:
-            return "The provider returned no OCR text."
+            return "The provider found no text in this screenshot."
         case .staleResult:
-            return "The OCR result is out of date for the current crop or redactions."
+            return "The crop or masks changed since this text was read. Read the text again."
         case .cancelled:
             return "OCR was cancelled."
         case let .failed(message):

@@ -89,10 +89,21 @@ final class ActionPopupViewModelTests: XCTestCase {
         await waitUntilFinished(viewModel)
 
         XCTAssertFalse(viewModel.isStreaming)
-        XCTAssertEqual(viewModel.errorMessage, "The provider returned HTTP 500. bad key")
+        XCTAssertEqual(viewModel.errorMessage, "The provider is having trouble. Try again in a moment. (HTTP 500) The provider said: bad key")
         XCTAssertEqual(viewModel.copyableText, viewModel.errorMessage)
         XCTAssertTrue(viewModel.canCopy)
         XCTAssertFalse(viewModel.canReplace)
+    }
+
+    func testProviderErrorsSayWhatToDo() {
+        func text(_ status: Int, _ message: String = "") -> String { AIError.http(status: status, message: message).errorDescription ?? "" }
+        XCTAssertEqual(text(401), "The provider didn't accept your API key. (HTTP 401)")
+        XCTAssertEqual(text(200, "overloaded"), "The answer stopped early. The provider said: overloaded")
+        XCTAssertFalse(text(502, "<html>Bad gateway</html>").contains("<"))
+        XCTAssertTrue(text(429).contains("credit"))
+        XCTAssertTrue(AIError.http(status: 401, message: "").needsSettings)
+        XCTAssertFalse(AIError.http(status: 500, message: "").needsSettings)
+        XCTAssertFalse(AIError.transport("offline").needsSettings)
     }
 
     func testFailedStreamCannotReplaceSelectionWithHiddenPartialText() async {

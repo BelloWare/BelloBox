@@ -187,17 +187,27 @@ struct ActionPopupView: View {
             }
 
             ScrollView {
-                if let error = viewModel.errorMessage {
-                    Text(error)
-                        .font(.callout)
-                        .foregroundStyle(BoxTheme.danger)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                } else {
-                    Text(viewModel.resultText.isEmpty ? " " : viewModel.resultText)
-                        .font(.callout)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 10) {
+                    if let error = viewModel.errorMessage {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Label(error, systemImage: "exclamationmark.circle")
+                                .font(.callout)
+                                .foregroundStyle(BoxTheme.danger)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                            if viewModel.errorNeedsSettings {
+                                Button("Open Settings", action: viewModel.openSettings).buttonStyle(SecondaryButtonStyle())
+                            }
+                        }
+                    }
+                    // What arrived before an error stays readable.
+                    if viewModel.errorMessage == nil || !viewModel.resultText.isEmpty {
+                        Text(viewModel.resultText.isEmpty ? " " : viewModel.resultText)
+                            .font(.callout)
+                            .foregroundStyle(viewModel.errorMessage == nil ? BoxTheme.primaryText : BoxTheme.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

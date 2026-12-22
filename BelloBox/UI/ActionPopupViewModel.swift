@@ -9,6 +9,8 @@ final class ActionPopupViewModel: ObservableObject {
     @Published var resultText: String = ""
     @Published var isStreaming: Bool = false
     @Published var errorMessage: String?
+    /// The last error is fixed in Settings, so the popup offers the way there.
+    @Published private(set) var errorNeedsSettings = false
     @Published private(set) var copyMessage: String?
     @Published private(set) var lastActionReplaces: Bool = true
     @Published private(set) var didRun: Bool = false
@@ -100,6 +102,7 @@ final class ActionPopupViewModel: ObservableObject {
         runToken = token
         resultText = ""
         errorMessage = nil
+        errorNeedsSettings = false
         isStreaming = true
         didRun = true
         lastActionReplaces = replaces
@@ -118,6 +121,7 @@ final class ActionPopupViewModel: ObservableObject {
             } catch is CancellationError {
             } catch {
                 guard self.runToken == token else { return }
+                self.errorNeedsSettings = (error as? AIError)?.needsSettings == true
                 self.errorMessage = (error as? AIError)?.errorDescription ?? error.localizedDescription
             }
             if self.runToken == token {

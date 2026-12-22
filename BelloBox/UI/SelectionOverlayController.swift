@@ -550,8 +550,9 @@ final class SelectionOverlayController: NSObject {
         )
         viewModel.onClose = { [weak self] in self?.hidePopup() }
         viewModel.onOpenSettings = { [weak self] in
-            self?.hidePopup()
-            self?.openSettings()
+            // Out of the way, but the question is still there to retry.
+            self?.minimizePopup()
+            self?.openSettingsCategory(.ai)
         }
         let view = ActionPopupView(
             viewModel: viewModel,

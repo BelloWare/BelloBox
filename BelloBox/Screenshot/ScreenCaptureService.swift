@@ -44,7 +44,7 @@ final class ScreenCaptureService {
             case .noWindowFound:
                 return "No capturable window could be found."
             case let .captureFailed(message):
-                return "Screenshot capture failed. \(message)"
+                return "The screenshot couldn't be taken. \(message)"
             case .protectedContent:
                 return "This content cannot be captured."
             }
@@ -944,7 +944,7 @@ final class ScreenCaptureService {
             originalError: originalError
         ) else {
             if let originalError {
-                throw CaptureError.captureFailed("ScreenCaptureKit failed and the legacy display capture fallback was unavailable. \(originalError.localizedDescription)")
+                throw CaptureError.captureFailed(originalError.localizedDescription)
             }
             throw CaptureError.noDisplayFound
         }

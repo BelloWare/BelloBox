@@ -192,7 +192,7 @@ final class WorldClockTests: XCTestCase {
         copilot.send()
         XCTAssertEqual(copilot.draft, "", "An accepted question clears the draft")
         for _ in 0..<200 where copilot.isBusy { await Task.yield() }
-        XCTAssertEqual(copilot.errorMessage, "The provider returned HTTP 500. boom")
+        XCTAssertEqual(copilot.errorMessage, "The provider is having trouble. Try again in a moment. (HTTP 500) The provider said: boom")
         XCTAssertTrue(copilot.canRetry)
 
         let tooLong = String(repeating: "x", count: WorldClockCopilotRequest.questionLimit + 1)
@@ -668,7 +668,7 @@ final class WorldClockTests: XCTestCase {
         copilot.draft = "Best slot?"
         copilot.send()
         for _ in 0..<200 where copilot.isBusy { await Task.yield() }
-        XCTAssertEqual(copilot.errorMessage, "The provider returned HTTP 500. boom")
+        XCTAssertEqual(copilot.errorMessage, "The provider is having trouble. Try again in a moment. (HTTP 500) The provider said: boom")
         XCTAssertTrue(copilot.canRetry)
         XCTAssertEqual(copilot.messages.map(\.role), [.user])
 

@@ -26,13 +26,13 @@ enum RecordingEngineError: LocalizedError, Equatable {
         case .cannotCreateOutput:
             return "Could not create the recording file."
         case let .writerFailed(message):
-            return "Recording writer failed. \(message)"
+            return "The recording couldn't be saved. \(message)"
         case let .streamFailed(message):
-            return "Screen recording failed. \(message)"
+            return "The recording stopped. \(message)"
         case .noFramesWritten:
             return "The recording did not receive any video frames."
         case let .recoverableExportFailure(_, message):
-            return "The recording was preserved, but final export failed. \(message)"
+            return "Your recording is safe, but the finished movie couldn't be made from it. \(message)"
         }
     }
 }

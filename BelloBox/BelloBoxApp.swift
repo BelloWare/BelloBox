@@ -295,7 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         worldClockWindow.show(
             settings: settings,
             handoff: handoff,
-            onOpenSettings: { [weak self] in self?.showSettings() }
+            onOpenSettings: { [weak self] in self?.showSettings(category: .ai) }
         )
     }
 

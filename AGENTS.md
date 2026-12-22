@@ -463,6 +463,9 @@ BelloBox/
   shared by Settings and Setup; editing never sends. A config change clears a
   previous connection-test result, and late replies cannot validate newer options.
 
+- `AIError` explains a failed request by its status and quotes the provider after it;
+  `needsSettings` decides whether the popup offers Settings, which opens the AI page and
+  minimizes the popup so Retry still works. Text that arrived before an error stays visible.
 - Bundle id: `com.ainoob.BelloBox`; Team: `43TXHV3TM3`.
 - Regular app with a menu-bar extra and Dock presence for app windows. Not
   sandboxed — it reads the selection from other apps over the Accessibility API
