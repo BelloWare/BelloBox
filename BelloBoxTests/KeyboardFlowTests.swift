@@ -661,6 +661,27 @@ final class KeyboardFlowTests: XCTestCase {
         XCTAssertEqual(model.text, "hello", "A tab never replaces what the code says")
     }
 
+    func testCommandReturnReplacesTheSelectionExceptWhereItSends() async throws {
+        let windows = UtilityWorkbenchWindows(onSearchTools: {})
+        for (command, input, replaces) in [(LauncherCommand.json, "{\"b\":1}", true), (.http, "curl http://127.0.0.1:9/", false)] {
+            let selection = TextSelection(text: input, anchorRect: nil, appName: nil, bundleID: nil, pid: ProcessInfo.processInfo.processIdentifier)
+            let model = UtilityWorkbenchModel(command: command, selection: selection, snippets: SnippetStore())
+            var replaced: [String] = []
+            let controller = windows.open(model, settings: settings())
+            model.onReplace = { replaced.append($0) }
+            let window = try XCTUnwrap(controller.window)
+            window.makeKeyAndOrderFront(nil)
+            for _ in 0..<100 where model.busy || !window.isKeyWindow || !(window.firstResponder is LiteralTextView) { try await Task.sleep(nanoseconds: 20_000_000) }
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+                                                       context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+            XCTAssertTrue(window.performKeyEquivalent(with: event))
+            XCTAssertEqual(replaced.count, replaces ? 1 : 0, "\(command)")
+            model.cancel()
+            controller.close()
+            while ClosedTools.shared.latest != nil { ClosedTools.shared.discardLatest() }
+        }
+    }
+
     // MARK: Ask AI
 
     func testASentInstructionIsSelectedSoTypingStartsTheNext() async throws {

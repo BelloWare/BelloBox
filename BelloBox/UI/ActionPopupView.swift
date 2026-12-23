@@ -257,7 +257,7 @@ struct ActionPopupView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .keyboardShortcut(.return, modifiers: [.command])
                 .disabled(!viewModel.canReplace)
-                .help("Replace the original selection with this result")
+                .help("Replace the original selection with this result (⌘Return)")
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)

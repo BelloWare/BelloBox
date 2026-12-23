@@ -497,6 +497,8 @@ BelloBox/
   edits it. Return while an answer is being written sends nothing and changes nothing.
   Use as Input makes the next action work on the answer (`answerInUse`/`sourceText`); Run Again repeats
   on the text it first used, and Replace always replaces the original selection.
+- **Replace.** ⌘Return replaces the original selection from Ask AI, Text Tools and the developer tools
+  (in HTTP it sends).
 - **Drawings.** With Select, a click picks the topmost drawing (`selectedAnnotationID`): dragging or
   the arrow keys (⇧ for ten pixels) move it, Delete removes it, Escape lets go of it before it closes
   anything. A drag, or presses in a row, are one undo step. Keys arrive through

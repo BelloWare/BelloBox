@@ -434,8 +434,9 @@ struct TextToolsPopupView: View {
             if viewModel.canReplaceSelection, let output = viewModel.primaryOutput {
                 Button { viewModel.replace(output) } label: { Label("Replace", systemImage: "arrow.left.arrow.right") }
                     .buttonStyle(PrimaryButtonStyle())
+                    .keyboardShortcut(.return, modifiers: .command)
                     .disabled(output.isEmpty)
-                    .help("Replace the original selection")
+                    .help("Replace the original selection (⌘Return)")
             }
         }
     }
