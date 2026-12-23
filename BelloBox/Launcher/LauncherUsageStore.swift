@@ -94,7 +94,13 @@ struct LauncherUsageStore {
         if let data = try? encoder.encode(history) { write(data) }
     }
 
-    func reset() { write(nil) }
+    /// Returns what was learned, so that a reset by mistake can be undone.
+    @discardableResult
+    func reset() -> Data? {
+        defer { write(nil) }
+        return storedData
+    }
+    func restore(_ data: Data?) { write(data) }
 
     private static func learns(_ command: LauncherCommand) -> Bool {
         command != .home && command != .settings

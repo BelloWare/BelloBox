@@ -18,6 +18,9 @@ enum AppWindowChrome {
     /// Full-size content includes the title bar. Preserve the requested usable
     /// area below it, including the minimum size used by ToolViewport.
     static func size(_ window: NSWindow, content: CGSize, minimum: CGSize) {
+        // Nothing here is brought back by the system after a restart, so nothing of
+        // what a window shows is saved to disk for it either.
+        window.isRestorable = false
         // A newly created NSHostingController window can still have a zero
         // frame. Give AppKit a real layout before reading the native inset.
         window.setContentSize(content)

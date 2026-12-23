@@ -28,6 +28,11 @@ final class ClosedTools: ObservableObject {
         }
     }
     static let screenshotLifetime: TimeInterval = 600
+    /// Requests and tokens can hold credentials: long enough to undo a slip, no longer.
+    static let credentialLifetime: TimeInterval = 600
+    static func lifetime(for command: LauncherCommand) -> TimeInterval? {
+        [.http, .jwt, .hmac].contains(command) ? credentialLifetime : nil
+    }
 
     func discardLatest() { _ = items.popLast() }
 

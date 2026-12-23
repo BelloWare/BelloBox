@@ -33,7 +33,7 @@ final class UtilityWorkbenchWindows {
             let model = closed.model, frame = closed.lastFrame
             guard model.hasTypedWork else { return }
             model.prepareToKeep()
-            ClosedTools.shared.add(model.command.title) { [weak self] in self?.open(model, settings: settings, near: frame, instance: instance) }
+            ClosedTools.shared.add(model.command.title, keepFor: ClosedTools.lifetime(for: model.command)) { [weak self] in self?.open(model, settings: settings, near: frame, instance: instance) }
         }
         let previousFrame = windows.last(where: { $0.window?.isVisible == true && $0.window?.isMiniaturized == false })?.window?.frame
         windows.append(controller)

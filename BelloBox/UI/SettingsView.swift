@@ -22,7 +22,6 @@ struct SettingsView: View {
     @State private var inputMonitoringPermission = InputMonitoringPermission.status()
     @State private var diagnosticsExportMessage: String?
     @State private var dialogHost = DialogWindowReference()
-    @State private var learnedOrderReset = false
     private let permissionTimer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -168,11 +167,10 @@ struct SettingsView: View {
                 helpText("Bello Box learns from the tools you open for JSON, dates, links, and other text. Only tool choices, text categories, and usage times are stored on this Mac.")
                 HStack {
                     Button("Reset learned tool order") {
-                        settings.resetLearnedToolOrder()
-                        learnedOrderReset = true
+                        settings.resetLearnedToolOrder(undo: undoManager)
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    if learnedOrderReset { Text("Reset. Applies next time you open the palette.").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
+                    if settings.learnedOrderWasReset { Text("Reset. Applies next time you open the palette. ⌘Z brings it back.").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
                 }
             }
         }

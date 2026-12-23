@@ -81,6 +81,7 @@ struct ProviderConfigView: View {
             labeledField("API key") {
                 SecureField(apiKeyPlaceholder, text: $settings.apiKey)
                     .textFieldStyle(ToolTextFieldStyle())
+                    .accessibilityLabel("API key")
             }
         }
     }

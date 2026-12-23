@@ -303,6 +303,53 @@ final class KeyboardFlowTests: XCTestCase {
         quoting.openSelected()
         XCTAssertEqual(pasteboard.string(forType: .string), "> A line")
     }
+    func testResettingTheLearnedOrderCanBeUndone() throws {
+        let suite = "KeyboardFlow-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        LauncherUsageStore(defaults: defaults).record(.json, kind: .text)
+        let learned = try XCTUnwrap(defaults.data(forKey: LauncherUsageStore.defaultsKey))
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping(); settings.resetLearnedToolOrder(undo: undo); undo.endUndoGrouping()
+        XCTAssertNil(defaults.data(forKey: LauncherUsageStore.defaultsKey))
+        XCTAssertTrue(settings.learnedOrderWasReset)
+        undo.undo()
+        XCTAssertEqual(defaults.data(forKey: LauncherUsageStore.defaultsKey), learned)
+        XCTAssertFalse(settings.learnedOrderWasReset)
+        undo.redo()
+        XCTAssertNil(defaults.data(forKey: LauncherUsageStore.defaultsKey))
+        undo.undo()
+        XCTAssertEqual(defaults.data(forKey: LauncherUsageStore.defaultsKey), learned)
+    }
+    func testToolWindowsLeaveNothingBehindAndCredentialsAreLetGo() throws {
+        for command in [LauncherCommand.http, .jwt, .hmac] {
+            XCTAssertEqual(ClosedTools.lifetime(for: command), ClosedTools.credentialLifetime)
+        }
+        XCTAssertNil(ClosedTools.lifetime(for: .json))
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        XCTAssertTrue(window.isRestorable, "AppKit's default would write window state to disk")
+        AppWindowChrome.size(window, content: .init(width: 400, height: 300), minimum: .init(width: 300, height: 200))
+        XCTAssertFalse(window.isRestorable)
+
+        let closed = ClosedTools()
+        for number in 0..<20 { closed.add("Tool \(number)") {} }
+        XCTAssertEqual(closed.items.map(\.title), (15..<20).map { "Tool \($0)" }, "Only the last few are kept")
+    }
+    func testTheHMACKeyIsNeverKeptNorBroughtBackByUndo() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("hmac-\(UUID().uuidString).json")
+        let model = UtilityWorkbenchModel(command: .hmac, selection: .init(text: "", anchorRect: nil, appName: nil, bundleID: nil, pid: nil),
+                                          snippets: SnippetStore(url: base))
+        model.input = "message"
+        model.secondInput = "made-up-key"
+        model.prepareToKeep()
+        XCTAssertEqual(model.secondInput, "")
+        XCTAssertEqual(model.input, "message")
+        XCTAssertFalse(String(reflecting: Mirror(reflecting: model).children.map { "\($0.value)" }).contains("made-up-key"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: base.path))
+    }
     func testAScreenshotIsLetGoAfterAWhile() async throws {
         let closed = ClosedTools()
         closed.add("QR Code") {}

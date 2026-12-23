@@ -123,7 +123,24 @@ final class AppSettings: ObservableObject {
     private let defaults: UserDefaults
     private let apiKeyStore: APIKeyStore
 
-    func resetLearnedToolOrder() { LauncherUsageStore(defaults: defaults).reset() }
+    @Published private(set) var learnedOrderWasReset = false
+    @MainActor func resetLearnedToolOrder(undo: UndoManager? = nil) {
+        let store = LauncherUsageStore(defaults: defaults)
+        let learned = store.reset()
+        learnedOrderWasReset = true
+        guard learned != nil else { return }
+        undo?.registerUndo(withTarget: self) { settings in
+            MainActor.assumeIsolated {
+                store.restore(learned)
+                settings.learnedOrderWasReset = false
+                undo?.registerUndo(withTarget: settings) { settings in
+                    MainActor.assumeIsolated { settings.resetLearnedToolOrder(undo: undo) }
+                }
+                undo?.setActionName("Reset Learned Order")
+            }
+        }
+        undo?.setActionName("Reset Learned Order")
+    }
 
     @Published var providerKind: ProviderKind {
         didSet {
