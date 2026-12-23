@@ -257,6 +257,8 @@ labelled `ToolMenuPicker`s put the name left and the control right. Menus use
 and `LauncherPlaceTimeAnswer` tells and converts times through the exact lookup
 `WorldClockZoneCatalog.zone(named:)`; ambiguous abbreviations such as CST get no answer.
 Parsing is strict: lone dates, versions, names and lone numbers must stay searches.
+Saved snippets are found by name in the palette (`LauncherResult.snippet`, two letters or more).
+Return copies one that needs nothing; one with fields opens Snippets with the cursor in the first field.
 Home and Settings share `SidebarItemStyle` (34 pt rows, tinted selection) and a
 200 pt sidebar. `ToolSectionHeading` provides the common section hierarchy. Quiet dividers use `BoxTheme.separator`;
 selected tabs use a raised surface and orange ink, reserving filled orange for

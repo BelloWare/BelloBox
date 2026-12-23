@@ -189,7 +189,7 @@ struct UtilityWorkbenchView: View {
     }
     private func editor(_ title: String, text: Binding<String>, height: CGFloat) -> some View {
         LiteralTextEditor(text: text, label: title, monospaced: true,
-                          focusesWhenAttached: model.command != .regex && (firstEditor.map { $0 == title } ?? !title.hasPrefix("Request ")),
+                          focusesWhenAttached: model.command != .regex && !model.startsInFields && (firstEditor.map { $0 == title } ?? !title.hasPrefix("Request ")),
                           // A form, or a value on one line: Tab is for moving on.
                           tabMovesFocus: [.http, .time, .cron].contains(model.command))
             .font(.system(size: 12, design: .monospaced))
@@ -207,7 +207,8 @@ struct UtilityWorkbenchView: View {
                 ForEach(model.customFields, id: \.self) { field in
                     HStack {
                         Text(field).frame(width: 130, alignment: .leading)
-                        ToolField("Value", text: Binding(get: { model.snippetValues[field] ?? "" }, set: { model.snippetValues[field] = $0 }), label: field)
+                        ToolField("Value", text: Binding(get: { model.snippetValues[field] ?? "" }, set: { model.snippetValues[field] = $0 }), label: field,
+                                  takesFocus: model.startsInFields && field == model.customFields.first)
                     }
                 }
             }

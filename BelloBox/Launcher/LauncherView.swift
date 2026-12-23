@@ -83,6 +83,10 @@ struct LauncherView: View {
                         case .answer(let answer):
                             LauncherAnswerRow(answer: answer, selected: model.selectedID == result.id) { model.copy(answer) }
                                 .id(result.id)
+                        case .snippet(let snippet):
+                            LauncherSnippetRow(snippet: snippet, ready: model.isReady(snippet),
+                                               selected: model.selectedID == result.id) { model.use(snippet) }
+                                .id(result.id)
                         case .application(let app):
                             LauncherAppRow(app: app, selected: model.selectedID == result.id,
                                            running: model.isRunning(app)) { model.onOpenApp(app) }
@@ -117,6 +121,7 @@ struct LauncherView: View {
             return model.isRunning(app) ? "Bring to Front" : "Open App"
         }
         if case .answer = model.selectedResult { return "Copy" }
+        if case .snippet(let snippet) = model.selectedResult { return model.isReady(snippet) ? "Copy" : "Fill In" }
         return "Open"
     }
 
@@ -273,6 +278,49 @@ private struct LauncherAnswerRow: View {
         .buttonStyle(.plain).help("Copy \(answer.text)")
         .accessibilityIdentifier("launcherAnswer")
         .accessibilityLabel("\(answer.detail) \(answer.text)").accessibilityHint("Copies the answer")
+        .accessibilityValue(selected ? "Selected" : "Not selected")
+        .onHover { hovered = $0 }
+    }
+}
+
+/// A saved snippet found by name.
+private struct LauncherSnippetRow: View {
+    let snippet: DeveloperSnippet
+    let ready: Bool
+    let selected: Bool
+    let onUse: () -> Void
+    @State private var hovered = false
+
+    private var summary: String {
+        let line = snippet.template.prefix(400).split(whereSeparator: \.isNewline).first.map { String($0.prefix(160)) } ?? ""
+        return "Snippet · " + line
+    }
+
+    var body: some View {
+        Button(action: onUse) {
+            HStack(spacing: 11) {
+                ToolBadge(symbol: LauncherCommand.snippets.symbol, size: 27)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(snippet.name).font(.system(size: 13, weight: .medium))
+                    Text(summary).font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
+                }.lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 8)
+                Label(ready ? "Copy" : "Fill In", systemImage: ready ? "doc.on.doc" : "square.and.pencil")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(BoxTheme.accent).opacity(selected || hovered ? 1 : 0)
+            }
+            .padding(.horizontal, 10).frame(height: 42)
+            .background {
+                if selected || hovered {
+                    ToolSurface(role: selected ? .card : .control).clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? BoxTheme.separator : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(ready ? "Copy this snippet" : "Fill in this snippet's fields")
+        .accessibilityIdentifier("launcherSnippet")
+        .accessibilityLabel("Snippet \(snippet.name)").accessibilityHint(ready ? "Copies the text" : "Opens the snippet to fill in its fields")
         .accessibilityValue(selected ? "Selected" : "Not selected")
         .onHover { hovered = $0 }
     }

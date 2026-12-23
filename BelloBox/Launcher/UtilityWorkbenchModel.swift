@@ -51,6 +51,8 @@ final class UtilityWorkbenchModel: ObservableObject {
     @Published var generatorLength = 24 { didSet { schedule() } }
     @Published var snippetName = ""
     @Published var snippetID: UUID?
+    /// Opened from the palette to be filled in: the cursor starts in the first field.
+    var startsInFields = false
     @Published var snippetValues: [String: String] = [:] { didSet { schedule() } }
     @Published var urlDraft: URLInspection? {
         didSet { if !busy, urlDraft != nil { buildURL() } }
@@ -138,7 +140,7 @@ final class UtilityWorkbenchModel: ObservableObject {
     /// The model is only a palette row session (not the open tool): a draft
     /// past the row limit is not calculated until the tool opens.
     var previewsOnly = false
-    var customFields: [String] { SnippetTemplate.placeholders(input).filter { !["selection", "date", "timestamp", "uuid"].contains($0) } }
+    var customFields: [String] { SnippetTemplate.customFields(input) }
     var canChain: Bool {
         [.json, .regex, .convert, .url, .jsonFlatten, .jsonLines, .envFile, .plist].contains(command) && !output.isEmpty && output != input && !busy && error == nil
             && output.utf8.count <= UtilityLimits.inputBytes

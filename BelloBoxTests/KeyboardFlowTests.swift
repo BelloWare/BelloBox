@@ -252,6 +252,57 @@ final class KeyboardFlowTests: XCTestCase {
         XCTAssertEqual([model.input, model.secondInput], ["one", "two"])
     }
 
+    func testSavedSnippetsAreFoundByNameAndCopiedOrFilledIn() throws {
+        let base = ProcessInfo.processInfo.environment["BELLOBOX_TEST_TMP_DIR"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory
+        let url = base.appendingPathComponent("palette-snippets-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = SnippetStore(url: url)
+        try store.save(DeveloperSnippet(name: "Support sign-off", template: "Kind regards,\nThe team"))
+        try store.save(DeveloperSnippet(name: "Support greeting", template: "Hello {{name}}"))
+        try store.save(DeveloperSnippet(name: "Quote", template: "> {{selection}}"))
+        let suite = "KeyboardFlow-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let pasteboard = NSPasteboard(name: .init("BelloBox-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        func palette(_ text: String) -> LauncherModel {
+            let model = LauncherModel(selection: .init(text: text, anchorRect: nil, appName: nil, bundleID: nil, pid: nil),
+                                      snippets: store, defaults: defaults)
+            model.pasteboard = pasteboard
+            return model
+        }
+        func names(_ model: LauncherModel) -> [String] {
+            model.results.compactMap { if case .snippet(let snippet) = $0 { return snippet.name }; return nil }
+        }
+        let model = palette("")
+        var opened: UtilityWorkbenchModel?
+        var closed = false
+        model.onOpenWorkbench = { opened = $0 }
+        model.onClose = { closed = true }
+        XCTAssertTrue(names(model).isEmpty)
+        model.query = "s"
+        XCTAssertTrue(names(model).isEmpty, "One letter is not a name")
+        model.query = "sign off"
+        XCTAssertEqual(names(model), ["Support sign-off"])
+        model.openSelected()
+        XCTAssertEqual(pasteboard.string(forType: .string), "Kind regards,\nThe team")
+        XCTAssertTrue(closed); XCTAssertNil(opened)
+
+        model.query = "support greeting"
+        model.openSelected()
+        XCTAssertEqual(opened?.input, "Hello {{name}}")
+        XCTAssertEqual(opened?.snippetName, "Support greeting")
+        XCTAssertEqual(opened?.startsInFields, true)
+        XCTAssertEqual(pasteboard.string(forType: .string), "Kind regards,\nThe team", "Nothing unfinished is copied")
+
+        let quoting = palette("A line")
+        quoting.query = "quote"
+        guard case .snippet(let quote)? = quoting.selectedResult else { return XCTFail("The whole name comes first") }
+        XCTAssertTrue(quoting.isReady(quote))
+        XCTAssertFalse(model.isReady(quote), "Without a selection there is nothing to quote")
+        quoting.openSelected()
+        XCTAssertEqual(pasteboard.string(forType: .string), "> A line")
+    }
     func testAScreenshotIsLetGoAfterAWhile() async throws {
         let closed = ClosedTools()
         closed.add("QR Code") {}

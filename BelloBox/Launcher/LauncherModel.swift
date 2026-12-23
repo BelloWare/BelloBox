@@ -58,7 +58,8 @@ final class LauncherModel: ObservableObject {
                                            suggested: suggestions, learnedScores: learnedScores)
         let apps = appIndex.matches(query, hasSelection: context.hasText)
         let answer = LauncherQuickAnswer.make(query).map { [LauncherResult.answer($0)] } ?? []
-        guard !apps.isEmpty else {
+        let saved = LauncherSnippetSearch.matches(query, in: snippets.snippets)
+        guard !apps.isEmpty || !saved.isEmpty else {
             results = answer + tools.map { .tool($0.command) }
             return
         }
@@ -68,7 +69,7 @@ final class LauncherModel: ObservableObject {
             let exact = tool.command.title.localizedCaseInsensitiveCompare(title) == .orderedSame
             return (result: LauncherResult.tool(tool.command), score: exact ? 13_000 : tool.score)
         }
-        results = answer + (ranked + apps).sorted { $0.score > $1.score }.map(\.result)
+        results = answer + (ranked + apps + saved).sorted { $0.score > $1.score }.map(\.result)
     }
 
     @Published var query = "" {
@@ -402,6 +403,7 @@ final class LauncherModel: ObservableObject {
         case .tool(let command): open(command)
         case .application(let app): onOpenApp(app)
         case .answer(let answer): copy(answer)
+        case .snippet(let snippet): use(snippet)
         }
     }
     /// Answers copy to the clipboard, then the palette gets out of the way.
@@ -410,6 +412,19 @@ final class LauncherModel: ObservableObject {
         pasteboard.setString(answer.text, forType: .string)
         onClose()
     }
+    /// A finished snippet goes to the clipboard; one with fields opens to be filled in.
+    func use(_ snippet: DeveloperSnippet) {
+        guard SnippetTemplate.isReady(snippet.template, selection: selection.text) else {
+            let tool = workbenchModel(for: .snippets)
+            tool.loadSnippet(snippet)
+            tool.startsInFields = !tool.customFields.isEmpty
+            return open(.snippets)
+        }
+        pasteboard.clearContents()
+        pasteboard.setString(SnippetTemplate.render(snippet.template, selection: selection.text, values: [:]), forType: .string)
+        onClose()
+    }
+    func isReady(_ snippet: DeveloperSnippet) -> Bool { SnippetTemplate.isReady(snippet.template, selection: selection.text) }
     /// Opens a command with what its preview was showing. `customize` lets a
     /// preview button choose a specific action (a capture mode, a quick action).
     func open(_ command: LauncherCommand, customize: (inout LauncherCommandContext) -> Void = { _ in }) {

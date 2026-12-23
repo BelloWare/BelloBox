@@ -42,6 +42,12 @@ final class SnippetStore: ObservableObject {
     }
 }
 enum SnippetTemplate {
+    static let builtIn: Set<String> = ["selection", "date", "timestamp", "uuid"]
+    static func customFields(_ text: String) -> [String] { placeholders(text).filter { !builtIn.contains($0) } }
+    /// Nothing is left to fill in: no fields of its own, and text for {{selection}} if it asks for it.
+    static func isReady(_ text: String, selection: String) -> Bool {
+        customFields(text).isEmpty && (!selection.isEmpty || !placeholders(text).contains("selection"))
+    }
     static func placeholders(_ text: String) -> [String] {
         let regex = try! NSRegularExpression(pattern: #"\{\{([A-Za-z][A-Za-z0-9_ -]{0,59})\}\}"#)
         let ns = text as NSString

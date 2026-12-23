@@ -7,18 +7,43 @@ enum LauncherResult: Identifiable, Equatable {
     case application(AppShortcut)
     /// Something worked out from the search text itself; Return copies it.
     case answer(LauncherQuickAnswer)
+    /// A saved snippet found by its name; Return copies it, or asks for its fields.
+    case snippet(DeveloperSnippet)
 
     var id: String {
         switch self {
         case .tool(let command): return command.id
         case .application(let app): return "app:" + app.id
         case .answer: return "answer"
+        case .snippet(let snippet): return "snippet:" + snippet.id.uuidString
         }
     }
 
     var command: LauncherCommand? {
         if case .tool(let tool) = self { return tool }
         return nil
+    }
+}
+
+/// Saved snippets by name. Two letters are enough; a whole name beats a tool.
+enum LauncherSnippetSearch {
+    static let limit = 5
+
+    static func matches(_ query: String, in snippets: [DeveloperSnippet]) -> [(result: LauncherResult, score: Int)] {
+        guard !snippets.isEmpty, query.utf8.count <= 512 else { return [] }
+        let terms = LauncherAppIndex.words(query)
+        let joined = terms.joined()
+        guard joined.count >= 2 else { return [] }
+        return Array(snippets.compactMap { snippet -> (result: LauncherResult, score: Int)? in
+            let words = LauncherAppIndex.words(snippet.name)
+            let name = words.joined()
+            let score: Int
+            if name == joined { score = 12_500 }
+            else if name.hasPrefix(joined) { score = 9_400 }
+            else if terms.allSatisfy({ term in words.contains { $0.hasPrefix(term) } }) { score = 7_100 }
+            else { return nil }
+            return (.snippet(snippet), score)
+        }.sorted { $0.score > $1.score }.prefix(limit))
     }
 }
 
@@ -54,7 +79,7 @@ struct LauncherAppIndex {
         }
     }
 
-    private static func words(_ text: String) -> [String] {
+    static func words(_ text: String) -> [String] {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
     }
