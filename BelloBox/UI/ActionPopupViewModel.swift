@@ -60,10 +60,10 @@ final class ActionPopupViewModel: ObservableObject {
             && !resultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     var copyableText: String {
-        if let errorMessage { return errorMessage }
-        if !resultText.isEmpty { return resultText }
-        return ""
+        // Part of an answer that arrived before an error is what someone wants to keep.
+        resultText.isEmpty ? errorMessage ?? "" : resultText
     }
+    var copiesError: Bool { resultText.isEmpty && errorMessage != nil }
     var canCopy: Bool { !copyableText.isEmpty && !isStreaming }
     /// Something would be lost by closing: an answer or a typed instruction.
     var hasWork: Bool { !resultText.isEmpty || !instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -190,7 +190,7 @@ final class ActionPopupViewModel: ObservableObject {
         guard !text.isEmpty else { return }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        copyMessage = pasteboard.setString(text, forType: .string) ? (errorMessage == nil ? "Result copied." : "Error details copied.") : "Could not copy."
+        copyMessage = pasteboard.setString(text, forType: .string) ? (copiesError ? "Error details copied." : "Result copied.") : "Could not copy."
     }
 
     func replaceSelection() {

@@ -465,12 +465,13 @@ struct ToolIconButtonStyle: ButtonStyle {
     }
 }
 
-private struct ToolNumberShortcut: ViewModifier {
+/// ⌘1…⌘9 for a row of choices, named in the tooltip.
+struct ToolNumberShortcut: ViewModifier {
     let index: Int
-    let enabled: Bool
+    var enabled = true
     @ViewBuilder func body(content: Content) -> some View {
         if enabled, index < 9 {
-            content.keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+            content.keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command).help("⌘\(index + 1)")
         } else { content }
     }
 }

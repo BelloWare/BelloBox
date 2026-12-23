@@ -129,7 +129,7 @@ struct ActionPopupView: View {
 
     private var actionsGrid: some View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
-            ForEach(viewModel.quickActions) { action in
+            ForEach(Array(viewModel.quickActions.enumerated()), id: \.element.id) { index, action in
                 Button {
                     viewModel.run(action)
                 } label: {
@@ -142,6 +142,7 @@ struct ActionPopupView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(ToolCardButtonStyle())
+                .modifier(ToolNumberShortcut(index: index))
                 .disabled(viewModel.isStreaming || !viewModel.isConfigured || viewModel.selection.text.isEmpty)
             }
         }
@@ -184,7 +185,8 @@ struct ActionPopupView: View {
                         Label(viewModel.errorMessage == nil ? "Run Again" : "Retry", systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    .help("Repeat the last instruction using the original selected text")
+                    .keyboardShortcut("r", modifiers: .command)
+                    .help("Repeat the last instruction using the original selected text (⌘R)")
                 }
             }
 
@@ -222,7 +224,7 @@ struct ActionPopupView: View {
                 Button {
                     viewModel.copyResult()
                 } label: {
-                    Label(viewModel.errorMessage == nil ? "Copy" : "Copy Error", systemImage: "doc.on.doc")
+                    Label(viewModel.copiesError ? "Copy Error" : "Copy", systemImage: "doc.on.doc")
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(!viewModel.canCopy)

@@ -60,12 +60,12 @@ struct UtilityWorkbenchView: View {
         switch model.command {
         case .json:
             HStack {
-                ToolChoiceBar(selection: $model.jsonMode, choices: [("Pretty-print", "Pretty"), ("Minify", "Minify"), ("Validate", "Validate")], label: "JSON action")
+                ToolChoiceBar(selection: $model.jsonMode, choices: [("Pretty-print", "Pretty"), ("Minify", "Minify"), ("Validate", "Validate")], label: "JSON action", numberedShortcuts: true)
                 Toggle("Sort keys", isOn: $model.jsonSortsKeys).disabled(model.jsonMode == "Validate")
             }
         case .compare:
             HStack {
-                ToolChoiceBar(selection: $model.comparisonMode, choices: ComparisonMode.allCases.map { ($0, $0.rawValue) }, label: "Compare")
+                ToolChoiceBar(selection: $model.comparisonMode, choices: ComparisonMode.allCases.map { ($0, $0.rawValue) }, label: "Compare", numberedShortcuts: true)
                 Toggle("Ignore whitespace", isOn: $model.ignoreWhitespace).disabled(model.comparisonMode != .lines)
                 Button(action: model.swapTexts) { Label("Swap", systemImage: "arrow.left.arrow.right") }.buttonStyle(SecondaryButtonStyle())
                     .disabled(model.input.isEmpty && model.secondInput.isEmpty).help("Exchange the first and second text")
@@ -82,7 +82,7 @@ struct UtilityWorkbenchView: View {
                     Spacer()
                     Text("ICU engine").font(.caption).foregroundStyle(BoxTheme.secondaryText)
                 }
-                ToolChoiceBar(selection: $model.regexOutput, choices: ["Matches", "Extract", "Replace"].map { ($0, $0) }, label: "Regex output")
+                ToolChoiceBar(selection: $model.regexOutput, choices: ["Matches", "Extract", "Replace"].map { ($0, $0) }, label: "Regex output", numberedShortcuts: true)
                 if model.regexOutput == "Replace" {
                     ToolField("Replacement ($1, $2… for groups)", text: $model.replacement)
                 }
@@ -112,12 +112,13 @@ struct UtilityWorkbenchView: View {
         case .snippets: snippetControls
         case .generate:
             VStack(alignment: .leading, spacing: 12) {
-                ToolChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0.rawValue) }, label: "Generate")
+                ToolChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0.rawValue) }, label: "Generate", numberedShortcuts: true)
                 HStack {
                     Stepper("\(model.generatorCount) items", value: $model.generatorCount, in: 1...1_000)
                     if model.generatorKind == .random { Stepper("Length \(model.generatorLength)", value: $model.generatorLength, in: 1...256) }
                     ToolMenuPicker("Output", value: model.generatorFormat.rawValue, selection: $model.generatorFormat) { ForEach(GeneratorFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     Button("Regenerate", action: model.schedule).buttonStyle(SecondaryButtonStyle())
+                        .keyboardShortcut("r", modifiers: .command).help("Make new values (⌘R)")
                 }
                 if model.generatorKind == .timestamps { Text("Unix seconds, starting now, one second apart.").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
             }
@@ -157,7 +158,7 @@ struct UtilityWorkbenchView: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     inputLabel(model.command == .snippets ? "Template" : model.command == .http ? "Import cURL or URL" : "Input", second: false)
-                    editor(model.command == .snippets ? "Snippet template" : "Utility input", text: $model.input, height: inputHeight)
+                    editor(model.command == .snippets ? "Snippet template" : "\(model.command.title) input", text: $model.input, height: inputHeight)
                     if model.command == .time { ToolField("Optional second timestamp to compare", text: $model.secondInput) }
                 }
             }
@@ -189,7 +190,8 @@ struct UtilityWorkbenchView: View {
     private func editor(_ title: String, text: Binding<String>, height: CGFloat) -> some View {
         LiteralTextEditor(text: text, label: title, monospaced: true,
                           focusesWhenAttached: model.command != .regex && (firstEditor.map { $0 == title } ?? !title.hasPrefix("Request ")),
-                          tabMovesFocus: model.command == .http)
+                          // A form, or a value on one line: Tab is for moving on.
+                          tabMovesFocus: [.http, .time, .cron].contains(model.command))
             .font(.system(size: 12, design: .monospaced))
             .scrollContentBackground(.hidden)
             .padding(9).frame(height: height)
@@ -230,7 +232,7 @@ struct UtilityWorkbenchView: View {
             if let table = result.table { tablePreview(table) }
             if let response = result.http {
                 HStack {
-                    ToolChoiceBar(selection: $model.responsePart, choices: HTTPResponsePart.allCases.map { ($0, $0.rawValue) }, label: "Response").frame(width: 200)
+                    ToolChoiceBar(selection: $model.responsePart, choices: HTTPResponsePart.allCases.map { ($0, $0.rawValue) }, label: "Response", numberedShortcuts: true).frame(width: 200)
                     Spacer()
                     Text(response.status).font(.system(size: 12, weight: .medium)).monospacedDigit()
                         .foregroundStyle(response.code >= 400 ? BoxTheme.danger : response.code >= 300 ? BoxTheme.warning : BoxTheme.success)
