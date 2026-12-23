@@ -258,6 +258,7 @@ labelled `ToolMenuPicker`s put the name left and the control right. Menus use
 and `LauncherPlaceTimeAnswer` tells and converts times through the exact lookup
 `WorldClockZoneCatalog.zone(named:)`; ambiguous abbreviations such as CST get no answer.
 Parsing is strict: lone dates, versions, names and lone numbers must stay searches.
+Tools are also found by a name typed without spaces ("worldclock").
 Saved snippets are found by name in the palette (`LauncherResult.snippet`, two letters or more).
 Return copies one that needs nothing; one with fields opens Snippets with the cursor in the first field.
 Home and Settings share `SidebarItemStyle` (34 pt rows, tinted selection) and a
@@ -474,7 +475,7 @@ BelloBox/
   step when the field is left or before a button changes something. `takesFocus` is for a field the
   user just asked for (Add Parameter). Without `onSubmit`, Return presses the window's default button; without `onEscape`,
   Escape goes to the window, so a popup still closes. Multi-line prompts use `PromptField` (Return sends, ⇧Return
-  adds a line).
+  adds a line). Tab types a tab in developer tools and Text Tools, and moves on in prompts and QR codes (`tabMovesFocus`).
 - **Find.** `UI/TextFind.swift` routes ⌘F, ⌘G, ⇧⌘G and the Edit menu to the long result of the key
   window. Show long read-only text with `LauncherOutputText`.
 - **Close and reopen.** ⌘W, ⌘M and Escape act on popups like their header buttons (`PopupPanel`
@@ -510,7 +511,8 @@ BelloBox/
 - **Panels inside a window** (GIF options, the upload check) use `overlayCard()`: glass is behind the
   whole window, so a plain `popupCard()` over a movie or screenshot is see-through.
 
-`KeyboardFlowTests` covers these through the native views.
+`KeyboardFlowTests` covers these through the native views. An AI request is sent even without an API key, so
+tests and reviews must point the provider at a loopback address.
 
 ## Conventions
 
