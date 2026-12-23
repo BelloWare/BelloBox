@@ -252,6 +252,10 @@ final class DeveloperUtilityTests: XCTestCase {
         XCTAssertEqual(LauncherCommand.search("pretty json", input: "", favorites: [], recents: []).first, .json)
         XCTAssertEqual(LauncherCommand.search("generate", input: "", favorites: [], recents: []).first, .generate)
         XCTAssertEqual(LauncherCommand.search("", input: "", favorites: ["regex"], recents: []).first, .regex)
+        for (query, tool) in [("worldclock", LauncherCommand.worldClock), ("texttools", .textTools), ("qrcode", .qr), ("JSONschema", .jsonSchema), ("world-clock", .worldClock)] {
+            XCTAssertEqual(LauncherCommand.search(query, input: "", favorites: [], recents: []).first, tool, query)
+        }
+        XCTAssertFalse(LauncherCommand.search("orldclock", input: "", favorites: [], recents: []).contains(.worldClock), "Only from the start of a word")
         XCTAssertTrue(LauncherCommand.search("doesnotexist", input: "", favorites: [], recents: []).isEmpty)
         XCTAssertEqual(Set(LauncherCommand.allCases.map(\.id)).count, LauncherCommand.allCases.count)
     }

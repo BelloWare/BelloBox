@@ -164,7 +164,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
         return allCases.filter { command in
             let haystack = (command.title + " " + command.keywords).lowercased()
-            return terms.allSatisfy { haystack.contains($0) }
+            return terms.allSatisfy { haystack.contains($0) } || command.isNamedWithoutSpaces(query)
         }.map { command in
             var score = favorites.contains(command.id) ? 100 : 0
             // A favorite must not displace the best interpretation of the
@@ -186,8 +186,18 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
                 // Every term names the tool itself ("gif" → Video to GIF), which
                 // outranks tools that only mention it in their keywords or subtitle.
                 score += 5_000
+            } else if command.isNamedWithoutSpaces(query) {
+                score += 6_500
             }
             return (command: command, score: score)
         }.sorted { $0.score > $1.score }
+    }
+
+    /// "worldclock", "texttools": the name typed in one go, from the start of any of its words.
+    private func isNamedWithoutSpaces(_ query: String) -> Bool {
+        let joined = LauncherAppIndex.words(query).joined()
+        guard joined.count >= 3 else { return false }
+        let words = LauncherAppIndex.words(title)
+        return words.indices.contains { words[$0...].joined().hasPrefix(joined) }
     }
 }
