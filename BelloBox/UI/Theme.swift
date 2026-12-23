@@ -225,6 +225,12 @@ extension View {
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BoxTheme.separator))
             .tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
     }
+    /// A panel laid over other content of the same window. The window's glass is
+    /// behind that content, so the panel needs a backing of its own to be readable.
+    func overlayCard() -> some View {
+        background(BoxTheme.background).popupCard()
+            .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
+    }
     func surfaceCard() -> some View {
         toolSurface(.card, cornerRadius: 12)
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(BoxTheme.separator))

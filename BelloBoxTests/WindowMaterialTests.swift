@@ -31,6 +31,31 @@ final class WindowMaterialTests: XCTestCase {
         XCTAssertEqual(AppSettings(defaults: defaults).windowSurfaceStyle, .glass)
     }
 
+    @MainActor func testAPanelOverOtherContentHidesWhatIsBehindIt() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            let view = ZStack {
+                Color(.sRGB, red: 1, green: 0, blue: 0)
+                Color.clear.frame(width: 80, height: 60).overlayCard()
+            }
+            .frame(width: 200, height: 160)
+            .environment(\.hasWindowMaterial, true)
+            .environment(\.colorScheme, scheme)
+            let host = NSHostingView(rootView: view)
+            host.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            host.frame = NSRect(x: 0, y: 0, width: 200, height: 160)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            func color(_ x: Int, _ y: Int) throws -> NSColor {
+                let scale = bitmap.pixelsWide / 200
+                return try XCTUnwrap(bitmap.colorAt(x: x * scale, y: y * scale)?.usingColorSpace(.sRGB))
+            }
+            let outside = try color(8, 8), inside = try color(100, 80)
+            XCTAssertGreaterThan(outside.redComponent - outside.greenComponent, 0.6, "The content itself is red")
+            XCTAssertLessThan(abs(inside.redComponent - inside.greenComponent), 0.1, "None of it shows through the panel")
+        }
+    }
+
     func testAccessibilityPreferencesAlwaysOverrideGlassWithoutChangingTheChoice() {
         for style in WindowSurfaceStyle.allCases {
             for transparency in [true, false] {

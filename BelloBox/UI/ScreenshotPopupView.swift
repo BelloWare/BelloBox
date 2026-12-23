@@ -1134,7 +1134,7 @@ struct ScreenshotPopupView: View {
         Button("Copy & Finish") { viewModel.finish() }
             .buttonStyle(PrimaryButtonStyle())
             // Return ends a label first; only then does it finish the screenshot.
-            .keyboardShortcut(viewModel.isEditingText ? nil : .defaultAction)
+            .keyboardShortcut(viewModel.isEditingText || viewModel.llmConfirmation != nil ? nil : .defaultAction)
     }
 
     private var sourceSummary: String {
@@ -1190,14 +1190,16 @@ private struct LLMOCRConfirmationView: View {
                 Spacer()
                 Button("Cancel") { onCancel() }
                     .buttonStyle(SecondaryButtonStyle())
+                    .keyboardShortcut(.cancelAction).help("Send nothing (esc)")
+                // Return never uploads by itself: this one takes a deliberate click or Space.
                 Button("Upload and Improve") { onConfirm() }
                     .buttonStyle(PrimaryButtonStyle())
             }
         }
         .padding(18)
         .frame(width: 460)
-        .popupCard()
-        .shadow(radius: 20)
+        .overlayCard()
+        .onExitCommand(perform: onCancel)
     }
 }
 

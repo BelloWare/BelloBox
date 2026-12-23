@@ -68,8 +68,7 @@ struct GIFExportPanel: View {
         }
         .padding(18)
         .frame(width: Self.preferredSize.width)
-        .popupCard()
-        .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
+        .overlayCard()
         .onExitCommand(perform: onCancel)
     }
 
