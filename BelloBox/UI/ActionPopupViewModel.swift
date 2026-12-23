@@ -214,20 +214,12 @@ final class ActionPopupViewModel: ObservableObject {
     func replaceSelection() {
         guard canReplace else { return }
         let pid = selection.pid
-        let text = Self.fitted(resultText, to: selection.text)
+        let text = selection.fitted(resultText)
         onClose()
         // Paste after the popup has dismissed so focus returns to the target app.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [accessibility] in
             accessibility.replaceSelection(with: text, pid: pid)
         }
-    }
-
-    /// The spaces and line breaks around the selection stay as they were: a paragraph picked with
-    /// a triple-click ends in a line break that no answer repeats, and the next one must not join it.
-    static func fitted(_ answer: String, to original: String) -> String {
-        let core = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !core.isEmpty, original.contains(where: { !$0.isWhitespace }) else { return answer }
-        return String(original.prefix(while: \.isWhitespace)) + core + String(original.reversed().prefix(while: \.isWhitespace).reversed())
     }
 
     func openSettings() {

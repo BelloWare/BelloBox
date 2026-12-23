@@ -83,13 +83,20 @@ final class ActionPopupViewModelTests: XCTestCase {
     }
 
     func testReplacingKeepsTheSpaceAroundTheSelection() {
-        let fitted = ActionPopupViewModel.fitted
+        func selection(_ text: String) -> TextSelection { TextSelection(text: text, anchorRect: nil, appName: nil, bundleID: nil, pid: 1) }
+        func fitted(_ replacement: String, _ original: String) -> String { selection(original).fitted(replacement) }
         XCTAssertEqual(fitted("Better line.", "Bad line.\n"), "Better line.\n", "The next paragraph stays its own")
         XCTAssertEqual(fitted("word \n", "wrod"), "word", "Nothing is added inside a sentence")
         XCTAssertEqual(fitted("let a = 1\nlet b = 2", "    let a=1\r\n"), "    let a = 1\nlet b = 2\r\n")
         XCTAssertEqual(fitted("One\n\nTwo", "one two"), "One\n\nTwo")
         XCTAssertEqual(fitted("text", "  \n"), "text")
         XCTAssertEqual(fitted("text ", ""), "text ")
+
+        let tools = TextToolsPopupViewModel(selection: selection("{\"a\":1}\n"), settings: AppSettings(defaults: temporaryDefaults()), accessibility: AccessibilityService())
+        tools.category = .pretty
+        XCTAssertEqual(tools.replacement(for: tools.primaryOutput ?? ""), "{\n  \"a\": 1\n}\n")
+        tools.category = .lines
+        XCTAssertEqual(tools.replacement(for: "trimmed"), "trimmed", "Other tools change exactly what they show")
     }
 
     func testRunWithMissingConfigurationClearsStaleStateAndShowsCopyableError() {

@@ -682,6 +682,25 @@ final class KeyboardFlowTests: XCTestCase {
         }
     }
 
+    func testCommandReturnReplacesWithTheResultOnScreen() async throws {
+        let source = TextSelection(text: "{\"a\":1}\n", anchorRect: nil, appName: nil, bundleID: nil, pid: 1)
+        let model = TextToolsPopupViewModel(selection: source, settings: settings(), accessibility: AccessibilityService())
+        var pasted: [String] = []
+        model.pasteBack = { text, _ in pasted.append(text) }
+        let panel = PopupPanel(contentRect: NSRect(x: 100, y: 100, width: 720, height: 660))
+        defer { panel.close() }
+        panel.contentView = NSHostingView(rootView: TextToolsPopupView(viewModel: model))
+        panel.makeKeyAndOrderFront(nil)
+        for _ in 0..<100 where !(panel.firstResponder is LiteralTextView && panel.isKeyWindow) { try await Task.sleep(nanoseconds: 20_000_000) }
+        model.category = .pretty
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: panel.windowNumber,
+                                                   context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        XCTAssertTrue(panel.performKeyEquivalent(with: event))
+        for _ in 0..<50 where pasted.isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(pasted, ["{\n  \"a\": 1\n}\n"], "Not what the tool before it showed")
+    }
+
     // MARK: Ask AI
 
     func testASentInstructionIsSelectedSoTypingStartsTheNext() async throws {

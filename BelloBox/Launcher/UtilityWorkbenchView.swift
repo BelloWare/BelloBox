@@ -294,7 +294,7 @@ struct UtilityWorkbenchView: View {
                 .buttonStyle(SecondaryButtonStyle()).help("Copy result (⌘⇧C)")
                 .disabled(model.output.isEmpty || model.busy || model.error != nil)
             if model.selection.pid != nil {
-                Button("Replace Selection") { model.onReplace(model.output) }.buttonStyle(PrimaryButtonStyle()).disabled(!model.canReplace)
+                Button("Replace Selection") { model.onReplace(model.fittedOutput) }.buttonStyle(PrimaryButtonStyle()).disabled(!model.canReplace)
                     // In HTTP, ⌘Return sends.
                     .keyboardShortcut(model.command == .http ? nil : KeyboardShortcut(.return, modifiers: .command))
                     .help("Replace the original selection with this result" + (model.command == .http ? "" : " (⌘Return)"))

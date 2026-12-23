@@ -10,6 +10,15 @@ struct TextSelection: Equatable {
     var appName: String?
     var bundleID: String?
     var pid: pid_t?
+
+    /// A replacement with the spaces and line breaks the selection had around it: a paragraph
+    /// picked with a triple-click ends in a line break that neither an answer nor a formatter
+    /// repeats, and the next one must not join it.
+    func fitted(_ replacement: String) -> String {
+        let core = replacement.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !core.isEmpty, text.contains(where: { !$0.isWhitespace }) else { return replacement }
+        return String(text.prefix(while: \.isWhitespace)) + core + String(text.reversed().prefix(while: \.isWhitespace).reversed())
+    }
 }
 
 /// Reads selected text from the frontmost application via the Accessibility API

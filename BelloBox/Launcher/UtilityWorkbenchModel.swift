@@ -120,6 +120,8 @@ final class UtilityWorkbenchModel: ObservableObject {
     }
     var canReplace: Bool { selection.pid != nil && !output.isEmpty && !busy && error == nil }
     var output: String { result?.text ?? "" }
+    /// Formatting drops the space around JSON; the document it came from still has it.
+    var fittedOutput: String { command == .json ? selection.fitted(output) : output }
     /// Whether the current draft (either text) has grown past what a palette
     /// row previews (64 KB); the complete draft still belongs to the full tool.
     var draftExceedsPreviewLimit: Bool {

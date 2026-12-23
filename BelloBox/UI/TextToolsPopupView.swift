@@ -42,7 +42,8 @@ final class TextToolsPopupViewModel: ObservableObject {
     @Published var tokenModel: String
 
     private let selection: TextSelection
-    private let accessibility: AccessibilityService
+    /// Pastes into the app the selection came from.
+    var pasteBack: (String, pid_t?) -> Void
     private let settings: AppSettings
 
     var onClose: () -> Void = {}
@@ -50,7 +51,7 @@ final class TextToolsPopupViewModel: ObservableObject {
     init(selection: TextSelection, settings: AppSettings, accessibility: AccessibilityService) {
         self.selection = selection
         self.input = selection.text
-        self.accessibility = accessibility
+        pasteBack = { accessibility.replaceSelection(with: $0, pid: $1) }
         self.settings = settings
         self.tokenProvider = settings.providerKind
         self.tokenModel = Self.tokenModel(for: settings.providerKind, settings: settings)
@@ -134,12 +135,17 @@ final class TextToolsPopupViewModel: ObservableObject {
         statusMessage = pasteboard.setString(text, forType: .string) ? "\(label) copied." : "Could not copy."
     }
 
+    func replacement(for output: String) -> String { category == .pretty ? selection.fitted(output) : output }
+
+    func replaceWithResult() { if let primaryOutput { replace(primaryOutput) } }
+
     func replace(_ text: String) {
         guard canReplaceSelection, !text.isEmpty else { return }
+        let text = replacement(for: text)
         let pid = selection.pid
         onClose()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [accessibility] in
-            accessibility.replaceSelection(with: text, pid: pid)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [pasteBack] in
+            pasteBack(text, pid)
         }
     }
 
@@ -432,7 +438,9 @@ struct TextToolsPopupView: View {
                 .disabled(viewModel.copyableOutput.isEmpty)
                 .help("Copy result (⇧⌘C)")
             if viewModel.canReplaceSelection, let output = viewModel.primaryOutput {
-                Button { viewModel.replace(output) } label: { Label("Replace", systemImage: "arrow.left.arrow.right") }
+                // Reads the result when pressed: SwiftUI can keep a shortcut's first action,
+                // with whatever that captured, after the tool or the text has changed.
+                Button { viewModel.replaceWithResult() } label: { Label("Replace", systemImage: "arrow.left.arrow.right") }
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(output.isEmpty)
