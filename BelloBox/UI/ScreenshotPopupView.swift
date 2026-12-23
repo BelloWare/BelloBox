@@ -1038,7 +1038,7 @@ struct ScreenshotPopupView: View {
                         onConfirm: viewModel.confirmLLMOCR,
                         onCancel: viewModel.cancelLLMOCR
                     )
-                    .padding(32)
+                    .padding(16)
                 }
             }
         }
@@ -1170,7 +1170,7 @@ private struct LLMOCRConfirmationView: View {
             Image(nsImage: NSImage(cgImage: confirmation.image, size: confirmation.dimensions))
                 .resizable()
                 .scaledToFit()
-                .frame(height: 190)
+                .frame(minHeight: 60, maxHeight: 190)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.08), lineWidth: 1))
 
