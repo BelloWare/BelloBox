@@ -197,7 +197,7 @@ struct QRCodePopupView: View {
                     .buttonStyle(LauncherChipButtonStyle())
                     .help("Use text from your clipboard")
             }
-            LiteralTextEditor(text: $viewModel.text, label: "Encoded text", focusesWhenAttached: true)
+            LiteralTextEditor(text: $viewModel.text, label: "Encoded text", focusesWhenAttached: true, tabMovesFocus: true)
                 .font(.callout)
                 .frame(height: 100)
                 .scrollContentBackground(.hidden)

@@ -648,6 +648,19 @@ final class KeyboardFlowTests: XCTestCase {
         XCTAssertEqual(closes, 2)
     }
 
+    func testTabLeavesTheTextOfAQRCode() async throws {
+        let model = QRCodePopupViewModel(text: "hello")
+        let panel = PopupPanel(contentRect: NSRect(x: 100, y: 100, width: 560, height: 660))
+        defer { panel.close() }
+        panel.contentView = NSHostingView(rootView: QRCodePopupView(viewModel: model))
+        panel.makeKeyAndOrderFront(nil)
+        for _ in 0..<100 where !(panel.firstResponder is LiteralTextView) { try await Task.sleep(nanoseconds: 20_000_000) }
+        let editor = try XCTUnwrap(panel.firstResponder as? LiteralTextView)
+        editor.selectAll(nil)
+        editor.insertTab(nil)
+        XCTAssertEqual(model.text, "hello", "A tab never replaces what the code says")
+    }
+
     // MARK: Ask AI
 
     func testASentInstructionIsSelectedSoTypingStartsTheNext() async throws {
