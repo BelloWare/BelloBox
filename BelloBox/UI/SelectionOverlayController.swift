@@ -1344,6 +1344,7 @@ final class SelectionOverlayController: NSObject {
                 viewModel.requestClose()
             },
             onCopy: { viewModel.copyRenderedImage() },
+            onEditKey: { viewModel.handleEditKey($0) },
             reopen: { [weak self] in
                 guard viewModel.isWorthReopening else { return nil }
                 return {
@@ -2572,6 +2573,7 @@ final class SelectionOverlayController: NSObject {
         onEscape: (() -> Void)? = nil,
         onSpace: (() -> Void)? = nil,
         onCopy: (() -> Void)? = nil,
+        onEditKey: ((NSEvent) -> Bool)? = nil,
         reopen: @escaping () -> (() -> Void)? = { nil }
     ) {
         hidePopup(runDismissAction: runExistingDismissAction)
@@ -2600,6 +2602,7 @@ final class SelectionOverlayController: NSObject {
         panel.onEscape = { [weak self] in if let onEscape { onEscape() } else { self?.popupCloseAction() } }
         panel.onSpace = onSpace
         panel.onCopy = onCopy
+        panel.onEditKey = onEditKey
         popupPanel = panel
         popupReopen = reopen
         popupCanMinimize = minimizable

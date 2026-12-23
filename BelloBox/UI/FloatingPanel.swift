@@ -220,6 +220,12 @@ enum ScreenPlacement {
 /// selected: text views come first in the responder chain, the window last.
 class CopyingPanel: NSPanel {
     var onCopy: (() -> Void)?
+    /// Keys no control wanted: moving or deleting the picked drawing.
+    var onEditKey: ((NSEvent) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        if onEditKey?(event) != true { super.keyDown(with: event) }
+    }
 
     @objc func copy(_ sender: Any?) { onCopy?() }
 

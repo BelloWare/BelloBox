@@ -10,6 +10,7 @@ struct AnnotationCanvasView: View {
 
     @State private var isMovingSelection = false
     @State private var isErasing = false
+    @State private var isMovingAnnotation = false
     /// The current press only ended a label; it does not draw.
     @State private var finishedLabel = false
     @State private var dragStart: CGPoint?
@@ -48,6 +49,7 @@ struct AnnotationCanvasView: View {
                 .allowsHitTesting(false)
                 cropPreview(viewport: viewport)
                 eraserFootprint(viewport: viewport)
+                selectedOutline(viewport: viewport)
                 draggableTextAnnotationLayer(viewport: viewport)
                 inlineTextEditor(viewport: viewport)
             }
@@ -110,6 +112,19 @@ struct AnnotationCanvasView: View {
     }
 
     @ViewBuilder
+    private func selectedOutline(viewport: ImageViewport) -> some View {
+        if let frame = viewModel.visibleSelectedAnnotationFrame {
+            let rect = viewport.imageRectToViewRect(frame).insetBy(dx: -3, dy: -3)
+            RoundedRectangle(cornerRadius: 4)
+                .strokeBorder(BoxTheme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
     private func draggableTextAnnotationLayer(viewport: ImageViewport) -> some View {
         if viewModel.activeTool == .select || viewModel.activeTool == .text {
             ForEach(viewModel.visibleTextAnnotationFrames) { annotation in
@@ -124,6 +139,7 @@ struct AnnotationCanvasView: View {
                     .contentShape(Rectangle())
                     .onTapGesture(count: viewModel.activeTool == .text ? 1 : 2) { viewModel.editTextAnnotation(id: annotation.id) }
                     .gesture(committedTextDragGesture(annotation: annotation, viewport: viewport))
+                    .simultaneousGesture(TapGesture().onEnded { viewModel.selectAnnotation(id: annotation.id) })
                     .contextMenu {
                         // Whole-object removal stays available here; the eraser only takes parts.
                         Button("Edit Label") { viewModel.editTextAnnotation(id: annotation.id) }
@@ -142,6 +158,7 @@ struct AnnotationCanvasView: View {
                 if committedTextDragID != annotation.id {
                     committedTextDragID = annotation.id
                     committedTextDragStartOrigin = annotation.frame.origin
+                    viewModel.selectAnnotation(id: annotation.id)
                     viewModel.beginMovingTextAnnotation(id: annotation.id)
                 }
                 let start = committedTextDragStartOrigin ?? annotation.frame.origin
@@ -180,6 +197,20 @@ struct AnnotationCanvasView: View {
                     viewModel.endTextEditing()
                 }
                 if finishedLabel { return }
+                if isMovingAnnotation {
+                    viewModel.moveSelectedAnnotation(by: viewport.viewTranslationToImageTranslation(value.translation))
+                    return
+                }
+                if viewModel.activeTool == .select, !isMovingSelection, dragStart == nil {
+                    // A drawing under the pointer is picked and moved; anything else stays as it was.
+                    let origin = geometry.frame(in: .global).origin
+                    let start = viewport.viewPointToImagePoint(Self.localPoint(value.startLocation, origin: origin))
+                    if viewModel.selectAnnotation(atVisiblePoint: start, tolerance: 6 / max(viewport.scale, 0.01)) {
+                        isMovingAnnotation = true
+                        viewModel.beginMovingSelectedAnnotation()
+                        return
+                    }
+                }
                 if viewModel.activeTool == .select, let handler = selectionMoveHandler {
                     if !isMovingSelection {
                         isMovingSelection = true
@@ -212,6 +243,12 @@ struct AnnotationCanvasView: View {
                 }
             }
             .onEnded { value in
+                if isMovingAnnotation {
+                    isMovingAnnotation = false
+                    viewModel.endMovingSelectedAnnotation()
+                    resetDrag()
+                    return
+                }
                 if isMovingSelection {
                     isMovingSelection = false
                     selectionMoveHandler?.onEnd()

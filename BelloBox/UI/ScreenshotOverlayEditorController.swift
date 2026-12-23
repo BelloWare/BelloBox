@@ -28,6 +28,7 @@ final class ScreenshotOverlayEditorController {
         for screen in NSScreen.screens {
             let window = ScreenshotOverlayEditorWindow(screen: screen)
             window.onCopy = { [weak viewModel] in viewModel?.copyRenderedImage() }
+            window.onEditKey = { [weak viewModel] in viewModel?.handleEditKey($0) ?? false }
             if screen == targetScreen {
                 let view = ScreenshotOverlayEditorView(
                     viewModel: viewModel,

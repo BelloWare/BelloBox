@@ -549,6 +549,64 @@ final class KeyboardFlowTests: XCTestCase {
                                                               source: .importedClipboard), settings: settings())
     }
 
+    func testADrawingCanBePickedMovedNudgedAndDeleted() throws {
+        let document = ScreenshotDocument(baseImage: ScreenshotTestHelpers.image(width: 400, height: 300), scale: 1, source: .importedClipboard)
+        let model = ScreenshotPopupViewModel(document: document, settings: settings())
+        model.addVisibleAnnotation(.rectangle(CGRect(x: 40, y: 40, width: 100, height: 60)))
+        model.addVisibleAnnotation(.arrow(start: CGPoint(x: 200, y: 50), end: CGPoint(x: 300, y: 50)))
+        let drawn = model.document.annotations
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        func press(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags = []) throws -> Bool {
+            model.handleEditKey(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "x", charactersIgnoringModifiers: "x", isARepeat: false, keyCode: code)))
+        }
+        XCTAssertFalse(try press(51), "With nothing picked, Delete is not ours")
+        XCTAssertFalse(model.selectAnnotation(atVisiblePoint: CGPoint(x: 90, y: 70), tolerance: 4), "An outline is not picked through its middle")
+        XCTAssertTrue(model.selectAnnotation(atVisiblePoint: CGPoint(x: 41, y: 70), tolerance: 4))
+        XCTAssertEqual(model.selectedAnnotationID, drawn[0].id)
+
+        model.beginMovingSelectedAnnotation()
+        for x in stride(from: CGFloat(5), through: 30, by: 5) { model.moveSelectedAnnotation(by: CGSize(width: x, height: 0)) }
+        model.endMovingSelectedAnnotation()
+        XCTAssertEqual(model.document.annotations[0].kind, .rectangle(CGRect(x: 70, y: 40, width: 100, height: 60)))
+        model.undo()
+        XCTAssertEqual(model.document.annotations, drawn, "One drag is one step")
+        XCTAssertEqual(model.selectedAnnotationID, drawn[0].id)
+
+        XCTAssertTrue(try press(124)); XCTAssertTrue(try press(124)); XCTAssertTrue(try press(125, .shift))
+        XCTAssertEqual(model.document.annotations[0].kind, .rectangle(CGRect(x: 42, y: 50, width: 100, height: 60)))
+        XCTAssertFalse(try press(124, .command), "⌘→ is something else")
+        model.undo()
+        XCTAssertEqual(model.document.annotations, drawn, "Presses in a row are one step")
+
+        model.beginMovingSelectedAnnotation()
+        model.moveSelectedAnnotation(by: CGSize(width: 5_000, height: 5_000))
+        model.endMovingSelectedAnnotation()
+        let edge = try XCTUnwrap(model.visibleSelectedAnnotationFrame)
+        XCTAssertEqual(edge.midX, 400, accuracy: 0.5, "Its middle stays in the picture, so it can always be picked again")
+        XCTAssertEqual(edge.midY, 300, accuracy: 0.5)
+        model.undo()
+
+        XCTAssertTrue(try press(51))
+        XCTAssertEqual(model.document.annotations.map(\.id), [drawn[1].id])
+        XCTAssertNil(model.selectedAnnotationID)
+        model.undo()
+        XCTAssertEqual(model.document.annotations, drawn)
+
+        var closed = false
+        model.onClose = { closed = true }
+        model.selectAnnotation(id: drawn[1].id)
+        model.handleEscape()
+        XCTAssertNil(model.selectedAnnotationID, "Escape lets go of the drawing first")
+        XCTAssertFalse(closed || model.showDiscardCloseConfirmation)
+        model.selectAnnotation(id: drawn[1].id)
+        model.activeTool = .pen
+        XCTAssertNil(model.selectedAnnotationID)
+        model.selectAnnotation(id: drawn[1].id)
+        XCTAssertNil(model.selectedAnnotationID, "Only Select picks")
+    }
+
     func testEditingAnExistingLabelIsOneUndoStep() throws {
         let viewModel = editor()
         viewModel.beginTextAnnotation(atVisiblePoint: CGPoint(x: 20, y: 30))

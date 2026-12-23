@@ -36,7 +36,15 @@ final class ScreenshotPopupViewModel: ObservableObject {
     @Published var document: ScreenshotDocument {
         didSet { statusMessage = nil }
     }
-    @Published var activeTool: AnnotationTool = .select
+    @Published var activeTool: AnnotationTool = .select {
+        didSet { if activeTool != .select, selectedAnnotationID != nil { selectedAnnotationID = nil } }
+    }
+    /// The drawing picked in Select mode: dragging or the arrow keys move it, Delete removes it.
+    @Published private(set) var selectedAnnotationID: UUID?
+    private var movedAnnotation: ScreenshotAnnotation?
+    private var moveUndoPushed = false
+    /// Arrow presses in a row are one undo step, until anything else changes the document.
+    private var lastNudge: (id: UUID, revision: Int)?
     @Published var style: AnnotationStyle = .default {
         didSet { updateEditingTextStyle() }
     }
@@ -327,7 +335,94 @@ final class ScreenshotPopupViewModel: ObservableObject {
         eraserStrokeIndices = [:]
     }
 
-    /// Whole-object removal, used by tests and by Select-mode deletion.
+    // MARK: - Moving and deleting a drawing
+
+    /// Picks the topmost drawing at `point` (visible-image pixels); false when there is none.
+    @discardableResult
+    func selectAnnotation(atVisiblePoint point: CGPoint, tolerance: CGFloat) -> Bool {
+        let point = shiftVisiblePointToDocument(point)
+        let hit = document.annotations.last { AnnotationGeometry.brush(from: point, to: point, radius: tolerance, touches: $0)
+            && !AnnotationGeometry.isCovered(point, by: $0.erasures) }
+        selectAnnotation(id: hit?.id)
+        return hit != nil
+    }
+
+    func selectAnnotation(id: UUID?) {
+        guard selectedAnnotationID != id, activeTool == .select || id == nil else { return }
+        selectedAnnotationID = id
+    }
+
+    /// Where the picked drawing is painted, in visible-image pixels.
+    var visibleSelectedAnnotationFrame: CGRect? {
+        guard let id = selectedAnnotationID, id != editingTextAnnotationID,
+              let annotation = document.annotations.first(where: { $0.id == id }) else { return nil }
+        let rect = AnnotationRenderer.paintedRect(for: annotation)
+        return CGRect(origin: shiftDocumentPointToVisible(rect.origin), size: rect.size)
+    }
+
+    func beginMovingSelectedAnnotation() {
+        movedAnnotation = document.annotations.first { $0.id == selectedAnnotationID }
+        moveUndoPushed = false
+    }
+
+    /// Moves it `translation` image pixels away from where the drag began. The whole drag is one undo step.
+    func moveSelectedAnnotation(by translation: CGSize) {
+        guard let start = movedAnnotation, let index = document.annotations.firstIndex(where: { $0.id == start.id }) else { return }
+        let step = clampedMove(translation, of: start)
+        let moved = start.offset(dx: step.width, dy: step.height)
+        guard moved != document.annotations[index] else { return }
+        if moveUndoPushed { documentRevision += 1 } else { pushUndo(); moveUndoPushed = true }
+        document.annotations[index] = moved
+        markOCRStale()
+    }
+
+    func endMovingSelectedAnnotation() {
+        if moveUndoPushed { collapseUndoIfCurrentDocumentMatchesTop() }
+        movedAnnotation = nil
+        moveUndoPushed = false
+    }
+
+    func nudgeSelectedAnnotation(dx: CGFloat, dy: CGFloat) {
+        guard let id = selectedAnnotationID, let index = document.annotations.firstIndex(where: { $0.id == id }) else { return }
+        let step = clampedMove(CGSize(width: dx, height: dy), of: document.annotations[index])
+        guard step != .zero else { return }
+        if let lastNudge, lastNudge.id == id, lastNudge.revision == documentRevision { documentRevision += 1 } else { pushUndo() }
+        document.annotations[index] = document.annotations[index].offset(dx: step.width, dy: step.height)
+        markOCRStale()
+        lastNudge = (id, documentRevision)
+    }
+
+    func deleteSelectedAnnotation() {
+        guard let id = selectedAnnotationID else { return }
+        removeAnnotation(id: id)
+        selectedAnnotationID = nil
+    }
+
+    /// The middle of a drawing stays in the picture, so it can always be seen and picked again.
+    private func clampedMove(_ step: CGSize, of annotation: ScreenshotAnnotation) -> CGSize {
+        let area = selectionCropRect, rect = AnnotationRenderer.paintedRect(for: annotation)
+        func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { min(max(value, min(0, low)), max(0, high)) }
+        return CGSize(width: clamp(step.width, area.minX - rect.midX, area.maxX - rect.midX),
+                      height: clamp(step.height, area.minY - rect.midY, area.maxY - rect.midY))
+    }
+
+    /// Keys no control wanted: Delete, and the arrows (⇧ for ten pixels).
+    func handleEditKey(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard selectedAnnotationID != nil, !isEditingText, llmConfirmation == nil, modifiers.isSubset(of: .shift) else { return false }
+        let step = (modifiers.contains(.shift) ? 10 : 1) * max(document.scale, 1).rounded()
+        switch event.keyCode {
+        case 51, 117: deleteSelectedAnnotation()
+        case 123: nudgeSelectedAnnotation(dx: -step, dy: 0)
+        case 124: nudgeSelectedAnnotation(dx: step, dy: 0)
+        case 125: nudgeSelectedAnnotation(dx: 0, dy: step)
+        case 126: nudgeSelectedAnnotation(dx: 0, dy: -step)
+        default: return false
+        }
+        return true
+    }
+
+    /// Whole-object removal, used by the label menu and by Select-mode deletion.
     func removeAnnotation(id: UUID) {
         guard let index = document.annotations.firstIndex(where: { $0.id == id }) else { return }
         if editingTextAnnotationID == id { editingTextAnnotationID = nil }
@@ -541,6 +636,7 @@ final class ScreenshotPopupViewModel: ObservableObject {
         redoStack.append(document)
         document = previous
         boundHistory()
+        forgetMissingSelection()
         documentRevision += 1
         basePreviewRevision += 1
         syncOCRPanel()
@@ -552,6 +648,7 @@ final class ScreenshotPopupViewModel: ObservableObject {
         undoStack.append(document)
         document = next
         boundHistory()
+        forgetMissingSelection()
         documentRevision += 1
         basePreviewRevision += 1
         syncOCRPanel()
@@ -697,6 +794,7 @@ final class ScreenshotPopupViewModel: ObservableObject {
     func handleEscape() {
         guard !WindowDialogPresenter.hasDialog(for: hostWindow) else { return }
         if llmConfirmation != nil { cancelLLMOCR(); return }
+        if selectedAnnotationID != nil, !isEditingText { selectedAnnotationID = nil; return }
         requestClose()
     }
 
@@ -843,6 +941,10 @@ final class ScreenshotPopupViewModel: ObservableObject {
         if redoStack.count > Self.undoStepLimit { redoStack.removeFirst(redoStack.count - Self.undoStepLimit) }
         while undoStack.count > 1, undoHistoryBytes > Self.undoHistoryByteLimit { undoStack.removeFirst() }
         while redoStack.count > 1, undoHistoryBytes > Self.undoHistoryByteLimit { redoStack.removeFirst() }
+    }
+
+    private func forgetMissingSelection() {
+        if let id = selectedAnnotationID, !document.annotations.contains(where: { $0.id == id }) { selectedAnnotationID = nil }
     }
 
     private func pushUndo() {

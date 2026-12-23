@@ -492,6 +492,11 @@ BelloBox/
   the results. Tab in the palette enters the preview's first field, Escape returns to search.
 - Live Transcribe: ⌘Return starts (never plain Return: a held key must not open the microphone),
   ⌘P pauses, ⌘. stops, ⌘F finds in the transcript (`TranscriptFind`).
+- **Drawings.** With Select, a click picks the topmost drawing (`selectedAnnotationID`): dragging or
+  the arrow keys (⇧ for ten pixels) move it, Delete removes it, Escape lets go of it before it closes
+  anything. A drag, or presses in a row, are one undo step. Keys arrive through
+  `CopyingPanel.onEditKey`, after every field and control. In the capture overlay only a press that
+  misses every drawing moves the selection.
 - **Number keys.** ⌘1–⌘9 pick a mode (`ToolChoiceBar(numberedShortcuts:)`) or an AI action
   (`ToolNumberShortcut`); ⌘R retries an answer or generates again. Name a new shortcut in the
   control's `help`, and check it is free in that window.

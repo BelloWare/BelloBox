@@ -310,6 +310,7 @@ final class CaptureOverlayController {
             window.setFrame(screen.frame, display: true)
             window.onEscape = { [weak self] in self?.handleEscape() }
             window.onCopy = { [weak self] in self?.activeScreenshotViewModel?.copyRenderedImage() }
+            window.onEditKey = { [weak self] in self?.activeScreenshotViewModel?.handleEditKey($0) ?? false }
             let overlayView = CaptureOverlayView(
                 screen: screen,
                 snapshot: snapshot,

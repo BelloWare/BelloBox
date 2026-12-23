@@ -186,7 +186,7 @@ struct AnnotationToolbarView: View {
             maskControls
         case .select, .crop, .highlight:
             // Short enough for one line; the button's tooltip has the full text.
-            Text(Self.hint(for: viewModel.activeTool))
+            Text(viewModel.selectedAnnotationID != nil ? "Drag, arrow keys, or ⌫" : Self.hint(for: viewModel.activeTool))
                 .font(.system(size: 11))
                 .foregroundStyle(BoxTheme.secondaryText)
                 .lineLimit(1)
@@ -280,7 +280,7 @@ struct AnnotationToolbarView: View {
 
     static func tooltip(for tool: AnnotationTool) -> String {
         switch tool {
-        case .select: return "Select: move the selection, drag text labels"
+        case .select: return "Select: click a drawing to move it, or press ⌫ to delete it"
         case .pen: return "Pen: draw freehand"
         case .arrow: return "Arrow"
         case .rectangle: return "Rectangle outline"
