@@ -82,6 +82,16 @@ final class ActionPopupViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.answers.last?.source, "first draft")
     }
 
+    func testReplacingKeepsTheSpaceAroundTheSelection() {
+        let fitted = ActionPopupViewModel.fitted
+        XCTAssertEqual(fitted("Better line.", "Bad line.\n"), "Better line.\n", "The next paragraph stays its own")
+        XCTAssertEqual(fitted("word \n", "wrod"), "word", "Nothing is added inside a sentence")
+        XCTAssertEqual(fitted("let a = 1\nlet b = 2", "    let a=1\r\n"), "    let a = 1\nlet b = 2\r\n")
+        XCTAssertEqual(fitted("One\n\nTwo", "one two"), "One\n\nTwo")
+        XCTAssertEqual(fitted("text", "  \n"), "text")
+        XCTAssertEqual(fitted("text ", ""), "text ")
+    }
+
     func testRunWithMissingConfigurationClearsStaleStateAndShowsCopyableError() {
         let settings = AppSettings(defaults: temporaryDefaults())
         settings.openAIModel = ""
