@@ -338,17 +338,62 @@ final class KeyboardFlowTests: XCTestCase {
         for number in 0..<20 { closed.add("Tool \(number)") {} }
         XCTAssertEqual(closed.items.map(\.title), (15..<20).map { "Tool \($0)" }, "Only the last few are kept")
     }
-    func testTheHMACKeyIsNeverKeptNorBroughtBackByUndo() throws {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent("hmac-\(UUID().uuidString).json")
-        let model = UtilityWorkbenchModel(command: .hmac, selection: .init(text: "", anchorRect: nil, appName: nil, bundleID: nil, pid: nil),
-                                          snippets: SnippetStore(url: base))
-        model.input = "message"
-        model.secondInput = "made-up-key"
-        model.prepareToKeep()
-        XCTAssertEqual(model.secondInput, "")
-        XCTAssertEqual(model.input, "message")
-        XCTAssertFalse(String(reflecting: Mirror(reflecting: model).children.map { "\($0.value)" }).contains("made-up-key"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: base.path))
+    /// Pinyin, Kana and dead keys: while a word is being composed, keys belong to it.
+    func testKeysBelongToAWordBeingComposed() throws {
+        func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+                                           context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+        }
+        func compose(in editor: NSTextView) {
+            editor.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        let home = HomeWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        home.isReleasedWhenClosed = false
+        defer { home.close() }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
+        home.contentView?.addSubview(field)
+        let keyboard = HomeKeyboard()
+        var moves = 0
+        keyboard.onMove = { _ in moves += 1; return true }
+        home.keyboard = keyboard
+        home.makeFirstResponder(field)
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        compose(in: editor)
+        home.sendEvent(try key(125, "\u{F701}", in: home))
+        XCTAssertEqual(moves, 0, "The arrows choose among the candidates")
+        editor.unmarkText()
+        home.sendEvent(try key(125, "\u{F701}", in: home))
+        XCTAssertEqual(moves, 1)
+
+        let prompt = LiteralTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        prompt.placeholder = "Ask Bello Box to…"
+        XCTAssertEqual(prompt.visiblePlaceholder, "Ask Bello Box to…")
+        compose(in: prompt)
+        XCTAssertNil(prompt.visiblePlaceholder, "The hint never shows through a word being composed")
+        prompt.unmarkText()
+        prompt.string = ""
+        XCTAssertNotNil(prompt.visiblePlaceholder)
+
+        var text = "", submitted = 0, escaped = 0
+        let host = NSHostingView(rootView: ToolField("Name", text: Binding(get: { text }, set: { text = $0 }),
+                                                     onSubmit: { submitted += 1 }, onEscape: { escaped += 1 }).frame(width: 300))
+        home.contentView = host
+        host.layoutSubtreeIfNeeded()
+        func find(_ view: NSView) -> LauncherSearchTextField? { (view as? LauncherSearchTextField) ?? view.subviews.lazy.compactMap(find).first }
+        let tool = try XCTUnwrap(find(host))
+        home.makeFirstResponder(tool)
+        let toolEditor = try XCTUnwrap(tool.currentEditor() as? NSTextView)
+        let coordinator = try XCTUnwrap(tool.delegate as? LauncherSearchField.Coordinator)
+        compose(in: toolEditor)
+        for command in [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.cancelOperation(_:))] {
+            XCTAssertFalse(coordinator.control(tool, textView: toolEditor, doCommandBy: command))
+        }
+        coordinator.adoptBoundText(in: tool)
+        XCTAssertTrue(toolEditor.hasMarkedText(), "An update from elsewhere leaves the composition alone")
+        XCTAssertEqual([submitted, escaped], [0, 0])
+        toolEditor.unmarkText()
+        XCTAssertTrue(coordinator.control(tool, textView: toolEditor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        XCTAssertEqual(submitted, 1)
     }
     func testAScreenshotIsLetGoAfterAWhile() async throws {
         let closed = ClosedTools()

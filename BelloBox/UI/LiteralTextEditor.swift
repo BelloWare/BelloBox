@@ -7,6 +7,8 @@ import SwiftUI
 struct LiteralTextEditor: NSViewRepresentable {
     @Binding var text: String
     var label: String
+    /// Shown while nothing is typed, and gone as soon as an input method starts a word.
+    var placeholder: String? = nil
     var monospaced = false
     var focusesWhenAttached = false
     var fontSize: CGFloat? = nil
@@ -45,7 +47,9 @@ struct LiteralTextEditor: NSViewRepresentable {
         editor.onSubmit = onSubmit
         editor.onHeightChange = onHeightChange
         editor.string = text
+        editor.placeholder = placeholder
         editor.setAccessibilityLabel(label)
+        if let placeholder { editor.setAccessibilityPlaceholderValue(placeholder) }
         editor.focusesWhenAttached = focusesWhenAttached
         editor.delegate = context.coordinator
         scroll.documentView = editor
@@ -58,6 +62,7 @@ struct LiteralTextEditor: NSViewRepresentable {
         editor.isEditable = context.environment.isEnabled
         editor.onSubmit = onSubmit
         editor.onHeightChange = onHeightChange
+        editor.placeholder = placeholder
         guard editor.string != text, !editor.hasMarkedText() else { return }
         context.coordinator.replaceText(in: editor, with: text)
     }
@@ -106,6 +111,7 @@ struct LiteralTextEditor: NSViewRepresentable {
 }
 
 final class LiteralTextView: NSTextView {
+    var placeholder: String? { didSet { if placeholder != oldValue { needsDisplay = true } } }
     var focusesWhenAttached = false
     var tabMovesFocus = false
     var onSubmit: (() -> Void)?
@@ -143,6 +149,27 @@ final class LiteralTextView: NSTextView {
     override func didChangeText() {
         super.didChangeText()
         reportHeight()
+        if placeholder != nil { needsDisplay = true }
+    }
+
+    // A composed word is in `string` before it counts as a change.
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        if placeholder != nil { needsDisplay = true }
+    }
+
+    override var string: String { didSet { if placeholder != nil { needsDisplay = true } } }
+
+    /// The hint to draw now, or nil when there is any text, composed or typed.
+    var visiblePlaceholder: String? { string.isEmpty ? placeholder : nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let hint = visiblePlaceholder else { return }
+        let origin = textContainerOrigin, padding = textContainer?.lineFragmentPadding ?? 0
+        let area = NSRect(x: origin.x + padding, y: origin.y, width: max(0, bounds.width - 2 * (origin.x + padding)), height: max(0, bounds.height - origin.y))
+        (hint as NSString).draw(with: area, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                                attributes: [.font: font ?? .systemFont(ofSize: 13), .foregroundColor: NSColor(BoxTheme.secondaryText)])
     }
 
     /// Measured from the lines, not the view, which never gets smaller than its box.
@@ -187,20 +214,13 @@ struct PromptField: View {
     static let maximumHeight: CGFloat = 104
 
     var body: some View {
-        LiteralTextEditor(text: $text, label: placeholder, focusesWhenAttached: true, tabMovesFocus: true, onSubmit: onSubmit) { needed in
+        LiteralTextEditor(text: $text, label: placeholder, placeholder: placeholder, focusesWhenAttached: true, tabMovesFocus: true, onSubmit: onSubmit) { needed in
             let fitted = min(Self.maximumHeight, max(Self.lineHeight, needed))
             guard fitted != height else { return }
             height = fitted
             onExtraHeight(fitted - Self.lineHeight)
         }
         .frame(height: height)
-        .overlay(alignment: .topLeading) {
-            if text.isEmpty {
-                Text(placeholder).font(.system(size: 13)).foregroundStyle(BoxTheme.secondaryText)
-                    .padding(.leading, 7).padding(.top, 4)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
         .padding(.horizontal, 4).padding(.vertical, 3)
         .toolSurface(.input, cornerRadius: 6)
     }

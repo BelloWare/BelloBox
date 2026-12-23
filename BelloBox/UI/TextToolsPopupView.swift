@@ -209,20 +209,13 @@ struct TextToolsPopupView: View {
                     .disabled(!viewModel.canResetInput)
                     .help("Restore the text this tool opened with")
             }
-            LiteralTextEditor(text: $viewModel.input, label: "Text Tools input", focusesWhenAttached: true)
+            LiteralTextEditor(text: $viewModel.input, label: "Text Tools input", placeholder: "Type or paste text to begin…", focusesWhenAttached: true)
                 .font(.callout)
                 .accessibilityLabel("Text Tools input")
                 .scrollContentBackground(.hidden)
                 .frame(height: 120)
                 .padding(6)
                 .toolSurface(.input, cornerRadius: 10)
-                .overlay(alignment: .topLeading) {
-                    if viewModel.input.isEmpty {
-                        Text("Type or paste text to begin…").font(.callout).foregroundStyle(BoxTheme.secondaryText)
-                            .padding(.horizontal, 11).padding(.vertical, 12)
-                            .allowsHitTesting(false).accessibilityHidden(true)
-                    }
-                }
         }
     }
 
