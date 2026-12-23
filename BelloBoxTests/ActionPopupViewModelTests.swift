@@ -49,6 +49,39 @@ final class ActionPopupViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.canRetry)
     }
 
+    func testAnAnswerCanBeWorkedOnAndTheOriginalIsOneClickAway() async {
+        let settings = AppSettings(defaults: temporaryDefaults())
+        settings.openAIBaseURL = "https://api.example.com/v1"
+        settings.openAIModel = "m-1"
+        settings.apiKey = "sk-test"
+        let client = clientReturning(status: 200, body: "data: {\"choices\":[{\"delta\":{\"content\":\"Better words\"}}]}\n\ndata: [DONE]\n\n")
+        let viewModel = ActionPopupViewModel(
+            selection: TextSelection(text: "first draft", anchorRect: nil, appName: nil, bundleID: nil, pid: 1),
+            settings: settings, client: client, accessibility: AccessibilityService())
+        XCTAssertFalse(viewModel.canUseAnswer)
+        viewModel.run(QuickAction.library[0])
+        await waitUntilFinished(viewModel)
+        XCTAssertEqual(viewModel.resultText, "Better words")
+        XCTAssertEqual(viewModel.sourceText, "first draft", "Nothing changes until it is asked for")
+
+        viewModel.useAnswer()
+        XCTAssertEqual(viewModel.sourceText, "Better words")
+        XCTAssertFalse(viewModel.canUseAnswer, "Already in use")
+        XCTAssertTrue(viewModel.canReplace)
+        XCTAssertEqual(viewModel.selection.text, "first draft", "Replace still goes where the text came from")
+        viewModel.retry()
+        await waitUntilFinished(viewModel)
+        XCTAssertEqual(viewModel.answers.last?.source, "first draft", "Run Again repeats the same request")
+        viewModel.run(QuickAction.library[1])
+        await waitUntilFinished(viewModel)
+        XCTAssertEqual(viewModel.answers.last?.source, "Better words")
+
+        viewModel.useOriginalText()
+        viewModel.run(QuickAction.library[1])
+        await waitUntilFinished(viewModel)
+        XCTAssertEqual(viewModel.answers.last?.source, "first draft")
+    }
+
     func testRunWithMissingConfigurationClearsStaleStateAndShowsCopyableError() {
         let settings = AppSettings(defaults: temporaryDefaults())
         settings.openAIModel = ""

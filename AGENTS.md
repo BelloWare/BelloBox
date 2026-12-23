@@ -495,6 +495,8 @@ BelloBox/
   ⌘P pauses, ⌘. stops, ⌘F finds in the transcript (`TranscriptFind`).
 - **Ask AI.** A sent instruction stays in the field, selected: typing starts the next one, an arrow key
   edits it. Return while an answer is being written sends nothing and changes nothing.
+  Use as Input makes the next action work on the answer (`answerInUse`/`sourceText`); Run Again repeats
+  on the text it first used, and Replace always replaces the original selection.
 - **Drawings.** With Select, a click picks the topmost drawing (`selectedAnnotationID`): dragging or
   the arrow keys (⇧ for ten pixels) move it, Delete removes it, Escape lets go of it before it closes
   anything. A drag, or presses in a row, are one undo step. Keys arrive through

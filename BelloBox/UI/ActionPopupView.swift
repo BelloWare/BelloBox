@@ -42,11 +42,11 @@ struct ActionPopupView: View {
             GeometryReader { geometry in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        if !viewModel.selection.text.isEmpty { selectionPreview(width: geometry.size.width) }
+                        if !viewModel.sourceText.isEmpty { selectionPreview(width: geometry.size.width) }
                         else { Text("Ask a question below, or open AI with selected text to use the writing actions.").font(.callout).foregroundStyle(BoxTheme.secondaryText) }
                         if !viewModel.isConfigured { setupBanner }
                         customPromptRow
-                        if !viewModel.selection.text.isEmpty {
+                        if !viewModel.sourceText.isEmpty {
                             ToolSectionHeading(title: "Writing actions")
                             actionsGrid
                         }
@@ -88,15 +88,22 @@ struct ActionPopupView: View {
     private func selectionPreview(width: CGFloat) -> some View {
         DisclosureGroup(isExpanded: $showsSelection) {
             ScrollView {
-                Text(viewModel.selection.text)
+                Text(viewModel.sourceText)
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
-            .frame(height: Self.selectionPreviewHeight(text: viewModel.selection.text, width: width))
+            .frame(height: Self.selectionPreviewHeight(text: viewModel.sourceText, width: width))
         } label: {
-            Text("Selected text · \(viewModel.selection.text.count.formatted()) character\(viewModel.selection.text.count == 1 ? "" : "s")")
+            Text("\(viewModel.answerInUse == nil ? "Selected text" : "Answer in use") · \(viewModel.sourceText.count.formatted()) character\(viewModel.sourceText.count == 1 ? "" : "s")")
                 .font(.system(size: 12, weight: .semibold))
+        }
+        // Beside the disclosure, not in its label, where VoiceOver would not find it.
+        .overlay(alignment: .topTrailing) {
+            if viewModel.answerInUse != nil {
+                Button(viewModel.selection.text.isEmpty ? "Stop Using" : "Use Original Text", action: viewModel.useOriginalText)
+                    .buttonStyle(ToolLinkButtonStyle()).font(.system(size: 12)).padding(.top, 3)
+            }
         }
         .padding(8)
         .toolSurface(.input, cornerRadius: 9)
@@ -143,7 +150,7 @@ struct ActionPopupView: View {
                 }
                 .buttonStyle(ToolCardButtonStyle())
                 .modifier(ToolNumberShortcut(index: index))
-                .disabled(viewModel.isStreaming || !viewModel.isConfigured || viewModel.selection.text.isEmpty)
+                .disabled(viewModel.isStreaming || !viewModel.isConfigured || viewModel.sourceText.isEmpty)
             }
         }
     }
@@ -192,7 +199,7 @@ struct ActionPopupView: View {
                     }
                     .buttonStyle(SecondaryButtonStyle())
                     .keyboardShortcut("r", modifiers: .command)
-                    .help("Repeat the last instruction using the original selected text (⌘R)")
+                    .help("Repeat the last instruction on the same text (⌘R)")
                 }
             }
 
@@ -227,6 +234,11 @@ struct ActionPopupView: View {
                     Text(message).font(.caption).foregroundStyle(BoxTheme.secondaryText)
                 }
                 Spacer()
+                Button("Use as Input", action: viewModel.useAnswer)
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(!viewModel.canUseAnswer)
+                    .help("Run the next action on this answer instead of the original text")
+
                 Button {
                     viewModel.copyResult()
                 } label: {

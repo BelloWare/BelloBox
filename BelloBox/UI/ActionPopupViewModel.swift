@@ -23,13 +23,17 @@ final class ActionPopupViewModel: ObservableObject {
     private let accessibility: AccessibilityService
     private var task: Task<Void, Never>?
     private var runToken: UUID?
-    private var lastInstruction: (text: String, replaces: Bool)?
+    private var lastInstruction: (text: String, replaces: Bool, source: String)?
+    /// An answer the next action works on, in place of the original text.
+    @Published private(set) var answerInUse: String?
+    /// What an action or a question is about.
+    var sourceText: String { answerInUse ?? selection.text }
     /// Stopped by hand: whatever had arrived is still shown.
     @Published private(set) var wasStopped = false
 
     /// Every finished answer of this popup, so trying another action never
     /// costs the one before. In memory only, like the popup itself.
-    struct Answer { let text: String; let instruction: String; let replaces: Bool }
+    struct Answer { let text: String; let instruction: String; let replaces: Bool; let source: String }
     @Published private(set) var answers: [Answer] = []
     @Published private(set) var answerIndex = 0
     static let answerLimit = 20
@@ -74,7 +78,7 @@ final class ActionPopupViewModel: ObservableObject {
         answerIndex = index
         let answer = answers[index]
         resultText = answer.text
-        lastInstruction = (answer.instruction, answer.replaces)
+        lastInstruction = (answer.instruction, answer.replaces, answer.source)
         lastActionReplaces = answer.replaces
         errorMessage = nil
         errorNeedsSettings = false
@@ -84,13 +88,13 @@ final class ActionPopupViewModel: ObservableObject {
 
     private func keepAnswer() {
         guard !resultText.isEmpty, let lastInstruction else { return }
-        answers = (answers + [Answer(text: resultText, instruction: lastInstruction.text, replaces: lastInstruction.replaces)]).suffix(Self.answerLimit)
+        answers = (answers + [Answer(text: resultText, instruction: lastInstruction.text, replaces: lastInstruction.replaces, source: lastInstruction.source)]).suffix(Self.answerLimit)
         answerIndex = answers.count - 1
     }
 
     func retry() {
         guard canRetry, let lastInstruction else { return }
-        runInstruction(lastInstruction.text, replaces: lastInstruction.replaces)
+        runInstruction(lastInstruction.text, replaces: lastInstruction.replaces, source: lastInstruction.source)
     }
 
     func run(_ action: QuickAction) {
@@ -117,9 +121,20 @@ final class ActionPopupViewModel: ObservableObject {
         runInstruction(trimmed, replaces: handoff.replacesSelection)
     }
 
-    private func runInstruction(_ instruction: String, replaces: Bool) {
+    var canUseAnswer: Bool {
+        !isStreaming && !resultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && resultText != sourceText
+    }
+    /// The next action builds on this answer. Replace still replaces the original selection.
+    func useAnswer() {
+        guard canUseAnswer else { return }
+        answerInUse = resultText
+    }
+    func useOriginalText() { answerInUse = nil }
+
+    private func runInstruction(_ instruction: String, replaces: Bool, source: String? = nil) {
+        let source = source ?? sourceText
         copyMessage = nil
-        lastInstruction = (instruction, replaces)
+        lastInstruction = (instruction, replaces, source)
         task?.cancel()
         guard settings.isConfigured else {
             runToken = nil
@@ -142,7 +157,7 @@ final class ActionPopupViewModel: ObservableObject {
         lastActionReplaces = replaces
 
         let config = settings.currentConfig
-        let payload = QuickAction.userMessage(instruction: instruction, selectedText: selection.text)
+        let payload = QuickAction.userMessage(instruction: instruction, selectedText: source)
 
         task = Task { [weak self] in
             guard let self else { return }
@@ -214,7 +229,7 @@ final class ActionPopupViewModel: ObservableObject {
 #if DEBUG
     /// An answer in the middle of being written, without a provider.
     func debugStart(instruction: String, partial: String) {
-        lastInstruction = (instruction, true)
+        lastInstruction = (instruction, true, sourceText)
         isStreaming = true
         resultText = partial
     }
