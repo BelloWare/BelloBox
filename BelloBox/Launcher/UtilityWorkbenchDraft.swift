@@ -76,7 +76,9 @@ extension UtilityWorkbenchModel {
 enum NativeTextInputs {
     /// Before a button changes something: what was typed so far is its own step.
     static func commitTyping(in window: NSWindow) {
-        guard let editor = window.firstResponder as? NSTextView, let field = editor.delegate as? LauncherSearchTextField else { return }
+        // A field's shared editor has the field as its delegate, which the compiler takes for impossible.
+        guard let editor = window.firstResponder as? NSTextView,
+              let field = editor.delegate as AnyObject? as? LauncherSearchTextField else { return }
         (field.delegate as? LauncherSearchField.Coordinator)?.commitTyping(in: field)
     }
     static func adoptBoundText(in window: NSWindow) {
