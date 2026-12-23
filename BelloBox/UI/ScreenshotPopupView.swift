@@ -202,6 +202,9 @@ final class ScreenshotPopupViewModel: ObservableObject {
         if let exported, exported.annotations == document.annotations, exported.cropRect == document.cropRect { return false }
         return allowsSelectionAdjustment ? document.annotations != originalAnnotations : true
     }
+    /// Drawings are kept for a while after Copy & Finish too: Return is one key, and the
+    /// copy cannot be edited further.
+    var isWorthReopening: Bool { !wasDiscarded && hasImageEdits && (!allowsSelectionAdjustment || document.annotations != originalAnnotations) }
     var isEditingText: Bool { editingTextAnnotationID != nil }
 
     var visibleTextAnnotationFrames: [VisibleTextAnnotationFrame] {

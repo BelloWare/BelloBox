@@ -148,6 +148,7 @@ struct AppShortcutsView: View {
 }
 
 private struct AppShortcutRow: View {
+    @Environment(\.undoManager) private var undoManager
     @ObservedObject var settings: AppSettings
     let app: AppShortcut
     @State private var icon: NSImage?
@@ -197,10 +198,10 @@ private struct AppShortcutRow: View {
                 )).labelsHidden().toggleStyle(.checkbox).disabled(app.hotkey == nil).frame(width: 64)
                 Button {
                     issue = nil
-                    settings.appShortcuts.removeAll { $0.id == app.id }
+                    settings.replace(\.appShortcuts, with: settings.appShortcuts.filter { $0.id != app.id }, name: "Clear Hotkey", undo: undoManager)
                 } label: { Image(systemName: "xmark.circle") }
                 .buttonStyle(ToolIconButtonStyle(size: 24))
-                .help("Clear hotkey").accessibilityLabel("Clear hotkey for \(app.name)")
+                .help("Clear hotkey (⌘Z brings it back)").accessibilityLabel("Clear hotkey for \(app.name)")
                 .disabled(app.hotkey == nil).opacity(app.hotkey == nil ? 0 : 1)
             }
             if let issue {

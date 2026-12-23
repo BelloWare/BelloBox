@@ -252,6 +252,35 @@ final class KeyboardFlowTests: XCTestCase {
         XCTAssertEqual([model.input, model.secondInput], ["one", "two"])
     }
 
+    func testAScreenshotIsLetGoAfterAWhile() async throws {
+        let closed = ClosedTools()
+        closed.add("QR Code") {}
+        closed.add("Screenshot", replacesSame: true, keepFor: 0.05) {}
+        XCTAssertEqual(closed.latest?.title, "Screenshot")
+        for _ in 0 ..< 100 where closed.items.count > 1 { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(closed.items.map(\.title), ["QR Code"])
+    }
+
+    func testReturnInAFormFieldIsLeftToTheDefaultButton() throws {
+        func handles(_ submit: (() -> Void)?) throws -> Bool {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: ToolField("Name", text: .constant("a"), onSubmit: submit).frame(width: 300))
+            window.contentView?.layoutSubtreeIfNeeded()
+            func find(_ view: NSView) -> LauncherSearchTextField? { (view as? LauncherSearchTextField) ?? view.subviews.lazy.compactMap(find).first }
+            let field = try XCTUnwrap(find(window.contentView!))
+            window.makeFirstResponder(field)
+            let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            let coordinator = try XCTUnwrap(field.delegate as? LauncherSearchField.Coordinator)
+            return coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        }
+        XCTAssertFalse(try handles(nil))
+        var sent = 0
+        XCTAssertTrue(try handles { sent += 1 })
+        XCTAssertEqual(sent, 1)
+    }
+
     // MARK: World Clock and Settings
 
     func testRemovingALocationCanBeUndone() {

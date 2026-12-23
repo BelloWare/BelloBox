@@ -469,7 +469,7 @@ BelloBox/
   Settings edits: SwiftUI's keeps a separate history and swaps in smart quotes. `FieldUndoManager`
   tries the field's typing first, then the window's history; `commitTyping` turns typing into a window
   step when the field is left or before a button changes something. `takesFocus` is for a field the
-  user just asked for (Add Parameter). Multi-line prompts use `PromptField` (Return sends, ⇧Return
+  user just asked for (Add Parameter). Without `onSubmit`, Return presses the window's default button. Multi-line prompts use `PromptField` (Return sends, ⇧Return
   adds a line).
 - **Find.** `UI/TextFind.swift` routes ⌘F, ⌘G, ⇧⌘G and the Edit menu to the long result of the key
   window. Show long read-only text with `LauncherOutputText`.
@@ -477,6 +477,10 @@ BelloBox/
   callbacks). Closed work goes to `ClosedTools` (memory only, last five, never an HMAC key) and comes
   back with ⇧⌘T, the File menu, the menu bar and the palette footer. Give a new popup a `reopen`
   closure when closing it could lose something; return nil when there is nothing to lose.
+  An annotated screenshot stays reopenable for ten minutes, also after Copy & Finish and from the
+  capture overlay (`CaptureOverlayController.onDrawingClosed`). World Clock keeps a picked time and
+  the copilot conversation. Home comes back when a capture started there ends before anything was
+  picked (`captureFromWindow`).
 - **Escape** ends the innermost thing: a running AI answer, then the popup; a screenshot label keeps
   its words. Return and ⌘Z belong to the label while it is being typed.
 - ⌘C with no text selected copies the screenshot or movie (`CopyingPanel.onCopy`). Space plays and

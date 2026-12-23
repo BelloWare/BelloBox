@@ -1161,6 +1161,7 @@ final class SelectionOverlayController: NSObject {
             self?.captureOverlayController = nil
             self?.showScreenshotEditor(document: document, anchorRect: anchorRect)
         }
+        keepDrawings(of: controller)
         controller.beginScreenshot(
             policy: policy,
             snapshotDelay: snapshotDelay,
@@ -1174,6 +1175,14 @@ final class SelectionOverlayController: NSObject {
                 self?.captureEnded(controller)
             }
         )
+    }
+
+    private func keepDrawings(of controller: CaptureOverlayController) {
+        controller.onDrawingClosed = { [weak self] document in
+            ClosedTools.shared.add("Screenshot", replacesSame: true, keepFor: ClosedTools.screenshotLifetime) {
+                self?.showScreenshotEditor(document: document, anchorRect: nil)
+            }
+        }
     }
 
     /// Starts a capture from a window that has to get out of the way, and brings it
@@ -1336,7 +1345,7 @@ final class SelectionOverlayController: NSObject {
             },
             onCopy: { viewModel.copyRenderedImage() },
             reopen: { [weak self] in
-                guard viewModel.hasUnsavedEdits, !viewModel.wasDiscarded else { return nil }
+                guard viewModel.isWorthReopening else { return nil }
                 return {
                     viewModel.prepareToReopen()
                     self?.showScreenshotEditor(viewModel, anchorRect: anchorRect)
@@ -2347,6 +2356,7 @@ final class SelectionOverlayController: NSObject {
         )
         captureOverlayController?.cancel()
         captureOverlayController = controller
+        keepDrawings(of: controller)
         controller.beginScreenshotForTesting(
             snapshots: [snapshot],
             initialSelection: initialSelection,
@@ -2685,7 +2695,10 @@ final class SelectionOverlayController: NSObject {
     }
 
     private func hidePopup(runDismissAction: Bool = true, animated: Bool = true) {
-        if let reopen = popupReopen?() { ClosedTools.shared.add(popupMinimizedTitle, replacesSame: popupMinimizedTitle == "Screenshot", reopen: reopen) }
+        if let reopen = popupReopen?() {
+            let isScreenshot = popupMinimizedTitle == "Screenshot"
+            ClosedTools.shared.add(popupMinimizedTitle, replacesSame: isScreenshot, keepFor: isScreenshot ? ClosedTools.screenshotLifetime : nil, reopen: reopen)
+        }
         popupReopen = nil
         popupCloseAction = {}
         popupCanMinimize = false

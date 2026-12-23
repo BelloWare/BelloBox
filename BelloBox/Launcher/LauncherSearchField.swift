@@ -79,6 +79,8 @@ struct LauncherSearchField: NSViewRepresentable {
     /// Typing becomes a step in the window's undo history once the field is left
     /// or a button changes something.
     var sharesUndo = false
+    /// Return presses the window's default button (Continue in Setup), as in any Mac form.
+    var returnPressesDefaultButton = false
     var monospaced = false
     /// Whether Up/Down are reported through `onMove` (the search field) or
     /// left to the field's own editing (preview inputs).
@@ -175,7 +177,9 @@ struct LauncherSearchField: NSViewRepresentable {
             case #selector(NSResponder.moveUp(_:)):
                 guard parent.consumesVerticalArrows else { return false }
                 parent.onMove(-1)
-            case #selector(NSResponder.insertNewline(_:)): parent.onSubmit()
+            case #selector(NSResponder.insertNewline(_:)):
+                guard !parent.returnPressesDefaultButton else { return false }
+                parent.onSubmit()
             case #selector(NSResponder.cancelOperation(_:)): parent.onEscape()
             default: return false
             }

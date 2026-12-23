@@ -6,6 +6,7 @@ import Combine
 @MainActor
 final class ClosedTools: ObservableObject {
     struct Item {
+        let id = UUID()
         let title: String
         let reopen: () -> Void
     }
@@ -15,10 +16,18 @@ final class ClosedTools: ObservableObject {
 
     var latest: Item? { items.last }
 
-    /// `replacesSame` keeps one item of this kind, for screenshots: their images are large.
-    func add(_ title: String, replacesSame: Bool = false, reopen: @escaping () -> Void) {
-        items = (items.filter { !replacesSame || $0.title != title } + [Item(title: title, reopen: reopen)]).suffix(Self.limit)
+    /// `replacesSame` keeps one item of this kind. Screenshots are also let go after a
+    /// while: a full display takes tens of megabytes.
+    func add(_ title: String, replacesSame: Bool = false, keepFor seconds: TimeInterval? = nil, reopen: @escaping () -> Void) {
+        let item = Item(title: title, reopen: reopen)
+        items = (items.filter { !replacesSame || $0.title != title } + [item]).suffix(Self.limit)
+        guard let seconds else { return }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            self?.items.removeAll { $0.id == item.id }
+        }
     }
+    static let screenshotLifetime: TimeInterval = 600
 
     func discardLatest() { _ = items.popLast() }
 

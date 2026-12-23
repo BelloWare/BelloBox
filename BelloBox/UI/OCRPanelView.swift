@@ -107,7 +107,7 @@ struct OCRPanelView: View {
                 }
             }
             .background(RoundedRectangle(cornerRadius: 8).fill(.primary.opacity(0.05)))
-            .frame(minHeight: 130, maxHeight: .infinity)
+            .frame(minHeight: 64, maxHeight: .infinity)
 
             HStack {
                 Button("Copy Text") { viewModel.onCopyPlainText() }

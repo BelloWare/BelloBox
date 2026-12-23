@@ -44,6 +44,8 @@ final class CaptureOverlayController {
     /// Set to take the selected pixels instead of opening the editor. The overlay has
     /// already been torn down when it is called.
     var onPick: ((ScreenshotDocument, CGRect) -> Void)?
+    /// Something was drawn and not discarded: it can be opened again in the full editor.
+    var onDrawingClosed: ((ScreenshotDocument) -> Void)?
 
     private struct ScrollCaptureState {
         let engine: ScrollCaptureEngine
@@ -566,6 +568,7 @@ final class CaptureOverlayController {
             if self?.activeScreenshotViewModel === viewModel {
                 self?.activeScreenshotViewModel = nil
             }
+            if let viewModel, viewModel.isWorthReopening { self?.onDrawingClosed?(viewModel.document) }
             self?.cancelFromUser()
         }
         let supportsScrollCapture = Self.selectionSupportsScrollCapture(selection)
