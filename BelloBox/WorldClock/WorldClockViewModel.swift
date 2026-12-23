@@ -229,8 +229,11 @@ final class WorldClockViewModel: ObservableObject {
     }
 
     func goToNow() {
+        let before = plan
         focus(on: Date())
         isFollowingNow = true
+        // Going back to live time drops a planned moment; that is what comes back.
+        if !before.isFollowingNow { recordUndo("Now", before) }
     }
 
     func refreshCurrentTime(_ now: Date) {
@@ -267,8 +270,33 @@ final class WorldClockViewModel: ObservableObject {
         return calendar.dateComponents([.day], from: from, to: to).day ?? 0
     }
 
+    // MARK: - Undo
+
+    private struct Plan: Equatable { var zoneIDs: [String]; var anchorZoneID: String; var instant: Date; var isFollowingNow: Bool }
+    private var plan: Plan { Plan(zoneIDs: zoneIDs, anchorZoneID: anchorZoneID, instant: selectedInstant, isFollowingNow: isFollowingNow) }
+    /// The window's undo history; the palette preview has none.
+    var undoManager: () -> UndoManager? = { nil }
+
+    private func recordUndo(_ name: String, _ before: Plan) {
+        guard let undo = undoManager(), before != plan else { return }
+        undo.registerUndo(withTarget: self) { model in
+            MainActor.assumeIsolated {
+                let now = model.plan
+                model.zoneIDs = before.zoneIDs
+                model.anchorZoneID = before.anchorZoneID
+                model.focus(on: before.isFollowingNow ? Date() : before.instant)
+                model.isFollowingNow = before.isFollowingNow
+                model.savePreferences()
+                model.recordUndo(name, now)
+            }
+        }
+        undo.setActionName(name)
+    }
+
     func addZone(_ identifier: String) {
         guard TimeZone(identifier: identifier) != nil, !zoneIDs.contains(identifier) else { return }
+        let before = plan
+        defer { recordUndo("Add Location", before) }
         zoneIDs.append(identifier)
         searchQuery = ""
         refreshTimelineQualities()
@@ -277,6 +305,8 @@ final class WorldClockViewModel: ObservableObject {
 
     func removeZone(_ identifier: String) {
         guard zoneIDs.count > 1, let index = zoneIDs.firstIndex(of: identifier) else { return }
+        let before = plan
+        defer { recordUndo("Remove Location", before) }
         zoneIDs.remove(at: index)
         if anchorZoneID == identifier {
             anchorZoneID = zoneIDs[0]
@@ -288,6 +318,8 @@ final class WorldClockViewModel: ObservableObject {
 
     func setAnchorZone(_ identifier: String) {
         guard zoneIDs.contains(identifier), identifier != anchorZoneID else { return }
+        let before = plan
+        defer { recordUndo("Change Reference", before) }
         anchorZoneID = identifier
         timeline = WorldClockTimeline(containing: selectedInstant, anchorTimeZone: anchorTimeZone)
         refreshTimelineQualities()
@@ -373,6 +405,8 @@ final class WorldClockViewModel: ObservableObject {
     /// Applies a plan after the user chose to. Locations are validated again
     /// here, so a stale plan can never introduce an unknown zone.
     func applyCopilotPlan(_ plan: WorldClockCopilotPlan, from message: WorldClockCopilotSession.Message) {
+        let before = self.plan
+        defer { recordUndo("Copilot Suggestion", before) }
         var changed = false
         if mode == .planner, let zoneIDs = plan.zoneIDs {
             let valid = WorldClockZoneCatalog.validIdentifiers(zoneIDs)

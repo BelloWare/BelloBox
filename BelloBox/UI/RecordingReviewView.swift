@@ -443,15 +443,16 @@ struct RecordingReviewView: View {
             if viewModel.hasGIF {
                 Button("Save GIF As…") { viewModel.saveGIFAs() }
                     .buttonStyle(PrimaryButtonStyle())
-                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .keyboardShortcut("s", modifiers: .command).help("Save the GIF (⌘S)")
                     .disabled(viewModel.isSaving || viewModel.isConverting)
                 Button("Save Movie As…") { viewModel.saveAs() }
                     .buttonStyle(SecondaryButtonStyle())
+                    .keyboardShortcut("s", modifiers: [.command, .shift]).help("Save the movie (⇧⌘S)")
                     .disabled(viewModel.isSaving)
             } else {
                 Button("Save As…") { viewModel.saveAs() }
                     .buttonStyle(SecondaryButtonStyle())
-                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .keyboardShortcut("s", modifiers: .command).help("Save the movie (⌘S)")
                     .disabled(viewModel.isSaving)
             }
             Button(viewModel.hasGIF ? "Another GIF…" : "Make GIF…") { viewModel.requestGIFExport() }
@@ -461,7 +462,7 @@ struct RecordingReviewView: View {
             Spacer(minLength: 4)
             if viewModel.hasGIF {
                 Menu {
-                    Button("Copy GIF File") { viewModel.copyGIFFile() }
+                    Button("Copy GIF File") { viewModel.copyGIFFile() }.keyboardShortcut("c", modifiers: [.command, .shift])
                     Button("Copy Movie File") { viewModel.copyFile() }
                 } label: {
                     Text("Copy")
@@ -471,6 +472,7 @@ struct RecordingReviewView: View {
             } else {
                 Button("Copy File") { viewModel.copyFile() }
                     .buttonStyle(SecondaryButtonStyle())
+                    .keyboardShortcut("c", modifiers: [.command, .shift]).help("Copy the movie file (⇧⌘C)")
             }
             Button("Show in Finder") { viewModel.revealInFinder() }
                 .buttonStyle(SecondaryButtonStyle())
@@ -499,5 +501,14 @@ struct RecordingPlayerView: NSViewRepresentable {
 
     static func dismantleNSView(_ nsView: AVPlayerView, coordinator: ()) {
         nsView.player = nil
+    }
+}
+
+extension AVPlayer {
+    /// Space: play, pause, or start again from the end.
+    func togglePlayback() {
+        guard rate == 0 else { pause(); return }
+        if let duration = currentItem?.duration, duration.isNumeric, currentTime() >= duration { seek(to: .zero) }
+        play()
     }
 }

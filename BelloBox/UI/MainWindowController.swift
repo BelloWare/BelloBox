@@ -67,6 +67,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     func hide() { window?.orderOut(nil) }
+    func unhide() {
+        guard let window else { return }
+        // Switching to another app also ends a capture; that must not pull this one back.
+        if NSApp.isActive { window.makeKeyAndOrderFront(nil) } else { window.orderBack(nil) }
+    }
 
     func windowWillClose(_ notification: Notification) {
         window = nil

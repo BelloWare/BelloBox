@@ -174,6 +174,10 @@ struct WorldClockView: View {
             if showingCopilot { copilotSection }
         }
         .padding(16).background(ChromeSurface())
+        .background {
+            Button("") { showingZonePicker = true }.keyboardShortcut("f", modifiers: .command)
+                .buttonStyle(.plain).opacity(0).accessibilityHidden(true)
+        }
     }
 
     private var copilotSection: some View {

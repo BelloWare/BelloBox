@@ -109,6 +109,14 @@ final class LauncherOutputTextView: NSTextView {
     var shownAttributed: NSAttributedString?
     /// The plain text currently shown.
     var shownText = ""
+    /// Copied results are text; the window's font and colours stay here.
+    override func copy(_ sender: Any?) { copySelection(to: .general) }
+    func copySelection(to pasteboard: NSPasteboard) {
+        let ranges = selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
+        guard !ranges.isEmpty else { return }
+        pasteboard.clearContents()
+        pasteboard.setString(ranges.map { (string as NSString).substring(with: $0) }.joined(separator: "\n"), forType: .string)
+    }
     override var needsPanelToBecomeKey: Bool { true }
 }
 
@@ -122,13 +130,14 @@ struct LauncherPreviewField: View {
     var placeholder: String
     var label: String
     var monospaced = true
+    var takesFocus = false
     var onSubmit: () -> Void = {}
     var onEscape: () -> Void
 
     var body: some View {
         LauncherSearchField(text: $text, onMove: { _ in }, onSubmit: onSubmit, onEscape: onEscape, onReady: { _ in },
                             placeholder: placeholder, accessibilityID: "launcherPreviewField_" + label,
-                            accessibilityLabel: label, fontSize: 11, focusesWhenAttached: false, monospaced: monospaced,
+                            accessibilityLabel: label, fontSize: 11, focusesWhenAttached: false, takesFocus: takesFocus, sharesUndo: true, monospaced: monospaced,
                             consumesVerticalArrows: false)
             .frame(height: 18)
             .padding(.horizontal, 7).padding(.vertical, 2)

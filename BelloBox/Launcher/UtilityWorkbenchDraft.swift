@@ -6,7 +6,8 @@ import AppKit
 struct UtilityWorkbenchDraft: Equatable {
     var input = "", secondInput = ""
     var options: [String: String] = [:]
-    var regexPattern = ""
+    var regexPattern = "", replacement = ""
+    var zoneID = ""
     var epochUnit = EpochUnit.automatic
     var fromFormat = DataFormat.json, toFormat = DataFormat.yaml
     var snippetID: UUID?
@@ -19,6 +20,7 @@ struct UtilityWorkbenchDraft: Equatable {
 extension UtilityWorkbenchModel {
     var draft: UtilityWorkbenchDraft {
         UtilityWorkbenchDraft(input: input, secondInput: secondInput, options: utilityOptions, regexPattern: regexPattern,
+                              replacement: replacement, zoneID: zoneID,
                               epochUnit: epochUnit, fromFormat: fromFormat, toFormat: toFormat, snippetID: snippetID,
                               snippetName: snippetName, snippetValues: snippetValues, url: urlDraft, request: request)
     }
@@ -27,6 +29,7 @@ extension UtilityWorkbenchModel {
     /// option it touched. Typing keeps the editors' own undo; both share the
     /// window's history, in the order they happened.
     func edit(_ name: String, _ change: () -> Void) {
+        if let window = hostWindow() { NativeTextInputs.commitTyping(in: window) }
         let before = draft
         change()
         guard draft != before, let window = hostWindow(), let undo = window.undoManager else { return }
@@ -51,6 +54,8 @@ extension UtilityWorkbenchModel {
     private func restore(_ draft: UtilityWorkbenchDraft) {
         if secondInput != draft.secondInput { secondInput = draft.secondInput }
         if regexPattern != draft.regexPattern { regexPattern = draft.regexPattern }
+        if replacement != draft.replacement { replacement = draft.replacement }
+        if zoneID != draft.zoneID { zoneID = draft.zoneID }
         if epochUnit != draft.epochUnit { epochUnit = draft.epochUnit }
         if fromFormat != draft.fromFormat { fromFormat = draft.fromFormat }
         if toFormat != draft.toFormat { toFormat = draft.toFormat }
@@ -69,6 +74,11 @@ extension UtilityWorkbenchModel {
 /// once: the next ⌘Z may belong to typing done before the change.
 @MainActor
 enum NativeTextInputs {
+    /// Before a button changes something: what was typed so far is its own step.
+    static func commitTyping(in window: NSWindow) {
+        guard let editor = window.firstResponder as? NSTextView, let field = editor.delegate as? LauncherSearchTextField else { return }
+        (field.delegate as? LauncherSearchField.Coordinator)?.commitTyping(in: field)
+    }
     static func adoptBoundText(in window: NSWindow) {
         guard let root = window.contentView else { return }
         visit(root)

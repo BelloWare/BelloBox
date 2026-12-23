@@ -36,6 +36,7 @@ final class SelectionOverlayController: NSObject {
     private weak var popupSavedFirstResponder: NSResponder?
     private var popupFullSize: CGSize = .zero
     private var popupIsMinimized = false
+    private var returnAfterCapture: (() -> Void)?
     private var popupReopen: (() -> (() -> Void)?)?
     private var popupCloseAction: () -> Void = {}
     private var popupCanMinimize = false
@@ -602,6 +603,7 @@ final class SelectionOverlayController: NSObject {
             onDismiss: { viewModel.cancel() },
             minimizedSubtitle: { viewModel.providerSummary },
             minimizable: true,
+            onEscape: { viewModel.handleEscape() },
             reopen: { [weak self] in
                 viewModel.hasWork ? { self?.showAIPopup(viewModel, size: viewModel.didRun ? ActionPopupView.preferredSize : nil) } : nil
             }
@@ -663,12 +665,12 @@ final class SelectionOverlayController: NSObject {
     /// The standalone converter. The movie comes only from the file chooser (or a
     /// review fixture); nothing is executed or uploaded. `options` are the
     /// palette preview's draft; `chooseFile` opens the chooser at once.
-    func openVideoToGIF(preloading url: URL? = nil, options: GIFExportOptions? = nil, chooseFile: Bool = false) {
+    func openVideoToGIF(preloading url: URL? = nil, options: GIFExportOptions? = nil, chooseFile: Bool = false, keepsClip: Bool = false) {
         guard !isCaptureSurfaceActive else { NSSound.beep(); return }
         hideToolbar()
         let viewModel = VideoToGIFViewModel(options: options ?? settings.gifExportOptions)
         viewModel.onClose = { [weak self] in self?.hidePopup() }
-        if let url { viewModel.load(url) }
+        if let url { viewModel.load(url, clip: keepsClip ? options : nil) }
         let view = VideoToGIFView(viewModel: viewModel, onMinimize: { [weak self] in self?.minimizePopup() })
         present(
             view,
@@ -677,7 +679,14 @@ final class SelectionOverlayController: NSObject {
             minimizedIcon: "film.stack",
             minimizedTitle: "Video to GIF",
             onDismiss: { viewModel.close() },
-            minimizable: true
+            minimizable: true,
+            onSpace: { viewModel.player?.togglePlayback() },
+            reopen: { [weak self] in
+                // Only a movie still waiting to be converted is work to come back to.
+                guard let source = viewModel.sourceURL, viewModel.result == nil else { return nil }
+                let options = viewModel.options
+                return { self?.openVideoToGIF(preloading: source, options: options, keepsClip: true) }
+            }
         )
         if chooseFile, url == nil {
             // The chooser runs modally; let the popup finish presenting first.
@@ -839,6 +848,7 @@ final class SelectionOverlayController: NSObject {
         recordingCoordinator.showRecordingChooser(anchor: anchorRect)
         hidePopup(animated: false)
         captureOverlayController?.cancel()
+        returnAfterCapture = nil
         let controller = CaptureOverlayController(
             screenCaptureService: screenCaptureService,
             settings: settings,
@@ -862,9 +872,10 @@ final class SelectionOverlayController: NSObject {
                 self?.captureOverlayController = nil
                 self?.showRecordingError(message, anchorRect: anchorRect)
             },
-            onCancel: { [weak self] in
+            onCancel: { [weak self, weak controller] in
                 self?.captureOverlayController = nil
                 self?.recordingCoordinator.cancel()
+                self?.captureEnded(controller)
             }
         )
     }
@@ -977,6 +988,8 @@ final class SelectionOverlayController: NSObject {
             onDismiss: { viewModel.cancelGIFExport() },
             runExistingDismissAction: false,
             onClose: { viewModel.close() },
+            onSpace: { viewModel.player.togglePlayback() },
+            onCopy: { if viewModel.hasGIF { viewModel.copyGIFFile() } else { viewModel.copyFile() } },
             // The movie is still in the temporary folder: closing by accident must not lose it.
             reopen: { [weak self] in
                 viewModel.hasUnsavedMovie ? { self?.showRecordingReview(url: url, warning: warning, gif: viewModel.gifURL) } : nil
@@ -1060,6 +1073,7 @@ final class SelectionOverlayController: NSObject {
         }
         hidePopup(animated: false)
         captureOverlayController?.cancel()
+        returnAfterCapture = nil
         let controller = CaptureOverlayController(screenCaptureService: screenCaptureService, settings: settings, macOCRService: macOCRService)
         captureOverlayController = controller
         controller.onPick = { [weak self] document, area in
@@ -1073,7 +1087,10 @@ final class SelectionOverlayController: NSObject {
                 self?.captureOverlayController = nil
                 self?.showScreenshotError(message, anchorRect: nil)
             },
-            onCancel: { [weak self] in self?.captureOverlayController = nil }
+            onCancel: { [weak self, weak controller] in
+                self?.captureOverlayController = nil
+                self?.captureEnded(controller)
+            }
         )
     }
 
@@ -1133,6 +1150,7 @@ final class SelectionOverlayController: NSObject {
 #endif
         hidePopup(animated: false)
         captureOverlayController?.cancel()
+        returnAfterCapture = nil
         let controller = CaptureOverlayController(
             screenCaptureService: screenCaptureService,
             settings: settings,
@@ -1151,10 +1169,27 @@ final class SelectionOverlayController: NSObject {
                 self?.captureOverlayController = nil
                 self?.showScreenshotError(message, anchorRect: anchorRect)
             },
-            onCancel: { [weak self] in
+            onCancel: { [weak self, weak controller] in
                 self?.captureOverlayController = nil
+                self?.captureEnded(controller)
             }
         )
+    }
+
+    /// Starts a capture from a window that has to get out of the way, and brings it
+    /// back when the capture is given up before anything was picked.
+    func captureFromWindow(hide: () -> Void, show: @escaping () -> Void, start: () -> Void) {
+        guard WindowDialogPresenter.canStartCapture() else { return }
+        guard !isCaptureSurfaceActive else { NSSound.beep(); return }
+        hide()
+        start()
+        if captureOverlayController != nil { returnAfterCapture = show }
+    }
+
+    private func captureEnded(_ controller: CaptureOverlayController?) {
+        let back = returnAfterCapture
+        returnAfterCapture = nil
+        if controller?.didSelect == false { back?() }
     }
 
     private func showScreenshotChooser(anchorRect: CGRect?, initialMode: ScreenshotCaptureMode? = nil) {
@@ -1299,6 +1334,7 @@ final class SelectionOverlayController: NSObject {
                 self?.restorePopup()
                 viewModel.requestClose()
             },
+            onCopy: { viewModel.copyRenderedImage() },
             reopen: { [weak self] in
                 guard viewModel.hasUnsavedEdits, !viewModel.wasDiscarded else { return nil }
                 return {
@@ -2523,6 +2559,9 @@ final class SelectionOverlayController: NSObject {
         minimizedSubtitle: @escaping () -> String? = { nil },
         minimizable: Bool = false,
         onClose: (() -> Void)? = nil,
+        onEscape: (() -> Void)? = nil,
+        onSpace: (() -> Void)? = nil,
+        onCopy: (() -> Void)? = nil,
         reopen: @escaping () -> (() -> Void)? = { nil }
     ) {
         hidePopup(runDismissAction: runExistingDismissAction)
@@ -2548,6 +2587,9 @@ final class SelectionOverlayController: NSObject {
         panel.makeKeyAndOrderFront(nil)
         panel.onClose = { [weak self] in self?.popupCloseAction() }
         panel.onToggleMinimized = { [weak self] in self?.togglePopupMinimized() }
+        panel.onEscape = { [weak self] in if let onEscape { onEscape() } else { self?.popupCloseAction() } }
+        panel.onSpace = onSpace
+        panel.onCopy = onCopy
         popupPanel = panel
         popupReopen = reopen
         popupCanMinimize = minimizable
@@ -2628,6 +2670,9 @@ final class SelectionOverlayController: NSObject {
 
         panel.setFrame(NSRect(origin: origin, size: size), display: true, animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         panel.contentView = contentView
+        // A movie player's constraints were settled at the minimized size, and putting
+        // it back shrinks the window to that again.
+        if panel.frame.size != size { panel.setFrame(NSRect(origin: origin, size: size), display: true) }
         panel.makeKeyAndOrderFront(nil)
         if let responder = popupSavedFirstResponder { panel.makeFirstResponder(responder) }
         popupSavedFirstResponder = nil

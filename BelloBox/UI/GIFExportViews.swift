@@ -246,7 +246,8 @@ final class VideoToGIFViewModel: ObservableObject {
     }
 
     /// Uses a movie the caller already chose (review fixtures, tests).
-    func load(_ url: URL) {
+    /// `clip` brings back the start and end of a converter that was closed.
+    func load(_ url: URL, clip: GIFExportOptions? = nil) {
         guard !isConverting else { return }
         generation += 1
         let generation = generation
@@ -258,8 +259,8 @@ final class VideoToGIFViewModel: ObservableObject {
         showsResult = true
         errorMessage = nil
         statusMessage = nil
-        options.trimStart = 0
-        options.trimEnd = nil
+        options.trimStart = clip?.trimStart ?? 0
+        options.trimEnd = clip?.trimEnd
         let player = AVPlayer(url: url)
         player.actionAtItemEnd = .pause
         self.player = player
@@ -268,7 +269,7 @@ final class VideoToGIFViewModel: ObservableObject {
                 let info = try await GIFSourceInfo.load(url: url)
                 guard let self, !Task.isCancelled, self.generation == generation else { return }
                 self.sourceInfo = info
-                self.options.trimEnd = min(info.duration, GIFExportOptions.maxDuration)
+                if self.options.trimEnd == nil { self.options.trimEnd = min(info.duration, GIFExportOptions.maxDuration) }
             } catch {
                 guard let self, !Task.isCancelled, self.generation == generation else { return }
                 self.errorMessage = error.localizedDescription

@@ -337,10 +337,7 @@ struct TextToolsPopupView: View {
             ToolChoiceBar(selection: $viewModel.tokenProvider, choices: ProviderKind.allCases.map { ($0, $0.shortName) }, label: "Token provider")
 
             HStack(spacing: 6) {
-                TextField("model", text: modelBinding)
-                    .textFieldStyle(ToolTextFieldStyle())
-                    .font(.callout)
-                    .autocorrectionDisabled()
+                ToolField("model", text: modelBinding, label: "Token model")
                 Menu {
                     ForEach(presetModels, id: \.self) { name in
                         Button(name) { setModel(name) }

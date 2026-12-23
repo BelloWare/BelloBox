@@ -27,6 +27,7 @@ final class ScreenshotOverlayEditorController {
         var targetWindow: ScreenshotOverlayEditorWindow?
         for screen in NSScreen.screens {
             let window = ScreenshotOverlayEditorWindow(screen: screen)
+            window.onCopy = { [weak viewModel] in viewModel?.copyRenderedImage() }
             if screen == targetScreen {
                 let view = ScreenshotOverlayEditorView(
                     viewModel: viewModel,
@@ -96,7 +97,7 @@ final class ScreenshotOverlayEditorController {
     }
 }
 
-private final class ScreenshotOverlayEditorWindow: NSPanel {
+private final class ScreenshotOverlayEditorWindow: CopyingPanel {
     init(screen: NSScreen) {
         // This editor must activate so local Esc handling and inline text fields
         // receive keyboard events while the full-screen overlay is open.

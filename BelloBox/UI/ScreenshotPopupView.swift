@@ -1124,7 +1124,7 @@ struct ScreenshotPopupView: View {
         Button("Copy Image") { viewModel.copyRenderedImage() }
             .buttonStyle(SecondaryButtonStyle())
             .keyboardShortcut("c", modifiers: [.command, .shift])
-            .help("Copy image (⇧⌘C)")
+            .help("Copy image (⌘C)")
         Button("Save PNG…") { viewModel.saveRenderedImage() }
             .buttonStyle(SecondaryButtonStyle())
             .keyboardShortcut("s", modifiers: .command)

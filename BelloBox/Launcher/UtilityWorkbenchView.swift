@@ -11,7 +11,8 @@ struct UtilityWorkbenchView: View {
     private var shownResult: WorkbenchResult? {
         model.result ?? (model.busy && !model.sending && model.command != .http ? lastResult : nil)
     }
-    @FocusState private var focusedEditor: String?
+    /// The parameter just added: its name gets the cursor.
+    @State private var addedParameter: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,9 +54,6 @@ struct UtilityWorkbenchView: View {
             .onChange(of: model.result?.id) { _ in
                 if let result = model.result { lastResult = result }
             }
-            .task(id: model.command) {
-                if model.command == .regex { focusedEditor = "Regular expression" }
-            }
     }
 
     @ViewBuilder private var controls: some View {
@@ -73,8 +71,7 @@ struct UtilityWorkbenchView: View {
         case .regex:
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    TextField("Pattern, for example [A-Z]+-\\d+", text: $model.regexPattern).textFieldStyle(ToolTextFieldStyle()).font(.system(.body, design: .monospaced)).accessibilityLabel("Regular expression")
-                        .focused($focusedEditor, equals: "Regular expression")
+                    ToolField("Pattern, for example [A-Z]+-\\d+", text: $model.regexPattern, label: "Regular expression", monospaced: true, takesFocus: true)
                     CommonPatternMenu(pattern: Binding(get: { model.regexPattern }, set: { pattern in model.edit("Pattern") { model.regexPattern = pattern } })).toolMenuButton()
                 }
                 HStack {
@@ -85,7 +82,7 @@ struct UtilityWorkbenchView: View {
                 }
                 ToolChoiceBar(selection: $model.regexOutput, choices: ["Matches", "Extract", "Replace"].map { ($0, $0) }, label: "Regex output")
                 if model.regexOutput == "Replace" {
-                    TextField("Replacement ($1, $2… for groups)", text: $model.replacement).textFieldStyle(ToolTextFieldStyle())
+                    ToolField("Replacement ($1, $2… for groups)", text: $model.replacement)
                 }
             }
         case .time:
@@ -129,10 +126,10 @@ struct UtilityWorkbenchView: View {
     private var zonePicker: some View {
         HStack {
             Text("Time zone").font(.caption).foregroundStyle(BoxTheme.secondaryText)
-            TextField("Asia/Singapore", text: $model.zoneID).textFieldStyle(ToolTextFieldStyle()).accessibilityLabel("Time zone")
+            ToolField("Asia/Singapore", text: $model.zoneID, label: "Time zone")
             Menu("Choose") {
-                Button("My time zone") { model.zoneID = TimeZone.current.identifier }
-                ForEach(["UTC", "Asia/Singapore", "Asia/Tokyo", "Europe/London", "America/New_York", "America/Los_Angeles"], id: \.self) { zone in Button(zone) { model.zoneID = zone } }
+                Button("My time zone") { model.edit("Time Zone") { model.zoneID = TimeZone.current.identifier } }
+                ForEach(["UTC", "Asia/Singapore", "Asia/Tokyo", "Europe/London", "America/New_York", "America/Los_Angeles"], id: \.self) { zone in Button(zone) { model.edit("Time Zone") { model.zoneID = zone } } }
             }.toolMenuButton()
         }
     }
@@ -159,7 +156,7 @@ struct UtilityWorkbenchView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     inputLabel(model.command == .snippets ? "Template" : model.command == .http ? "Import cURL or URL" : "Input", second: false)
                     editor(model.command == .snippets ? "Snippet template" : "Utility input", text: $model.input, height: inputHeight)
-                    if model.command == .time { TextField("Optional second timestamp to compare", text: $model.secondInput).textFieldStyle(ToolTextFieldStyle()) }
+                    if model.command == .time { ToolField("Optional second timestamp to compare", text: $model.secondInput) }
                 }
             }
         }
@@ -206,7 +203,7 @@ struct UtilityWorkbenchView: View {
                 ForEach(model.customFields, id: \.self) { field in
                     HStack {
                         Text(field).frame(width: 130, alignment: .leading)
-                        TextField("Value", text: Binding(get: { model.snippetValues[field] ?? "" }, set: { model.snippetValues[field] = $0 })).textFieldStyle(ToolTextFieldStyle())
+                        ToolField("Value", text: Binding(get: { model.snippetValues[field] ?? "" }, set: { model.snippetValues[field] = $0 }), label: field)
                     }
                 }
             }
@@ -302,17 +299,17 @@ struct UtilityWorkbenchView: View {
                 HStack {
                     ToolMenuPicker("Scheme", value: model.urlDraft?.scheme ?? "https", selection: Binding(get: { model.urlDraft?.scheme ?? "https" }, set: { model.urlDraft?.scheme = $0 })) { Text("https").tag("https"); Text("http").tag("http") }.frame(width: 135)
                     Text("Host").font(.caption).foregroundStyle(BoxTheme.secondaryText)
-                    TextField("example.com", text: Binding(get: { model.urlDraft?.host ?? "" }, set: { model.urlDraft?.host = $0 })).textFieldStyle(ToolTextFieldStyle())
+                    ToolField("example.com", text: Binding(get: { model.urlDraft?.host ?? "" }, set: { model.urlDraft?.host = $0 }), label: "Host")
                     Text("Port").font(.caption).foregroundStyle(BoxTheme.secondaryText)
-                    TextField("Default", text: Binding(get: { model.urlDraft?.port ?? "" }, set: { model.urlDraft?.port = $0 })).textFieldStyle(ToolTextFieldStyle()).frame(width: 80)
+                    ToolField("Default", text: Binding(get: { model.urlDraft?.port ?? "" }, set: { model.urlDraft?.port = $0 }), label: "Port").frame(width: 80)
                 }
                 HStack {
                     Text("Path").font(.caption).foregroundStyle(BoxTheme.secondaryText).frame(width: 55, alignment: .leading)
-                    TextField("/", text: Binding(get: { model.urlDraft?.path ?? "" }, set: { model.urlDraft?.path = $0 })).textFieldStyle(ToolTextFieldStyle())
+                    ToolField("/", text: Binding(get: { model.urlDraft?.path ?? "" }, set: { model.urlDraft?.path = $0 }), label: "Path")
                 }
                 HStack {
                     Text("Fragment").font(.caption).foregroundStyle(BoxTheme.secondaryText).frame(width: 55, alignment: .leading)
-                    TextField("Optional", text: Binding(get: { model.urlDraft?.fragment ?? "" }, set: { model.urlDraft?.fragment = $0 })).textFieldStyle(ToolTextFieldStyle())
+                    ToolField("Optional", text: Binding(get: { model.urlDraft?.fragment ?? "" }, set: { model.urlDraft?.fragment = $0 }), label: "Fragment")
                 }
                 HStack {
                     Text("Query parameters · \((model.urlDraft?.parameters.count ?? 0).formatted())").font(.caption.weight(.semibold)).foregroundStyle(BoxTheme.secondaryText)
@@ -326,8 +323,8 @@ struct UtilityWorkbenchView: View {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(model.urlDraft?.parameters ?? []) { parameter in
                         HStack {
-                            TextField("Name", text: parameterBinding(parameter.id, name: true)).textFieldStyle(ToolTextFieldStyle())
-                            TextField("Value", text: parameterBinding(parameter.id, name: false)).textFieldStyle(ToolTextFieldStyle())
+                            ToolField("Name", text: parameterBinding(parameter.id, name: true), label: "Parameter name", takesFocus: addedParameter == parameter.id)
+                            ToolField("Value", text: parameterBinding(parameter.id, name: false), label: "Parameter value")
                             Toggle("=", isOn: Binding(get: { model.urlDraft?.parameters.first(where: { $0.id == parameter.id })?.hasValue ?? true }, set: { value in
                                 if let i = model.urlDraft?.parameters.firstIndex(where: { $0.id == parameter.id }) { model.urlDraft?.parameters[i].hasValue = value }
                             })).help("Include an equals sign; turn off for a flag parameter")
@@ -336,11 +333,16 @@ struct UtilityWorkbenchView: View {
                     }
                 }
                 HStack {
-                    Button("Add Parameter") { model.edit("Add Parameter") { model.urlDraft?.parameters.append(URLParameter(name: "", value: "")) } }.buttonStyle(SecondaryButtonStyle())
+                    Button("Add Parameter", action: addParameter).buttonStyle(SecondaryButtonStyle())
                     Spacer()
                 }
             }
         }
+    }
+    private func addParameter() {
+        let parameter = URLParameter(name: "", value: "")
+        addedParameter = parameter.id
+        model.edit("Add Parameter") { model.urlDraft?.parameters.append(parameter) }
     }
     private func parameterBinding(_ id: UUID, name: Bool) -> Binding<String> {
         Binding(get: {
@@ -362,8 +364,8 @@ struct UtilityWorkbenchView: View {
                 ToolMenuPicker("Method", value: model.request.method, selection: $model.request.method) {
                     ForEach(Array(Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", model.request.method])).sorted(), id: \.self) { Text($0) }
                 }.frame(width: 140)
-                TextField("https://example.com", text: $model.request.url).textFieldStyle(ToolTextFieldStyle()).accessibilityLabel("Request URL")
-                Button("Send", action: model.sendRequest).buttonStyle(PrimaryButtonStyle()).disabled(model.busy || model.request.url.isEmpty).help("Send request (⌘Return)")
+                ToolField("https://example.com", text: $model.request.url, label: "Request URL", onSubmit: { if model.canSend { model.sendRequest() } })
+                Button("Send", action: model.sendRequest).buttonStyle(PrimaryButtonStyle()).disabled(!model.canSend).help("Send request (Return in the address, or ⌘Return)")
             }
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) { Text("Headers · one per line").font(.caption).foregroundStyle(BoxTheme.secondaryText); editor("Request headers", text: $model.request.headers, height: requestHeight) }
@@ -380,9 +382,9 @@ struct UtilityWorkbenchView: View {
         VStack(alignment: .leading, spacing: 10) {
             SnippetLibraryMenu(store: model.snippets, onSelect: model.loadSnippet)
             HStack {
-                TextField("Snippet name", text: $model.snippetName).textFieldStyle(ToolTextFieldStyle())
+                ToolField("Snippet name", text: $model.snippetName, onSubmit: { if model.canSaveSnippet { model.saveSnippet() } })
                 Button("New", action: model.newSnippet).buttonStyle(SecondaryButtonStyle())
-                Button("Save Snippet", action: model.saveSnippet).buttonStyle(PrimaryButtonStyle()).disabled(model.snippetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.input.isEmpty)
+                Button("Save Snippet", action: model.saveSnippet).buttonStyle(PrimaryButtonStyle()).disabled(!model.canSaveSnippet).keyboardShortcut("s", modifiers: .command).help("Save this snippet (⌘S)")
                 if model.snippetID != nil { Button("Delete…") { showDeleteSnippet = true }.buttonStyle(SecondaryButtonStyle()) }
             }
             Text("Use {{name}} for a field, or {{selection}}, {{date}}, {{timestamp}}, and {{uuid}}. Fill fields below and copy or replace with the preview.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
@@ -461,7 +463,7 @@ private struct SnippetLibraryMenu: View {
     @State private var query = ""
     var body: some View {
         HStack {
-            TextField("Find a saved snippet…", text: $query).textFieldStyle(ToolTextFieldStyle())
+            ToolField("Find a saved snippet…", text: $query)
             Menu("Saved Snippets (\(store.snippets.count))") {
                 ForEach(store.snippets.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { snippet in
                     Button(snippet.name) { onSelect(snippet) }

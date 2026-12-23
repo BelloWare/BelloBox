@@ -258,6 +258,8 @@ final class UtilityWorkbenchModel: ObservableObject {
         NSPasteboard.general.clearContents()
         message = NSPasteboard.general.setString(request.curlCommand(), forType: .string) ? "Copied the cURL command." : "Could not copy."
     }
+    var canSend: Bool { !busy && !request.url.isEmpty }
+    var canSaveSnippet: Bool { !snippetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !input.isEmpty }
     func sendRequest() {
         task?.cancel(); runID = UUID()
         let id = runID, draft = request

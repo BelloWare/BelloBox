@@ -135,7 +135,7 @@ struct AdditionalUtilityEditor: View {
         else {
             LauncherSearchField(text: text, onMove: { _ in }, onSubmit: {}, onEscape: onEscape, onReady: { _ in },
                                 placeholder: placeholder, accessibilityID: "utilityField_" + label,
-                                accessibilityLabel: label, fontSize: 13, focusesWhenAttached: label == mainLabel,
+                                accessibilityLabel: label, fontSize: 13, focusesWhenAttached: label == mainLabel, sharesUndo: true,
                                 monospaced: true, consumesVerticalArrows: false)
                 .frame(height: 22).padding(8).toolSurface(.input, cornerRadius: 8)
         }

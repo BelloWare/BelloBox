@@ -432,6 +432,7 @@ struct LauncherURLParameterList: View {
     /// Names one undoable change.
     var edit: (String, () -> Void) -> Void = { $1() }
     static let compactLimit = 100
+    @State private var addedParameter: UUID?
 
     private var shown: ArraySlice<URLParameter> { draft.parameters.prefix(Self.compactLimit) }
     private var hiddenCount: Int { max(0, draft.parameters.count - Self.compactLimit) }
@@ -452,16 +453,21 @@ struct LauncherURLParameterList: View {
                             .accessibilityIdentifier("launcherPreviewURLOpenAll")
                     }
                 }
-                Button { edit("Add Parameter") { draft.parameters.append(URLParameter(name: "", value: "")) } } label: { Label("Add parameter", systemImage: "plus") }
+                Button { addParameter() } label: { Label("Add parameter", systemImage: "plus") }
                     .buttonStyle(LauncherChipButtonStyle())
                     .disabled(hiddenCount > 0)
                     .help(hiddenCount > 0 ? "Add parameters in the full tool" : "Add a query parameter")
             }.padding(6)
         }
     }
+    private func addParameter() {
+        let parameter = URLParameter(name: "", value: "")
+        addedParameter = parameter.id
+        edit("Add Parameter") { draft.parameters.append(parameter) }
+    }
     private func row(_ parameter: URLParameter) -> some View {
         HStack(spacing: 5) {
-            LauncherPreviewField(text: binding(parameter.id, \.name), placeholder: "name", label: "Parameter name", onEscape: onEscape)
+            LauncherPreviewField(text: binding(parameter.id, \.name), placeholder: "name", label: "Parameter name", takesFocus: addedParameter == parameter.id, onEscape: onEscape)
             Toggle("=", isOn: Binding(get: { draft.parameters.first(where: { $0.id == parameter.id })?.hasValue ?? true },
                                       set: { value in if let i = draft.parameters.firstIndex(where: { $0.id == parameter.id }) { draft.parameters[i].hasValue = value } }))
                 .toggleStyle(.checkbox).controlSize(.mini).previewCaption().help("Include an equals sign; off makes a flag parameter")

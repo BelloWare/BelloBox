@@ -301,19 +301,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onOpenSettings: { [weak self] in self?.showSettings() },
             onOpenGuide: { [weak self] in self?.showOnboarding() },
             onOpenLauncher: { [weak self] in self?.overlay?.openLauncher() },
-            onCapture: { [weak self] in self?.mainWindow.hide(); self?.overlay?.triggerScreenshotCapture() },
-            onScrollCapture: { [weak self] in self?.mainWindow.hide(); self?.overlay?.triggerScrollingScreenshotCapture() },
-            onRecord: { [weak self] in self?.mainWindow.hide(); self?.overlay?.triggerRecording() },
+            onCapture: { [weak self] in self?.captureFromHome { $0.triggerScreenshotCapture() } },
+            onScrollCapture: { [weak self] in self?.captureFromHome { $0.triggerScrollingScreenshotCapture() } },
+            onRecord: { [weak self] in self?.captureFromHome { $0.triggerRecording() } },
             onOpenQR: { [weak self] in self?.overlay?.openBlankQR() },
             onOpenTextTools: { [weak self] in self?.overlay?.openBlankTextTools() },
             onOpenWorldClock: { [weak self] in self?.showWorldClock() },
             onCheckForUpdates: { [weak self] in self?.checkForUpdates() },
             onOpenTool: { [weak self] command in
                 guard command == .screenText else { self?.overlay?.openLauncher(command: command); return }
-                self?.mainWindow.hide()
-                self?.overlay?.triggerScreenText(snapshotDelay: 0.2)
+                self?.captureFromHome { $0.triggerScreenText(snapshotDelay: 0.2) }
             }
         )
+    }
+
+    private func captureFromHome(_ start: (SelectionOverlayController) -> Void) {
+        guard let overlay else { return }
+        overlay.captureFromWindow(hide: mainWindow.hide, show: { [weak self] in self?.mainWindow.unhide() }) { start(overlay) }
     }
 
     func showOnboarding() {

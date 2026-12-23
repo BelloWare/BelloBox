@@ -314,6 +314,7 @@ struct OnboardingView: View {
         HStack {
             if step > 0 {
                 Button("Back") { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) { step -= 1 } }
+                    .keyboardShortcut("[", modifiers: .command)
             }
             if step < stepCount - 1 {
                 Button("Skip") { onFinish() }

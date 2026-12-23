@@ -307,6 +307,7 @@ final class CaptureOverlayController {
             let window = CaptureOverlayWindow(screen: screen)
             window.setFrame(screen.frame, display: true)
             window.onEscape = { [weak self] in self?.handleEscape() }
+            window.onCopy = { [weak self] in self?.activeScreenshotViewModel?.copyRenderedImage() }
             let overlayView = CaptureOverlayView(
                 screen: screen,
                 snapshot: snapshot,
@@ -464,8 +465,12 @@ final class CaptureOverlayController {
         cancel()
     }
 
+    /// Whether anything was picked; Escape before that means the capture never happened.
+    private(set) var didSelect = false
+
     private func handle(selection: CaptureSelection, in selectedView: CaptureOverlayView) {
         guard let purpose else { return }
+        didSelect = true
         selectedView.window?.makeKeyAndOrderFront(nil)
         logDiagnostics("selection.lock", ["selection=\(Self.describe(selection))"])
 
@@ -1150,7 +1155,7 @@ final class CaptureOverlayController {
 #endif
 }
 
-private final class CaptureOverlayWindow: NSPanel {
+private final class CaptureOverlayWindow: CopyingPanel {
 #if DEBUG
     private(set) var debugOrderOutCount = 0
     override func orderOut(_ sender: Any?) {

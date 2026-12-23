@@ -34,6 +34,7 @@ final class WorldClockWindowController: NSObject, NSWindowDelegate {
         panel.setFrameAutosaveName("BelloBoxWorldClockWindow")
         AppWindowChrome.place(panel, on: Self.hasSavedFrame ? panel.screen : nil, centered: !Self.hasSavedFrame)
 
+        viewModel.undoManager = { [weak panel] in panel?.undoManager }
         self.viewModel = viewModel
         self.panel = panel
 

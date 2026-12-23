@@ -891,3 +891,16 @@ final class AppSettings: ObservableObject {
         }
     }
 }
+
+extension AppSettings {
+    /// A button replaced something typed (Default, Reset, a picked model): ⌘Z brings it back.
+    @MainActor func replace<Value>(_ path: ReferenceWritableKeyPath<AppSettings, Value>, with value: Value, name: String, undo: UndoManager?) {
+        if let window = NSApp?.keyWindow, window.undoManager === undo { NativeTextInputs.commitTyping(in: window) }
+        let old = self[keyPath: path]
+        self[keyPath: path] = value
+        undo?.registerUndo(withTarget: self) { settings in
+            MainActor.assumeIsolated { settings.replace(path, with: old, name: name, undo: undo) }
+        }
+        undo?.setActionName(name)
+    }
+}

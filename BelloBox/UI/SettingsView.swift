@@ -15,6 +15,7 @@ struct SettingsView: View {
     }
 
     @State private var selectedCategory: SettingsCategory = .general
+    @Environment(\.undoManager) private var undoManager
     @State private var accessibilityTrusted = AccessibilityService.isTrusted
     @State private var screenRecordingTrusted = ScreenCapturePermission.isTrusted
     @State private var microphonePermission = MicrophonePermission.status()
@@ -72,8 +73,10 @@ struct SettingsView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 22)
 
-            ForEach(SettingsCategory.allCases) { category in
+            ForEach(Array(SettingsCategory.allCases.enumerated()), id: \.element) { index, category in
                 sidebarButton(category)
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                    .help("\(category.explanation) (⌘\(index + 1))")
             }
 
             Spacer()
@@ -91,7 +94,7 @@ struct SettingsView: View {
             }
         }.buttonStyle(SidebarItemStyle(selected: selectedCategory == category))
             .accessibilityValue(selectedCategory == category ? "Selected" : "Not selected")
-            .help(category.explanation).padding(.horizontal, 10)
+            .padding(.horizontal, 10)
     }
 
     private var header: some View {
@@ -182,8 +185,8 @@ struct SettingsView: View {
             }
             settingsSection("Live Transcribe", subtitle: "Uses the OpenAI-compatible base URL and key, even when chat uses another provider. The gateway must accept Realtime WebSockets.", systemImage: "waveform") {
                 LabeledContent("Speech model") {
-                    TextField("gpt-live-transcribe", text: $settings.transcriptionModel).textFieldStyle(ToolTextFieldStyle())
-                    Button("Reset") { settings.transcriptionModel = "gpt-live-transcribe" }.buttonStyle(SecondaryButtonStyle())
+                    ToolField("gpt-live-transcribe", text: $settings.transcriptionModel, label: "Speech model")
+                    Button("Reset") { settings.replace(\.transcriptionModel, with: "gpt-live-transcribe", name: "Reset Speech Model", undo: undoManager) }.buttonStyle(SecondaryButtonStyle())
                 }
                 CaptionDelayPicker(delay: $settings.captionDelay).disabled(!settings.transcriptionModel.contains("gpt-live-transcribe"))
                 TranscriptionProbe(settings: settings)

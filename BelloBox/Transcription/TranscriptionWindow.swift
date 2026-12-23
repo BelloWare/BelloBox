@@ -265,8 +265,8 @@ struct TranscriptionView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(session.transcript, forType: .string)
                     session.notice = "Transcript copied"
-                }.disabled(session.segments.isEmpty)
-                Button("Save TXT") { onSave(false) }.disabled(session.segments.isEmpty)
+                }.disabled(session.segments.isEmpty).keyboardShortcut("c", modifiers: [.command, .shift]).help("Copy the transcript (⇧⌘C)")
+                Button("Save TXT") { onSave(false) }.disabled(session.segments.isEmpty).keyboardShortcut("s", modifiers: .command).help("Save the transcript (⌘S)")
             } else {
                 Text("Microphone only").foregroundStyle(BoxTheme.secondaryText)
             }
@@ -274,17 +274,21 @@ struct TranscriptionView: View {
             switch session.phase {
             case .preparing, .finishing:
                 ProgressView().controlSize(.small)
-                Button("Cancel") { session.stop() }
+                Button("Cancel") { session.stop() }.keyboardShortcut(".", modifiers: .command)
             case .live, .paused:
                 Button(session.phase == .paused ? "Resume" : "Pause") { session.pauseOrResume() }
+                    .keyboardShortcut("p", modifiers: .command).help(session.phase == .paused ? "Resume (⌘P)" : "Pause (⌘P)")
                 Button("Stop") { session.stop() }.buttonStyle(PrimaryButtonStyle())
+                    .keyboardShortcut(".", modifiers: .command).help("Stop and finish the transcript (⌘.)")
             case .complete where !setup, .failed where !setup:
-                Button("New Session", action: onNew)
+                Button("New Session", action: onNew).keyboardShortcut("n", modifiers: .command)
                 if session.canRetry {
                     Button("Retry Unfinished") { session.start(settings: settings) }.buttonStyle(PrimaryButtonStyle())
                 }
             default:
                 Button("Start Transcribing") { session.start(settings: settings) }.buttonStyle(PrimaryButtonStyle())
+                    // Not plain Return: a held key from the palette must never open the microphone.
+                    .keyboardShortcut(.return, modifiers: .command).help("Start transcribing (⌘Return)")
             }
         }.buttonStyle(SecondaryButtonStyle())
     }

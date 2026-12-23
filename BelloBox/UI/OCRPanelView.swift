@@ -88,7 +88,7 @@ struct OCRPanelView: View {
                 ToolChoiceBar(selection: $viewModel.activeDisplayMode, choices: OCRDisplayMode.allCases.map { ($0, $0.label) }, label: "OCR display", compact: true)
             }
 
-            ScrollView {
+            Group {
                 if displayText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Label(viewModel.result == nil ? "Read text from this image" : "No text found", systemImage: "text.viewfinder")
@@ -99,16 +99,11 @@ struct OCRPanelView: View {
                             .font(.caption)
                             .foregroundStyle(BoxTheme.secondaryText)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(10)
                 } else {
-                    Text(displayText)
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .accessibilityLabel("Recognized text")
-                        .accessibilityValue(displayText)
+                    // Native: ⌘A, ⌘C and ⌘F work in the recognized text.
+                    LauncherOutputText(text: displayText, label: "Recognized text", fontSize: 11)
                 }
             }
             .background(RoundedRectangle(cornerRadius: 8).fill(.primary.opacity(0.05)))

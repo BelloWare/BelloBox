@@ -91,7 +91,7 @@ private final class FloatingTooltipBackgroundView: NSView {
 
 /// The interactive popup. It can become key so the user can type a custom
 /// instruction without pulling focus away from the app containing the selection.
-final class PopupPanel: NSPanel {
+final class PopupPanel: CopyingPanel {
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
@@ -114,6 +114,16 @@ final class PopupPanel: NSPanel {
     /// The header's × and Minimize, from the keyboard.
     var onClose: () -> Void = {}
     var onToggleMinimized: () -> Void = {}
+    /// Escape that no field or control wanted.
+    var onEscape: () -> Void = {}
+    /// Space that nothing else wanted: play or pause.
+    var onSpace: (() -> Void)?
+
+    override func cancelOperation(_ sender: Any?) { onEscape() }
+
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " ", !event.isARepeat, let onSpace { onSpace() } else { super.keyDown(with: event) }
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard isKeyWindow, attachedSheet == nil, (firstResponder as? NSTextView)?.hasMarkedText() != true else {
@@ -203,5 +213,17 @@ enum ScreenPlacement {
         x = min(max(x, minX), maxX)
         y = min(max(y, minY), maxY)
         return CGPoint(x: x, y: y)
+    }
+}
+
+/// ⌘C copies what the window is about (the screenshot, the movie) when no text is
+/// selected: text views come first in the responder chain, the window last.
+class CopyingPanel: NSPanel {
+    var onCopy: (() -> Void)?
+
+    @objc func copy(_ sender: Any?) { onCopy?() }
+
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action == #selector(copy(_:)) ? onCopy != nil : super.validateMenuItem(item)
     }
 }

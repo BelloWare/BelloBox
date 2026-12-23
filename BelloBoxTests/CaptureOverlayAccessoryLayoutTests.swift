@@ -44,6 +44,16 @@ final class CaptureOverlayAccessoryLayoutTests: XCTestCase {
         wait(for: [cancelled], timeout: 1)
     }
 
+    func testEscapeBeforePickingIsAnAbandonedCapture() throws {
+        let controller = makeController()
+        defer { controller.cancel() }
+        var pickedWhenCancelled: Bool?
+        controller.beginScreenshotForTesting(snapshots: [try snapshotForMainScreen()], onError: { XCTFail($0) },
+                                             onCancel: { pickedWhenCancelled = controller.didSelect })
+        controller.debugOverlayWindows.first?.cancelOperation(nil)
+        XCTAssertEqual(pickedWhenCancelled, false, "Home comes back only when nothing was picked")
+    }
+
     func testCaptureOverlayCanStartWithoutDisplaySnapshots() {
         let controller = makeController()
         defer { controller.cancel() }

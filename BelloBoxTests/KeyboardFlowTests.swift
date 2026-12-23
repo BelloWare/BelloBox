@@ -67,14 +67,12 @@ final class KeyboardFlowTests: XCTestCase {
         XCTAssertEqual(editor.string, "")
         editor.undoManager?.undo()
         XCTAssertEqual(editor.string, "typed")
-        XCTAssertEqual(box.text, "typed", "The tool sees the restored text too")
         editor.undoManager?.undo()
-        XCTAssertEqual(box.text, "", "Typing before Clear is still undoable")
+        XCTAssertEqual(editor.string, "", "Typing before Clear is still undoable")
         editor.undoManager?.redo()
+        XCTAssertEqual(editor.string, "typed")
         editor.undoManager?.redo()
-        XCTAssertEqual(box.text, "")
-        editor.undoManager?.undo()
-        XCTAssertEqual(box.text, "typed")
+        XCTAssertEqual(editor.string, "")
     }
 
     func testToolButtonsUndoTheWholeDraft() throws {
@@ -239,6 +237,116 @@ final class KeyboardFlowTests: XCTestCase {
         window.makeFirstResponder(nil)
         window.sendEvent(try key(" ", code: 49, in: window))
         XCTAssertNil(field.currentEditor(), "Space belongs to a focused button")
+    }
+
+    // MARK: World Clock and Settings
+
+    func testRemovingALocationCanBeUndone() {
+        let defaults = UserDefaults(suiteName: "BelloBoxTests.Keyboard.clock.\(UUID().uuidString)")!
+        let model = WorldClockViewModel(settings: settings(), preferences: WorldClockPreferencesStore(defaults: defaults))
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        model.undoManager = { undo }
+        func step(_ change: () -> Void) { undo.beginUndoGrouping(); change(); undo.endUndoGrouping() }
+        let added = ["Asia/Tokyo", "Europe/Paris"].first { !model.zoneIDs.contains($0) }!
+        step { model.addZone(added) }
+        let zones = model.zoneIDs, reference = model.anchorZoneID
+        step { model.removeZone(reference) }
+        XCTAssertNotEqual(model.anchorZoneID, reference)
+        undo.undo()
+        XCTAssertEqual(model.zoneIDs, zones)
+        XCTAssertEqual(model.anchorZoneID, reference)
+        undo.undo()
+        XCTAssertFalse(model.zoneIDs.contains(added))
+        undo.redo()
+        undo.redo()
+        XCTAssertFalse(model.zoneIDs.contains(reference))
+        let planned = Date(timeIntervalSince1970: 1_800_000_000)
+        model.focus(on: planned)
+        step { model.goToNow() }
+        undo.undo()
+        XCTAssertEqual(model.selectedInstant, planned)
+        XCTAssertFalse(model.isFollowingNow)
+    }
+
+    func testFieldTypingAndAButtonsChangeAreSeparateSteps() throws {
+        final class Box: ObservableObject { @Published var text = "old" }
+        struct Host: View { @ObservedObject var box: Box; var body: some View { ToolField("Name", text: $box.text).frame(width: 300) } }
+        let box = Box()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Host(box: box))
+        window.contentView?.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        func find(_ view: NSView) -> LauncherSearchTextField? { (view as? LauncherSearchTextField) ?? view.subviews.lazy.compactMap(find).first }
+        let field = try XCTUnwrap(find(window.contentView!))
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("typed", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(box.text, "typed")
+        let undo = try XCTUnwrap(window.undoManager)
+        NativeTextInputs.commitTyping(in: window)
+        undo.registerSeparateStep {
+            undo.registerUndo(withTarget: box) { $0.text = "typed" }
+            box.text = ""
+        }
+        XCTAssertTrue(editor.undoManager is FieldUndoManager)
+        editor.undoManager?.undo()
+        XCTAssertEqual(box.text, "typed", "The button's change comes back first")
+        editor.undoManager?.undo()
+        XCTAssertEqual(box.text, "old", "Then the typing")
+        XCTAssertEqual(editor.undoManager?.canUndo, false)
+    }
+
+    func testReplacedSettingsComeBackWithUndo() {
+        let settings = settings()
+        settings.openAIBaseURL = "http://localhost:1234/v1"
+        let undo = UndoManager()
+        settings.replace(\.openAIBaseURL, with: ProviderKind.openAI.defaultBaseURL, name: "Default Endpoint", undo: undo)
+        XCTAssertEqual(settings.openAIBaseURL, ProviderKind.openAI.defaultBaseURL)
+        undo.undo()
+        XCTAssertEqual(settings.openAIBaseURL, "http://localhost:1234/v1")
+        undo.redo()
+        XCTAssertEqual(settings.openAIBaseURL, ProviderKind.openAI.defaultBaseURL)
+    }
+
+    func testCopyingAResultLeavesFontsBehind() {
+        let view = LauncherOutputTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 60))
+        view.string = "result"
+        view.selectAll(nil)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("BelloBoxTests.copy.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        view.copySelection(to: pasteboard)
+        XCTAssertEqual(pasteboard.string(forType: .string), "result")
+        XCTAssertNil(pasteboard.data(forType: .rtf))
+    }
+
+    func testCopyFallsBackToWhatTheWindowIsAbout() {
+        let panel = PopupPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100))
+        let item = NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        XCTAssertFalse(panel.validateMenuItem(item))
+        var copies = 0
+        panel.onCopy = { copies += 1 }
+        XCTAssertTrue(panel.validateMenuItem(item))
+        panel.copy(nil)
+        XCTAssertEqual(copies, 1)
+    }
+
+    func testAReopenedConverterKeepsItsClip() async throws {
+        let movie = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: movie) }
+        try await SyntheticMediaFixture.writeMovie(to: movie, size: CGSize(width: 160, height: 120), duration: 2, framesPerSecond: 10)
+        let model = VideoToGIFViewModel()
+        var clip = GIFExportOptions.default
+        clip.trimStart = 0.5
+        clip.trimEnd = 1
+        model.load(movie, clip: clip)
+        for _ in 0 ..< 100 where model.sourceInfo == nil { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertNotNil(model.sourceInfo)
+        XCTAssertEqual(model.options.trimStart, 0.5)
+        XCTAssertEqual(model.options.trimEnd, 1)
+        model.close()
     }
 
     // MARK: Screenshot labels

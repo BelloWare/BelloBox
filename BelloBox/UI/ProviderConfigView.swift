@@ -6,6 +6,7 @@ import SwiftUI
 /// "say hi" connection test. Handles OpenAI, Anthropic, and Codex app-server.
 struct ProviderConfigView: View {
     @ObservedObject var settings: AppSettings
+    @Environment(\.undoManager) private var undoManager
 
     @State private var models: [String] = []
     @State private var isLoadingModels = false
@@ -73,9 +74,7 @@ struct ProviderConfigView: View {
         VStack(alignment: .leading, spacing: 8) {
             labeledField("Endpoint") {
                 HStack {
-                    TextField("Base URL", text: endpointBinding)
-                        .textFieldStyle(ToolTextFieldStyle())
-                        .autocorrectionDisabled()
+                    ToolField("Base URL", text: endpointBinding)
                     Button("Default") { resetEndpoint() }
                 }
             }
@@ -89,9 +88,7 @@ struct ProviderConfigView: View {
     private var codexFields: some View {
         labeledField("Codex command (optional)") {
             HStack {
-                TextField("codex (from your shell PATH)", text: $settings.codexPath)
-                    .textFieldStyle(ToolTextFieldStyle())
-                    .autocorrectionDisabled()
+                ToolField("codex (from your shell PATH)", text: $settings.codexPath)
                 Button("Detect") { Task { await settings.detectCodexPath() } }
                     .help("Fill in the full path to your codex binary")
             }
@@ -108,9 +105,7 @@ struct ProviderConfigView: View {
         VStack(alignment: .leading, spacing: 6) {
             labeledField("Model") {
                 HStack(spacing: 6) {
-                    TextField(modelPlaceholder, text: modelBinding)
-                        .textFieldStyle(ToolTextFieldStyle())
-                        .autocorrectionDisabled()
+                    ToolField(modelPlaceholder, text: modelBinding, label: "Model")
                     Menu {
                         if !models.isEmpty {
                             ForEach(models, id: \.self) { name in
@@ -279,14 +274,20 @@ struct ProviderConfigView: View {
 
     private func resetEndpoint() {
         switch settings.providerKind {
-        case .openAI: settings.openAIBaseURL = ProviderKind.openAI.defaultBaseURL
-        case .anthropic: settings.anthropicBaseURL = ProviderKind.anthropic.defaultBaseURL
+        case .openAI: settings.replace(\.openAIBaseURL, with: ProviderKind.openAI.defaultBaseURL, name: "Default Endpoint", undo: undoManager)
+        case .anthropic: settings.replace(\.anthropicBaseURL, with: ProviderKind.anthropic.defaultBaseURL, name: "Default Endpoint", undo: undoManager)
         case .codexCLI: break
         }
     }
 
     private func setModel(_ name: String) {
-        modelBinding.wrappedValue = name
+        let path: ReferenceWritableKeyPath<AppSettings, String>
+        switch settings.providerKind {
+        case .openAI: path = \.openAIModel
+        case .anthropic: path = \.anthropicModel
+        case .codexCLI: path = \.codexModel
+        }
+        settings.replace(path, with: name, name: "Choose Model", undo: undoManager)
     }
 
     private func loadModels() {
