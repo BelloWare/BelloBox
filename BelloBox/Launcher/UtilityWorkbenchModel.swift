@@ -226,6 +226,7 @@ final class UtilityWorkbenchModel: ObservableObject {
         guard let text = NSPasteboard.general.string(forType: .string) else { message = "The clipboard has no text."; return }
         edit("Paste") { if second { secondInput = text } else { input = text } }
     }
+    func swapTexts() { edit("Swap Texts") { (input, secondInput) = (secondInput, input) } }
     func usePinned() {
         if let text = pinnedText() { edit("Use Pinned Text") { secondInput = text } } else { message = "Pin a selection first, then open Compare with another selection." }
     }
@@ -270,6 +271,7 @@ final class UtilityWorkbenchModel: ObservableObject {
                 guard let self, self.runID == id, !Task.isCancelled else { return }
                 self.show(response)
                 self.busy = false; self.sending = false
+                if self.request != draft { self.message = "This answers the request as you sent it, before your latest changes." }
             } catch {
                 guard let self, self.runID == id, !Task.isCancelled else { return }
                 self.error = error.localizedDescription; self.busy = false; self.sending = false

@@ -242,7 +242,7 @@ final class WorldClockCopilotSession: ObservableObject {
         outcome = snapshot.outcome
         switch snapshot.outcome {
         case .cancelled:
-            statusMessage = snapshot.pendingQuestion == nil ? nil : "Not answered before the palette closed. Ask again to continue."
+            statusMessage = snapshot.pendingQuestion == nil ? nil : "Not answered before it was closed. Ask again to continue."
         case .none, .answered, .failed:
             statusMessage = nil
         }

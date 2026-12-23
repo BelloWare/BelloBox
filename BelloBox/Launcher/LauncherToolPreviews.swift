@@ -146,6 +146,8 @@ struct LauncherWorkbenchPreviewView: View {
             Toggle("Ignore whitespace", isOn: $model.ignoreWhitespace).toggleStyle(.checkbox).controlSize(.mini)
                 .disabled(model.comparisonMode != .lines).previewCaption()
             Spacer(minLength: 4)
+            Button("Swap", action: model.swapTexts).buttonStyle(LauncherChipButtonStyle()).help("Exchange the first and second text")
+                .disabled(model.input.isEmpty && model.secondInput.isEmpty)
             Text("Second text").previewCaption()
             Button("Paste") { model.pasteInput(second: true) }.buttonStyle(LauncherChipButtonStyle()).help("Use the clipboard as the second text")
             Button("Use Pinned", action: model.usePinned).buttonStyle(LauncherChipButtonStyle()).help("Compare with the text you pinned earlier")
@@ -291,7 +293,7 @@ struct LauncherWorkbenchPreviewView: View {
                     .accessibilityIdentifier("launcherPreviewSend")
             }
             Text(requestSummary).previewCaption()
-        }.disabled(model.sending)
+        }
     }
     private var requestSummary: String {
         let headers = model.request.headers.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count

@@ -67,6 +67,8 @@ struct UtilityWorkbenchView: View {
             HStack {
                 ToolChoiceBar(selection: $model.comparisonMode, choices: ComparisonMode.allCases.map { ($0, $0.rawValue) }, label: "Compare")
                 Toggle("Ignore whitespace", isOn: $model.ignoreWhitespace).disabled(model.comparisonMode != .lines)
+                Button(action: model.swapTexts) { Label("Swap", systemImage: "arrow.left.arrow.right") }.buttonStyle(SecondaryButtonStyle())
+                    .disabled(model.input.isEmpty && model.secondInput.isEmpty).help("Exchange the first and second text")
             }
         case .regex:
             VStack(alignment: .leading, spacing: 10) {
@@ -376,7 +378,7 @@ struct UtilityWorkbenchView: View {
                 Spacer()
                 Button("Copy as cURL", action: model.copyAsCurl).buttonStyle(LauncherChipButtonStyle()).disabled(model.request.url.isEmpty)
             }
-        }.disabled(model.sending)
+        }
     }
     private var snippetControls: some View {
         VStack(alignment: .leading, spacing: 10) {

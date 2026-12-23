@@ -239,6 +239,19 @@ final class KeyboardFlowTests: XCTestCase {
         XCTAssertNil(field.currentEditor(), "Space belongs to a focused button")
     }
 
+    func testSwappingTextsCanBeUndone() {
+        let model = model(.compare, "one")
+        model.secondInput = "two"
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        model.hostWindow = { window }
+        model.swapTexts()
+        XCTAssertEqual([model.input, model.secondInput], ["two", "one"])
+        window.undoManager?.undo()
+        XCTAssertEqual([model.input, model.secondInput], ["one", "two"])
+    }
+
     // MARK: World Clock and Settings
 
     func testRemovingALocationCanBeUndone() {
@@ -261,8 +274,10 @@ final class KeyboardFlowTests: XCTestCase {
         undo.redo()
         undo.redo()
         XCTAssertFalse(model.zoneIDs.contains(reference))
+        XCTAssertNil(model.unsavedPlan, "Nothing to reopen while it follows live time")
         let planned = Date(timeIntervalSince1970: 1_800_000_000)
         model.focus(on: planned)
+        XCTAssertEqual(model.unsavedPlan?.instant, planned)
         step { model.goToNow() }
         undo.undo()
         XCTAssertEqual(model.selectedInstant, planned)

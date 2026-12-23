@@ -5,6 +5,7 @@ import SwiftUI
 final class WorldClockWindowController: NSObject, NSWindowDelegate {
     private var panel: WorldClockPanel?
     private var viewModel: WorldClockViewModel?
+    private var reopen: (WorldClockHandoff) -> Void = { _ in }
 
     func show(
         settings: AppSettings,
@@ -34,6 +35,7 @@ final class WorldClockWindowController: NSObject, NSWindowDelegate {
         panel.setFrameAutosaveName("BelloBoxWorldClockWindow")
         AppWindowChrome.place(panel, on: Self.hasSavedFrame ? panel.screen : nil, centered: !Self.hasSavedFrame)
 
+        reopen = { [weak self] in self?.show(settings: settings, handoff: $0, onOpenSettings: onOpenSettings) }
         viewModel.undoManager = { [weak panel] in panel?.undoManager }
         self.viewModel = viewModel
         self.panel = panel
@@ -47,6 +49,7 @@ final class WorldClockWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         viewModel?.cancelAI()
+        if let plan = viewModel?.unsavedPlan { ClosedTools.shared.add("World Clock", replacesSame: true) { [reopen] in reopen(plan) } }
         viewModel = nil
         panel = nil
     }

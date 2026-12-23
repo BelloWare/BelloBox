@@ -402,6 +402,14 @@ final class WorldClockViewModel: ObservableObject {
         }
     }
 
+    /// What closing the window would lose: a time someone picked, or a conversation.
+    var unsavedPlan: WorldClockHandoff? {
+        let conversation = copilot.snapshot()
+        guard (!isFollowingNow && selectedInstant != seedInstant) || !conversation.isEmpty else { return nil }
+        return WorldClockHandoff(instant: isFollowingNow ? nil : selectedInstant, anchorZoneID: anchorZoneID,
+                                 copilot: conversation, followsNow: isFollowingNow)
+    }
+
     /// Applies a plan after the user chose to. Locations are validated again
     /// here, so a stale plan can never introduce an unknown zone.
     func applyCopilotPlan(_ plan: WorldClockCopilotPlan, from message: WorldClockCopilotSession.Message) {

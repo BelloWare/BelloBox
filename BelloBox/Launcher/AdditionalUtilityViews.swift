@@ -144,7 +144,9 @@ struct AdditionalUtilityEditor: View {
         switch field.id { case "pointer": return "Pointer"; case "keys": return "Fields"; case "columns": return "Columns"; case "operand": return "B / shift"; default: return field.label }
     }
     private func textEditor(_ text: Binding<String>, label: String, secondary: Bool = false) -> some View {
-        LiteralTextEditor(text: text, label: label, monospaced: true, focusesWhenAttached: !compact && !secondary, fontSize: compact ? 11 : 13)
+        LiteralTextEditor(text: text, label: label, monospaced: true, focusesWhenAttached: !compact && !secondary, fontSize: compact ? 11 : 13,
+                          // A stray tab would silently change what gets signed.
+                          tabMovesFocus: kind == .hmac)
             .frame(height: compact ? 46 : fullEditorHeight).padding(compact ? 4 : 8)
             .toolSurface(.input, cornerRadius: compact ? 7 : 10)
     }
