@@ -150,6 +150,7 @@
 		865211148C380C6CE506B530 /* AccessibilityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0E2A8AD8C9D6E0F5454A8D /* AccessibilityService.swift */; };
 		891045F169274EAC000B64DE /* SnapshotDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05590BA92817412B2FFDF870 /* SnapshotDocumentTests.swift */; };
 		8C53D915A5261A696D242A81 /* WorldClockWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E211E05AA0F196019F2E8264 /* WorldClockWindowController.swift */; };
+		8D1005B6CBEA2DE2F90DB1EA /* TestEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52B3AD0281994055C62EE6F7 /* TestEnvironment.swift */; };
 		8FAB39109A449AC4ADBD44C5 /* Yams in Frameworks */ = {isa = PBXBuildFile; productRef = D43EF6CBEE767C53B7242BE6 /* Yams */; };
 		8FDCCE842E5C5C7D0183DC16 /* OCRTileSegmenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F568EEC5BFE47612FB68B1FF /* OCRTileSegmenterTests.swift */; };
 		91457A8E47A69536374A0276 /* CaptureOverlayController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7D78A765F8A05835AB80226 /* CaptureOverlayController.swift */; };
@@ -386,6 +387,7 @@
 		517194590B8688371EB8FE0A /* AIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIClientTests.swift; sourceTree = "<group>"; };
 		51B0215F25EF7A11F8BF6238 /* OCRBoundingBoxConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCRBoundingBoxConverter.swift; sourceTree = "<group>"; };
 		525CBACE2546886541687C7A /* InspectionTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectionTools.swift; sourceTree = "<group>"; };
+		52B3AD0281994055C62EE6F7 /* TestEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestEnvironment.swift; sourceTree = "<group>"; };
 		52C255C5A75B832D28A4603A /* ImageExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageExportService.swift; sourceTree = "<group>"; };
 		5330ADDCAD5558AF6CAD4997 /* WindowMaterialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowMaterialTests.swift; sourceTree = "<group>"; };
 		53AF1FC84FE01FA5F65237A7 /* OCRTileSegmenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCRTileSegmenter.swift; sourceTree = "<group>"; };
@@ -845,6 +847,7 @@
 				4D01FF03C76886B0F5250F42 /* SelectionCaptureTests.swift */,
 				5A23EB7774A4E06366D0E564 /* SelectionResizeGeometryTests.swift */,
 				05590BA92817412B2FFDF870 /* SnapshotDocumentTests.swift */,
+				52B3AD0281994055C62EE6F7 /* TestEnvironment.swift */,
 				64521FE8966E1A121C198F82 /* TextToolsPopupViewTests.swift */,
 				F41464E634659AD5A3498BFD /* TextTransformsTests.swift */,
 				61236C150B6BC57BB0A9C069 /* ThemeContrastTests.swift */,
@@ -1219,6 +1222,7 @@
 				14A556AF02EC49D6739D4919 /* SelectionCaptureTests.swift in Sources */,
 				C22179447DAFD61FE2CB3384 /* SelectionResizeGeometryTests.swift in Sources */,
 				891045F169274EAC000B64DE /* SnapshotDocumentTests.swift in Sources */,
+				8D1005B6CBEA2DE2F90DB1EA /* TestEnvironment.swift in Sources */,
 				DA06DB91A8AA9F066F1C1747 /* TextToolsPopupViewTests.swift in Sources */,
 				0B8C2FF396C390C38BDE5545 /* TextTransformsTests.swift in Sources */,
 				D7D31D26EA9CA740885F8FFD /* ThemeContrastTests.swift in Sources */,
@@ -1462,6 +1466,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEVELOPMENT_TEAM = 43TXHV3TM3;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = BelloBoxTestEnvironment;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -1636,6 +1641,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEVELOPMENT_TEAM = 43TXHV3TM3;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPrincipalClass = BelloBoxTestEnvironment;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

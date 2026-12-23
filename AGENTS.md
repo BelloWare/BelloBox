@@ -497,7 +497,8 @@ BelloBox/
 - **Ask AI.** A sent instruction stays in the field, selected: typing starts the next one, an arrow key
   edits it. Return while an answer is being written sends nothing and changes nothing.
   Use as Input makes the next action work on the answer (`answerInUse`/`sourceText`); Run Again repeats
-  on the text it first used, and Replace always replaces the original selection.
+  on the text it first used, and Replace always replaces the original selection,
+  keeping the spaces and line breaks around it (`ActionPopupViewModel.fitted`).
 - **Replace.** ⌘Return replaces the original selection from Ask AI, Text Tools and the developer tools
   (in HTTP it sends).
 - **Drawings.** With Select, a click picks the topmost drawing (`selectedAnnotationID`): dragging or
@@ -649,7 +650,8 @@ Tests:
 
 When splitting the suites over parallel processes, run `DialogPresentationTests`,
 `AdditionalUtilityTests` and `RecordingEngineE2ETests` alone afterwards: they need
-native save panels, an undisturbed clipboard and real-time recording.
+native save panels and real-time recording. `BelloBoxTests/TestEnvironment.swift` (the test bundle's
+principal class) swaps the general clipboard for a private one, so no test can touch the person's.
 
 ## Release Process
 

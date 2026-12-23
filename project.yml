@@ -106,6 +106,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 43TXHV3TM3
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSPrincipalClass: BelloBoxTestEnvironment
         PRODUCT_BUNDLE_IDENTIFIER: com.ainoob.BelloBoxTests
         PRODUCT_NAME: BelloBoxTests
         BUNDLE_LOADER: $(TEST_HOST)
