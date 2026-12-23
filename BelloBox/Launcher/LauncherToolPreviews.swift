@@ -157,7 +157,7 @@ struct LauncherWorkbenchPreviewView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 LauncherPreviewField(text: $model.regexPattern, placeholder: "Pattern, for example [A-Z]+-\\d+", label: "Regular expression", onEscape: onEscape)
-                CommonPatternMenu(pattern: $model.regexPattern, fontSize: 10).toolMenuStyle().fixedSize()
+                CommonPatternMenu(pattern: Binding(get: { model.regexPattern }, set: { pattern in model.edit("Pattern") { model.regexPattern = pattern } }), fontSize: 10).toolMenuStyle().fixedSize()
                 Toggle("Ignore case", isOn: $model.regexIgnoreCase).toggleStyle(.checkbox).controlSize(.mini).previewCaption().fixedSize()
                 Toggle("Multiline", isOn: $model.regexMultiline).toggleStyle(.checkbox).controlSize(.mini).previewCaption().fixedSize()
             }
@@ -192,7 +192,7 @@ struct LauncherWorkbenchPreviewView: View {
             HStack(spacing: 8) {
                 LauncherPreviewField(text: $model.input, placeholder: "Unix seconds, milliseconds, or an ISO date", label: "Timestamp", onEscape: onEscape)
                 LauncherChoiceBar(selection: $model.epochUnit, choices: EpochUnit.allCases.map { ($0, $0 == .milliseconds ? "ms" : $0 == .seconds ? "s" : "Auto") }, label: "Numeric input")
-                Button("Now") { model.input = String(Int64(Date().timeIntervalSince1970)); model.epochUnit = .seconds }
+                Button("Now", action: model.useCurrentTime)
                     .buttonStyle(LauncherChipButtonStyle()).help("Use the current time")
             }
             HStack(spacing: 8) {
@@ -340,7 +340,7 @@ struct LauncherWorkbenchPreviewView: View {
         case .time: return "Enter a Unix timestamp or an ISO date."
         case .cron: return "Enter a five-field cron expression."
         case .snippets: return "The rendered template appears here."
-        default: return "Paste text or use the clipboard to begin."
+        default: return "Press Return to open an empty tool, or choose Use Clipboard below."
         }
     }
     private func textOutput(_ text: String, placeholder: String) -> some View {
@@ -383,7 +383,7 @@ struct LauncherWorkbenchPreviewView: View {
         VStack(alignment: .leading, spacing: 6) {
             if let draft = model.urlDraft {
                 LauncherOutputWell() {
-                    LauncherURLParameterList(draft: Binding(get: { model.urlDraft ?? draft }, set: { model.urlDraft = $0 }), onEscape: onEscape, onOpen: onOpen)
+                    LauncherURLParameterList(draft: Binding(get: { model.urlDraft ?? draft }, set: { model.urlDraft = $0 }), onEscape: onEscape, onOpen: onOpen, edit: model.edit)
                 }
             } else {
                 textOutput("", placeholder: "Enter a complete http:// or https:// URL.")
@@ -397,7 +397,7 @@ struct LauncherWorkbenchPreviewView: View {
                     .accessibilityIdentifier("launcherPreviewRebuiltURL")
                 if let count = model.urlDraft?.trackingCount, count > 0 {
                     Spacer(minLength: 0)
-                    Button("Remove Tracking (\(count))") { model.urlDraft?.removeTracking() }.buttonStyle(LauncherChipButtonStyle())
+                    Button("Remove Tracking (\(count))") { model.edit("Remove Tracking") { model.urlDraft?.removeTracking() } }.buttonStyle(LauncherChipButtonStyle())
                         .help("Remove utm_…, fbclid, gclid and similar parameters")
                 }
             }
@@ -429,6 +429,8 @@ struct LauncherURLParameterList: View {
     @Binding var draft: URLInspection
     var onEscape: () -> Void
     var onOpen: () -> Void = {}
+    /// Names one undoable change.
+    var edit: (String, () -> Void) -> Void = { $1() }
     static let compactLimit = 100
 
     private var shown: ArraySlice<URLParameter> { draft.parameters.prefix(Self.compactLimit) }
@@ -450,7 +452,7 @@ struct LauncherURLParameterList: View {
                             .accessibilityIdentifier("launcherPreviewURLOpenAll")
                     }
                 }
-                Button { draft.parameters.append(URLParameter(name: "", value: "")) } label: { Label("Add parameter", systemImage: "plus") }
+                Button { edit("Add Parameter") { draft.parameters.append(URLParameter(name: "", value: "")) } } label: { Label("Add parameter", systemImage: "plus") }
                     .buttonStyle(LauncherChipButtonStyle())
                     .disabled(hiddenCount > 0)
                     .help(hiddenCount > 0 ? "Add parameters in the full tool" : "Add a query parameter")
@@ -465,7 +467,7 @@ struct LauncherURLParameterList: View {
                 .toggleStyle(.checkbox).controlSize(.mini).previewCaption().help("Include an equals sign; off makes a flag parameter")
             LauncherPreviewField(text: binding(parameter.id, \.value), placeholder: "value", label: "Parameter value", onEscape: onEscape)
                 .disabled(!(draft.parameters.first(where: { $0.id == parameter.id })?.hasValue ?? true))
-            Button { draft.parameters.removeAll { $0.id == parameter.id } } label: { Image(systemName: "minus.circle").font(.system(size: 11)) }
+            Button { edit("Remove Parameter") { draft.parameters.removeAll { $0.id == parameter.id } } } label: { Image(systemName: "minus.circle").font(.system(size: 11)) }
                 .buttonStyle(.plain).foregroundStyle(BoxTheme.secondaryText).accessibilityLabel("Remove parameter")
         }
     }

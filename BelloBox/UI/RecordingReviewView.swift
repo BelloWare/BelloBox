@@ -28,6 +28,9 @@ final class RecordingReviewViewModel: ObservableObject {
     /// Changes with every finished export so the preview reloads a rewritten path.
     @Published private(set) var gifRevision = 0
     private var discardRequested = false
+    private var movieWasSaved = false
+    /// The only copy is the temporary one, and it was not thrown away on purpose.
+    var hasUnsavedMovie: Bool { !movieWasSaved && FileManager.default.fileExists(atPath: fileURL.path) }
     private var conversionTask: Task<GIFExportResult, Error>?
     private var infoTask: Task<Void, Never>?
     /// Bumped by close and by every export so late results are dropped.
@@ -147,6 +150,7 @@ final class RecordingReviewViewModel: ObservableObject {
                 copyTask.cancel()
             }
             statusMessage = "Saved to \(destination.lastPathComponent)."
+            if source == fileURL { movieWasSaved = true }
         } catch {
             errorMessage = "Could not save \(label): \(error.localizedDescription)"
         }

@@ -111,6 +111,25 @@ final class PopupPanel: NSPanel {
         animationBehavior = .utilityWindow
     }
 
+    /// The header's × and Minimize, from the keyboard.
+    var onClose: () -> Void = {}
+    var onToggleMinimized: () -> Void = {}
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard isKeyWindow, attachedSheet == nil, (firstResponder as? NSTextView)?.hasMarkedText() != true else {
+            return super.performKeyEquivalent(with: event)
+        }
+        if event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "w": onClose(); return true
+            case "m": onToggleMinimized(); return true
+            default: break
+            }
+        }
+        if TextFind.handle(event, in: self) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LauncherView: View {
     @ObservedObject var model: LauncherModel
+    @ObservedObject private var closedTools = ClosedTools.shared
     var onSearchReady: (LauncherSearchTextField) -> Void
     var onCopilotFieldReady: (LauncherSearchTextField) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -124,6 +125,12 @@ struct LauncherView: View {
             Button { model.useClipboard() } label: {
                 Label("Use Clipboard", systemImage: "doc.on.clipboard").font(.system(size: 11))
             }.buttonStyle(.plain).foregroundStyle(BoxTheme.secondaryText).help("Use clipboard text as input")
+            if let closed = closedTools.latest {
+                Divider().frame(height: 12).padding(.horizontal, 3)
+                Button { model.onReopenClosed() } label: {
+                    Label("Reopen \(closed.title)", systemImage: "arrow.uturn.backward").font(.system(size: 11)).lineLimit(1)
+                }.buttonStyle(.plain).foregroundStyle(BoxTheme.secondaryText).help("Go on where you left it (⇧⌘T)")
+            }
             Spacer()
             if model.featuresClock, model.query.isEmpty {
                 keycap("←"); keycap("→")

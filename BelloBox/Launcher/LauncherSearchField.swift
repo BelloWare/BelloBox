@@ -72,6 +72,16 @@ struct LauncherSearchField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: LauncherSearchField
         init(_ parent: LauncherSearchField) { self.parent = parent }
+        /// The app changed the bound text and recorded it for undo.
+        func adoptBoundText(in field: LauncherSearchTextField) {
+            guard !field.stringValue.utf8.elementsEqual(parent.text.utf8) else { return }
+            if let editor = field.currentEditor() as? NSTextView {
+                guard !editor.hasMarkedText() else { return }
+                editor.breakUndoCoalescing()
+                editor.string = parent.text
+            }
+            field.stringValue = parent.text
+        }
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
             parent.text = field.stringValue

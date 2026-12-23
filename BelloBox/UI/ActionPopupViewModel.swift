@@ -24,6 +24,15 @@ final class ActionPopupViewModel: ObservableObject {
     private var task: Task<Void, Never>?
     private var runToken: UUID?
     private var lastInstruction: (text: String, replaces: Bool)?
+    /// Stopped by hand: whatever had arrived is still shown.
+    @Published private(set) var wasStopped = false
+
+    /// Every finished answer of this popup, so trying another action never
+    /// costs the one before. In memory only, like the popup itself.
+    struct Answer { let text: String; let instruction: String; let replaces: Bool }
+    @Published private(set) var answers: [Answer] = []
+    @Published private(set) var answerIndex = 0
+    static let answerLimit = 20
 
     /// Invoked when the popup wants to dismiss itself.
     var onClose: () -> Void = {}
@@ -56,7 +65,28 @@ final class ActionPopupViewModel: ObservableObject {
         return ""
     }
     var canCopy: Bool { !copyableText.isEmpty && !isStreaming }
+    /// Something would be lost by closing: an answer or a typed instruction.
+    var hasWork: Bool { !resultText.isEmpty || !instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var canRetry: Bool { lastInstruction != nil && !isStreaming && isConfigured }
+
+    func showAnswer(_ index: Int) {
+        guard !isStreaming, answers.indices.contains(index) else { return }
+        answerIndex = index
+        let answer = answers[index]
+        resultText = answer.text
+        lastInstruction = (answer.instruction, answer.replaces)
+        lastActionReplaces = answer.replaces
+        errorMessage = nil
+        errorNeedsSettings = false
+        wasStopped = false
+        copyMessage = nil
+    }
+
+    private func keepAnswer() {
+        guard !resultText.isEmpty, let lastInstruction else { return }
+        answers = (answers + [Answer(text: resultText, instruction: lastInstruction.text, replaces: lastInstruction.replaces)]).suffix(Self.answerLimit)
+        answerIndex = answers.count - 1
+    }
 
     func retry() {
         guard canRetry, let lastInstruction else { return }
@@ -103,6 +133,7 @@ final class ActionPopupViewModel: ObservableObject {
         resultText = ""
         errorMessage = nil
         errorNeedsSettings = false
+        wasStopped = false
         isStreaming = true
         didRun = true
         lastActionReplaces = replaces
@@ -128,6 +159,7 @@ final class ActionPopupViewModel: ObservableObject {
                 self.runToken = nil
                 self.task = nil
                 self.isStreaming = false
+                self.keepAnswer()
             }
         }
     }
@@ -176,7 +208,25 @@ final class ActionPopupViewModel: ObservableObject {
         onOpenSettings()
     }
 
+#if DEBUG
+    /// An answer in the middle of being written, without a provider.
+    func debugStart(instruction: String, partial: String) {
+        lastInstruction = (instruction, true)
+        isStreaming = true
+        resultText = partial
+    }
+#endif
+
+    /// Escape stops an answer that is being written first, and closes after that.
+    func handleEscape() {
+        if isStreaming { cancel() } else { close() }
+    }
+
     func cancel() {
+        if isStreaming {
+            wasStopped = true
+            keepAnswer()
+        }
         runToken = nil
         task?.cancel()
         task = nil
@@ -184,10 +234,7 @@ final class ActionPopupViewModel: ObservableObject {
     }
 
     func close() {
-        runToken = nil
-        task?.cancel()
-        task = nil
-        isStreaming = false
+        cancel()
         onClose()
     }
 }

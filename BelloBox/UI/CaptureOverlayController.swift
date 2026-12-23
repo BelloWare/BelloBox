@@ -377,7 +377,7 @@ final class CaptureOverlayController {
     }
 
     func handleKeyEvent(_ event: NSEvent) -> Bool {
-        guard event.keyCode == 53, !hasOwnDialog else { return false }
+        guard event.keyCode == 53, !hasOwnDialog, !event.belongsToInputMethod else { return false }
         if let window = event.window ?? NSApp.keyWindow,
            !windows.contains(where: { $0 === window }), scrollCapture?.panel !== window { return false }
         handleEscape()
@@ -395,6 +395,9 @@ final class CaptureOverlayController {
         guard !hasOwnDialog else { return }
         if scrollCapture != nil {
             cancelScrollCapture()
+        } else if let activeScreenshotViewModel {
+            // Leaves a label first, and asks before drawings are lost.
+            activeScreenshotViewModel.handleEscape()
         } else {
             cancelFromUser()
         }
@@ -1287,7 +1290,7 @@ private final class CaptureOverlayView: NSView {
                     self?.updateLockedSelection(localRect: localRect)
                 },
                 onScrollCapture: onScrollCapture,
-                onCancel: viewModel.close
+                onCancel: viewModel.handleEscape
             ).windowSurfacePreferences(settings)
         )
     }
@@ -1638,7 +1641,7 @@ private struct CaptureScreenshotOverlaySurface: View {
                     .overlay(Rectangle().strokeBorder(BoxTheme.accent, lineWidth: 2))
                     .position(x: selected.midX, y: selected.midY)
 
-                AnnotationToolbarView(viewModel: viewModel, showExportActions: true, onClose: onCancel, onScrollCapture: onScrollCapture)
+                AnnotationToolbarView(viewModel: viewModel, showExportActions: true, onClose: viewModel.requestClose, onScrollCapture: onScrollCapture)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     .frame(width: toolbar.width, height: toolbar.height)
@@ -1663,6 +1666,10 @@ private struct CaptureScreenshotOverlaySurface: View {
             }
             .onExitCommand(perform: onCancel)
             .background(DialogWindowReader { viewModel.hostWindow = $0 })
+            .windowConfirmation("Discard screenshot edits?", isPresented: $viewModel.showDiscardCloseConfirmation,
+                message: "What you drew on this screenshot will be lost.",
+                confirmTitle: "Discard", cancelTitle: "Keep Editing",
+                onConfirm: viewModel.confirmDiscardAndClose, onCancel: viewModel.cancelDiscardClose)
             .onAppear { onSelectionFrameChanged(selected) }
             .onChange(of: viewModel.document.cropRect) { _ in
                 onSelectionFrameChanged(currentSelectionFrame(in: bounds))

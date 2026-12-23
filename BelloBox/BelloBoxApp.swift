@@ -7,6 +7,7 @@ import Sparkle
 struct BelloBoxApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var settings = AppSettings.shared
+    @StateObject private var closedTools = ClosedTools.shared
 
     var body: some Scene {
         MenuBarExtra("Bello Box", systemImage: "wand.and.stars") {
@@ -20,13 +21,29 @@ struct BelloBoxApp: App {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { appDelegate.checkForUpdates() }
             }
+            CommandGroup(after: .newItem) {
+                Button(reopenTitle) { appDelegate.overlay?.reopenLastTool() }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+                    .disabled(closedTools.latest == nil)
+            }
+            CommandGroup(after: .textEditing) {
+                Divider()
+                Button("Find…") { TextFind.fromMenu("f") }.keyboardShortcut("f", modifiers: .command)
+                Button("Find Next") { TextFind.fromMenu("g") }.keyboardShortcut("g", modifiers: .command)
+                Button("Find Previous") { TextFind.fromMenu("g", shift: true) }.keyboardShortcut("g", modifiers: [.command, .shift])
+            }
         }
     }
+
+    private var reopenTitle: String { closedTools.latest.map { "Reopen \($0.title)" } ?? "Reopen Closed Tool" }
 
     @ViewBuilder
     private var menuContent: some View {
         Button("Open Bello Box…") { appDelegate.showMainWindow() }
         Button("Search Apps and Tools…") { appDelegate.overlay?.openLauncher() }
+        if closedTools.latest != nil {
+            Button(reopenTitle) { appDelegate.overlay?.reopenLastTool() }
+        }
 
         Divider()
 

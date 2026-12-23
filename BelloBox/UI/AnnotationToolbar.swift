@@ -83,7 +83,7 @@ struct AnnotationToolbarView: View {
             if showExportActions {
                 Button { viewModel.finish() } label: { Image(systemName: "checkmark") }
                     .buttonStyle(PrimaryButtonStyle())
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(viewModel.isEditingText ? nil : .defaultAction)
                     .accessibilityLabel("Copy and Finish")
                     .overlayTooltip("Copy the image and finish (return)")
             }
@@ -124,14 +124,15 @@ struct AnnotationToolbarView: View {
         Button { viewModel.undo() } label: { Image(systemName: "arrow.uturn.backward") }
             .buttonStyle(ToolIconButtonStyle())
             .disabled(!viewModel.canUndo)
-            .keyboardShortcut("z", modifiers: .command)
+            // While a label is being typed, ⌘Z and ⇧⌘Z belong to its text.
+            .keyboardShortcut(viewModel.isEditingText ? nil : KeyboardShortcut("z", modifiers: .command))
             .accessibilityLabel("Undo")
             .overlayTooltip("Undo (⌘Z)")
 
         Button { viewModel.redo() } label: { Image(systemName: "arrow.uturn.forward") }
             .buttonStyle(ToolIconButtonStyle())
             .disabled(!viewModel.canRedo)
-            .keyboardShortcut("z", modifiers: [.command, .shift])
+            .keyboardShortcut(viewModel.isEditingText ? nil : KeyboardShortcut("z", modifiers: [.command, .shift]))
             .accessibilityLabel("Redo")
             .overlayTooltip("Redo (⇧⌘Z)")
     }

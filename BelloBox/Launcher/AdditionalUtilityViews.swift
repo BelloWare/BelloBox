@@ -36,8 +36,10 @@ struct AdditionalUtilityEditor: View {
                     if kind == .units {
                         Button {
                             let from = model.utilityOptions["from"] ?? "KiB", to = model.utilityOptions["to"] ?? "MiB"
-                            model.dropWrittenUnit()
-                            model.utilityOptions["from"] = to; model.utilityOptions["to"] = from
+                            model.edit("Swap Units") {
+                                model.dropWrittenUnit()
+                                model.utilityOptions["from"] = to; model.utilityOptions["to"] = from
+                            }
                         } label: { Image(systemName: "arrow.left.arrow.right") }
                             .buttonStyle(ToolIconButtonStyle()).help("Swap units").accessibilityLabel("Swap units")
                     }
@@ -49,7 +51,7 @@ struct AdditionalUtilityEditor: View {
                 Spacer(minLength: 0)
                 Button("Example", action: model.loadUtilityExample).help("Load an example and reset the options")
                 if kind.secondInputLabel == nil { Button("Paste") { model.pasteInput() } }
-                Button("Clear") { model.input = ""; if kind.secondInputLabel != nil || kind == .hmac { model.secondInput = "" } }
+                Button("Clear") { model.edit("Clear") { model.input = ""; if kind.secondInputLabel != nil || kind == .hmac { model.secondInput = "" } } }
             }.buttonStyle(LauncherChipButtonStyle())
             if let secondLabel = kind.secondInputLabel {
                 HStack(spacing: 8) {
@@ -69,7 +71,7 @@ struct AdditionalUtilityEditor: View {
             if kind == .bezier {
                 HStack(spacing: 5) {
                     ForEach(["linear", "ease", "ease-in", "ease-out", "ease-in-out"], id: \.self) { preset in
-                        Button(preset) { model.input = preset }.buttonStyle(LauncherChipButtonStyle()).help("Use the \(preset) curve")
+                        Button(preset) { model.edit("Curve") { model.input = preset } }.buttonStyle(LauncherChipButtonStyle()).help("Use the \(preset) curve")
                     }
                 }
             }
@@ -96,7 +98,7 @@ struct AdditionalUtilityEditor: View {
                     SecureField("Secret key · temporary, never saved", text: $model.secondInput)
                         .textFieldStyle(ToolTextFieldStyle()).font(.system(size: compact ? 11 : 13, design: .monospaced))
                         .accessibilityLabel("HMAC secret key").disableAutocorrection(true)
-                    Button("Clear key") { model.secondInput = "" }.buttonStyle(LauncherChipButtonStyle()).disabled(model.secondInput.isEmpty)
+                    Button("Clear key") { model.clearInput(second: true) }.buttonStyle(LauncherChipButtonStyle()).disabled(model.secondInput.isEmpty)
                 }
             }
             if kind == .chmod { permissionGrid }
@@ -160,7 +162,7 @@ struct AdditionalUtilityEditor: View {
     private func permission(_ mask: Int) -> Binding<Bool> {
         Binding(get: { ((try? SecurityUtility.permissionBits(model.input)) ?? 0) & mask != 0 }, set: { enabled in
             let old = (try? SecurityUtility.permissionBits(model.input)) ?? 0
-            model.input = String(format: "%03o", enabled ? old | mask : old & ~mask)
+            model.edit("Permission") { model.input = String(format: "%03o", enabled ? old | mask : old & ~mask) }
         })
     }
     private var permissionGrid: some View {

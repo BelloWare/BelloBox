@@ -41,10 +41,15 @@ struct MainView: View {
     var onOpenTool: (LauncherCommand) -> Void = { _ in }
     /// Categories requested from outside (the palette's Home preview).
     @ObservedObject var navigation: WindowNavigation<HomeCategory> = WindowNavigation()
+    var keyboard = HomeKeyboard()
 
     @StateObject private var shelf = HomeShelf()
     @State private var category: HomeCategory = .overview
     @State private var query = ""
+    /// The result Return opens; the arrows move it.
+    @State private var highlighted = 0
+    @State private var movedByArrows = false
+    @State private var gridWidth: CGFloat = 0
     @State private var toolGroup: AdditionalUtilityKind.Group?
     @State private var trusted = AccessibilityService.isTrusted
     @FocusState private var searchFocused: Bool
@@ -58,11 +63,21 @@ struct MainView: View {
             Rectangle().fill(BoxTheme.separator).frame(width: 1)
             VStack(spacing: 0) {
                 searchField.padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 16)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        if isSearching { searchResults } else { page }
-                    }.padding(.horizontal, 24).padding(.bottom, 24).clearScrollerTrack()
-                }.id(isSearching ? "search" : category.rawValue)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            if isSearching { searchResults } else { page }
+                        }.padding(.horizontal, 24).padding(.bottom, 24).clearScrollerTrack()
+                            .background(GeometryReader { geometry in
+                                Color.clear.onAppear { gridWidth = geometry.size.width - 48 }
+                                    .onChange(of: geometry.size.width) { gridWidth = $0 - 48 }
+                            })
+                    }.id(isSearching ? "search" : category.rawValue)
+                        .onChange(of: highlighted) { index in
+                            guard isSearching, matches.indices.contains(index) else { return }
+                            proxy.scrollTo(matches[index].id)
+                        }
+                }
             }
         }
         .workspaceBackground().buttonStyle(SecondaryButtonStyle()).tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
@@ -75,7 +90,9 @@ struct MainView: View {
         .onAppear {
             if let requested = navigation.requested { category = requested }
             searchFocused = true
+            keyboard.onMove = moveHighlight
         }
+        .onChange(of: query) { _ in highlighted = 0; movedByArrows = false }
         .onReceive(navigation.$requested) { requested in if let requested { show(requested) } }
     }
 
@@ -139,11 +156,11 @@ struct MainView: View {
         }
     }
 
-    private func toolGrid(_ commands: [LauncherCommand], enterOpensFirst: Bool = false) -> some View {
+    private func toolGrid(_ commands: [LauncherCommand], enterOpens: LauncherCommand? = nil) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
             ForEach(commands) { command in
                 HomeToolCard(command: command, favorite: shelf.isFavorite(command),
-                             enterHint: enterOpensFirst && command == commands.first,
+                             enterHint: command == enterOpens,
                              onFavorite: { shelf.toggleFavorite(command) }) { open(command) }
                     .accessibilityIdentifier(accessibilityID(command))
             }
@@ -158,6 +175,35 @@ struct MainView: View {
             .filter { $0 != .home }
     }
 
+    private var highlightedMatch: LauncherCommand? {
+        let found = matches
+        return found.indices.contains(highlighted) ? found[highlighted] : found.first
+    }
+
+    /// Rows for ↑ and ↓. ← and → belong to the text until an arrow has moved into the results.
+    private func moveHighlight(_ move: HomeKeyboard.Move) -> Bool {
+        guard isSearching else { return false }
+        let count = matches.count, columns = max(1, Int((gridWidth + 10) / 230))
+        guard count > 0 else { return false }
+        let step: Int
+        switch move {
+        case .down: step = columns
+        case .up: step = -columns
+        case .left, .right:
+            guard movedByArrows else { return false }
+            step = move == .left ? -1 : 1
+        }
+        if movedByArrows || step > 0 {
+            var target = highlighted + step
+            // Down from the last full row still reaches a shorter one below it.
+            if move == .down, target >= count, highlighted / columns < (count - 1) / columns { target = count - 1 }
+            if (0..<count).contains(target) { highlighted = target }
+            // Back on the first row, ← and → edit the text again.
+            movedByArrows = !(move == .up && highlighted < columns && target < 0)
+        }
+        return true
+    }
+
     @ViewBuilder private var searchResults: some View {
         let found = matches
         if found.isEmpty {
@@ -170,7 +216,7 @@ struct MainView: View {
                 }
             }.frame(maxWidth: .infinity).padding(.vertical, 60)
         } else {
-            section(found.count == 1 ? "1 tool" : "\(found.count) tools") { toolGrid(found, enterOpensFirst: true) }
+            section(found.count == 1 ? "1 tool" : "\(found.count) tools") { toolGrid(found, enterOpens: highlightedMatch) }
         }
     }
 
@@ -180,7 +226,7 @@ struct MainView: View {
             TextField("Search \(LauncherCommand.allCases.count) tools", text: $query)
                 .textFieldStyle(.plain).font(.system(size: 14)).disableAutocorrection(true).focused($searchFocused)
                 .accessibilityLabel("Search tools").accessibilityIdentifier("homeSearchField")
-                .onSubmit { if isSearching, let first = matches.first { open(first) } }
+                .onSubmit { if isSearching, let match = highlightedMatch { open(match) } }
                 .onExitCommand { query = "" }
             if !query.isEmpty {
                 Button { query = ""; searchFocused = true } label: { Image(systemName: "xmark.circle.fill") }

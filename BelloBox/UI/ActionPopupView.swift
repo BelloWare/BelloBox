@@ -28,9 +28,11 @@ struct ActionPopupView: View {
     var onMinimize: () -> Void = {}
     /// The first request started, so the popup needs room for a result.
     var onFirstRun: () -> Void = {}
+    /// The question grew to more lines before anything ran.
+    var onPromptGrowth: (CGFloat) -> Void = { _ in }
 
     @State private var showsSelection = true
-    @FocusState private var instructionFocused: Bool
+    @State private var promptExtraHeight: CGFloat = 0
 
     private let columns = [GridItem(.adaptive(minimum: 180), spacing: 10)]
 
@@ -49,7 +51,7 @@ struct ActionPopupView: View {
                             actionsGrid
                         }
                         if viewModel.didRun {
-                            resultSection.frame(height: max(240, geometry.size.height - 250))
+                            resultSection.frame(height: max(200, geometry.size.height - 252 - promptExtraHeight))
                         } else {
                             Spacer(minLength: 0)
                             footerHint
@@ -64,10 +66,9 @@ struct ActionPopupView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .popupCard()
         .appearPop()
-        .onExitCommand { viewModel.close() }
+        .onExitCommand { viewModel.handleEscape() }
         .onAppear {
             showsSelection = Self.startsExpanded(viewModel.selection.text)
-            instructionFocused = true
         }
         .onChange(of: viewModel.didRun) { didRun in
             guard didRun else { return }
@@ -147,12 +148,11 @@ struct ActionPopupView: View {
     }
 
     private var customPromptRow: some View {
-        HStack(spacing: 8) {
-            TextField("Ask Bello Box to…", text: $viewModel.instruction)
-                .focused($instructionFocused)
-                .textFieldStyle(ToolTextFieldStyle())
-                .font(.callout)
-                .onSubmit { viewModel.runCustom() }
+        HStack(alignment: .bottom, spacing: 8) {
+            PromptField(text: $viewModel.instruction, placeholder: "Ask Bello Box to…", onSubmit: viewModel.runCustom) { extra in
+                promptExtraHeight = extra
+                if !viewModel.didRun { onPromptGrowth(extra) }
+            }
             Button {
                 viewModel.runCustom()
             } label: {
@@ -160,7 +160,7 @@ struct ActionPopupView: View {
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(viewModel.isStreaming || !viewModel.isConfigured || viewModel.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .help("Run custom instruction")
+            .help("Run (return). ⇧Return starts a new line.")
         }
     }
 
@@ -173,10 +173,12 @@ struct ActionPopupView: View {
                         .font(.caption).foregroundStyle(BoxTheme.secondaryText)
                 } else {
                     Text("Result").font(.system(size: 12, weight: .semibold))
+                    if viewModel.wasStopped { Text("Stopped").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
+                    if viewModel.answers.count > 1 { answerSwitcher }
                 }
                 Spacer()
                 if viewModel.isStreaming {
-                    Button("Stop") { viewModel.cancel() }.font(.caption)
+                    Button("Stop") { viewModel.cancel() }.buttonStyle(SecondaryButtonStyle()).help("Stop writing (esc)")
                 } else if viewModel.canRetry {
                     Button(action: viewModel.retry) {
                         Label(viewModel.errorMessage == nil ? "Run Again" : "Retry", systemImage: "arrow.clockwise")
@@ -186,7 +188,6 @@ struct ActionPopupView: View {
                 }
             }
 
-            ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let error = viewModel.errorMessage {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -202,16 +203,15 @@ struct ActionPopupView: View {
                     }
                     // What arrived before an error stays readable.
                     if viewModel.errorMessage == nil || !viewModel.resultText.isEmpty {
-                        Text(viewModel.resultText.isEmpty ? " " : viewModel.resultText)
-                            .font(.callout)
-                            .foregroundStyle(viewModel.errorMessage == nil ? BoxTheme.primaryText : BoxTheme.secondaryText)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
+                        if viewModel.resultText.isEmpty, viewModel.wasStopped {
+                            Text("Stopped before anything was written.").font(.callout).foregroundStyle(BoxTheme.secondaryText)
+                        } else {
+                            LauncherOutputText(text: viewModel.resultText, label: "Result", monospaced: false, fontSize: 13, growsInPlace: viewModel.isStreaming)
+                        }
                     }
                 }
-            }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(8)
+            .padding(6)
             .toolSurface(.input, cornerRadius: 10)
 
             HStack(spacing: 8) {
@@ -241,6 +241,22 @@ struct ActionPopupView: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var answerSwitcher: some View {
+        HStack(spacing: 2) {
+            Button { viewModel.showAnswer(viewModel.answerIndex - 1) } label: { Image(systemName: "chevron.left") }
+                .disabled(viewModel.answerIndex == 0)
+                .accessibilityLabel("Previous answer").help("Previous answer (⌘[)")
+                .keyboardShortcut("[", modifiers: .command)
+            Text("\(viewModel.answerIndex + 1) of \(viewModel.answers.count)").font(.caption).monospacedDigit()
+            Button { viewModel.showAnswer(viewModel.answerIndex + 1) } label: { Image(systemName: "chevron.right") }
+                .disabled(viewModel.answerIndex >= viewModel.answers.count - 1)
+                .accessibilityLabel("Next answer").help("Next answer (⌘])")
+                .keyboardShortcut("]", modifiers: .command)
+        }
+        .buttonStyle(ToolIconButtonStyle())
+        .foregroundStyle(BoxTheme.secondaryText)
     }
 
     private var footerHint: some View {

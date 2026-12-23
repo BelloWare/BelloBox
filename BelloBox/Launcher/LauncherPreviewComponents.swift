@@ -23,18 +23,21 @@ struct LauncherOutputText: NSViewRepresentable {
     /// Off: long lines keep their width and scroll horizontally, as code and
     /// pretty-printed data should.
     var wraps: Bool
+    /// Text that is still arriving is appended, keeping the place and the selection.
+    var growsInPlace: Bool
 
-    init(text: String, attributed: NSAttributedString? = nil, label: String, monospaced: Bool = true, fontSize: CGFloat = 11, wraps: Bool = true) {
+    init(text: String, attributed: NSAttributedString? = nil, label: String, monospaced: Bool = true, fontSize: CGFloat = 11, wraps: Bool = true, growsInPlace: Bool = false) {
         exactText = ExactText(value: text)
         self.attributed = attributed
         self.label = label
         self.monospaced = monospaced
         self.fontSize = fontSize
         self.wraps = wraps
+        self.growsInPlace = growsInPlace
     }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
+        let scroll = SearchableScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = !wraps
@@ -59,6 +62,8 @@ struct LauncherOutputText: NSViewRepresentable {
         view.textContainer?.lineFragmentPadding = 2
         view.isAutomaticLinkDetectionEnabled = false
         view.isAutomaticDataDetectionEnabled = false
+        view.usesFindBar = true
+        view.isIncrementalSearchingEnabled = true
         view.setAccessibilityLabel(label)
         scroll.documentView = view
         apply(to: view)
@@ -82,6 +87,13 @@ struct LauncherOutputText: NSViewRepresentable {
         }
         // Exact bytes: String == would keep é when the text becomes e + U+0301.
         guard view.shownAttributed != nil || !view.shownText.utf8.elementsEqual(text.utf8) || view.font != font else { return }
+        if growsInPlace, view.shownAttributed == nil, !view.shownText.isEmpty, text.utf8.starts(with: view.shownText.utf8), view.font == font {
+            // Compare UTF-16 lengths: the new characters may join the last visible one.
+            let added = (text as NSString).substring(from: (view.shownText as NSString).length)
+            view.textStorage?.append(NSAttributedString(string: added, attributes: [.font: font, .foregroundColor: NSColor(BoxTheme.primaryText)]))
+            view.shownText = text
+            return
+        }
         view.shownAttributed = nil
         view.shownText = text
         view.font = font

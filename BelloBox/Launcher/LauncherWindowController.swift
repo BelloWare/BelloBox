@@ -56,6 +56,7 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
     })
     /// The app can enforce its capture/selection rules when a tool opens search.
     var onSearchTools: (() -> Void)?
+    var onReopenClosed: () -> Void = {}
     var settings: AppSettings = .shared
     var isVisible: Bool { panel?.isVisible == true }
     var onCommand: (LauncherCommand, TextSelection, LauncherCommandContext) -> Void = { _, _, _ in }
@@ -72,6 +73,7 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
                                   worldClockPreferences: worldClockPreferences)
         model.hostWindow = { [weak self] in self?.panel }
         model.onClose = { [weak self] in self?.close() }
+        model.onReopenClosed = { [weak self] in self?.onReopenClosed() }
         model.onCommand = { [weak self] command, selection, context in
             self?.close(); self?.onCommand(command, selection, context)
         }
@@ -200,7 +202,13 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
             if modifiers.isEmpty, event.keyCode == 53 { focusSearch(force: true); return true }
             return false
         }
-        if isReadOnlyOutputFocused(in: panel) {
+        if modifiers.isEmpty, event.keyCode == 48, let field = searchField, field.currentEditor() === panel.firstResponder,
+           let input = previewInput(in: panel.contentView) {
+            // Tab goes straight to what the highlighted tool lets you type.
+            panel.makeFirstResponder(input)
+            return true
+        }
+        if isReadOnlyOutputFocused(in: panel) || isControlFocused(in: panel) {
             // A clicked result keeps ⌘C and selection; Escape returns to search,
             // navigation keys still move rows, and typing goes to the search field.
             if modifiers.isEmpty, event.keyCode == 53 { focusSearch(force: true); return true }
@@ -236,6 +244,20 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
         default: return false
         }
         return true
+    }
+
+    /// A button or another plain control has the keyboard after Tab. Typing would be lost on it.
+    private func isControlFocused(in panel: NSPanel) -> Bool {
+        guard let responder = panel.firstResponder as? NSView, responder !== panel.contentView else { return false }
+        return !(responder is NSText) && !(responder is NSTextField)
+    }
+
+    /// The first input of the expanded row, top to bottom.
+    private func previewInput(in view: NSView?) -> NSView? {
+        guard let view, !view.isHidden else { return nil }
+        if let editor = view as? LiteralTextView { return editor.isEditable ? editor : nil }
+        if let field = view as? LauncherSearchTextField { return field !== searchField && field.isEnabled ? field : nil }
+        return view.subviews.lazy.compactMap { self.previewInput(in: $0) }.first
     }
 
     /// Arrows, Enter, Escape, Tab, and paging keys: never redirected as typing.

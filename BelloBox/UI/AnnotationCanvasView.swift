@@ -10,6 +10,8 @@ struct AnnotationCanvasView: View {
 
     @State private var isMovingSelection = false
     @State private var isErasing = false
+    /// The current press only ended a label; it does not draw.
+    @State private var finishedLabel = false
     @State private var dragStart: CGPoint?
     @State private var dragCurrent: CGPoint?
     @State private var freehandPoints: [CGPoint] = []
@@ -119,14 +121,17 @@ struct AnnotationCanvasView: View {
                             .stroke(BoxTheme.accent.opacity(committedTextDragID == annotation.id ? 0.95 : 0.42), lineWidth: 1.5)
                     )
                     .frame(width: max(viewFrame.width, 44), height: max(viewFrame.height, 30))
-                    .position(x: viewFrame.midX, y: viewFrame.midY)
                     .contentShape(Rectangle())
+                    .onTapGesture(count: viewModel.activeTool == .text ? 1 : 2) { viewModel.editTextAnnotation(id: annotation.id) }
                     .gesture(committedTextDragGesture(annotation: annotation, viewport: viewport))
                     .contextMenu {
                         // Whole-object removal stays available here; the eraser only takes parts.
+                        Button("Edit Label") { viewModel.editTextAnnotation(id: annotation.id) }
                         Button("Delete Label", role: .destructive) { viewModel.removeAnnotation(id: annotation.id) }
                     }
-                    .help("Drag to move. Right-click to delete the whole label; the eraser removes parts.")
+                    .help("\(viewModel.activeTool == .text ? "Click" : "Double-click") to edit, drag to move. Right-click to delete the whole label; the eraser removes parts.")
+                    // Last: `position` fills the canvas, and everything above it would too.
+                    .position(x: viewFrame.midX, y: viewFrame.midY)
             }
         }
     }
@@ -169,7 +174,12 @@ struct AnnotationCanvasView: View {
         // during a selection drag; local points are derived from the canvas origin.
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                if viewModel.editingTextAnnotationID != nil { return }
+                // A press outside the label finishes it, as in any drawing app.
+                if viewModel.isEditingText {
+                    finishedLabel = true
+                    viewModel.endTextEditing()
+                }
+                if finishedLabel { return }
                 if viewModel.activeTool == .select, let handler = selectionMoveHandler {
                     if !isMovingSelection {
                         isMovingSelection = true
@@ -208,7 +218,11 @@ struct AnnotationCanvasView: View {
                     resetDrag()
                     return
                 }
-                if viewModel.editingTextAnnotationID != nil, !isErasing { return }
+                if finishedLabel {
+                    finishedLabel = false
+                    resetDrag()
+                    return
+                }
                 let origin = geometry.frame(in: .global).origin
                 let end = viewport.viewPointToImagePoint(Self.localPoint(value.location, origin: origin))
                 if isErasing {
@@ -288,8 +302,7 @@ struct AnnotationCanvasView: View {
                         set: { viewModel.updateEditingText($0) }
                     ),
                     fontSize: viewModel.style.fontSize * viewport.fittedImageRect.width / max(viewport.imageSize.width, 1),
-                    onCommit: { viewModel.endTextEditing() },
-                    onCancel: { viewModel.cancelTextEditing() }
+                    onCommit: { viewModel.endTextEditing() }
                 )
                 .frame(width: fieldWidth, height: fieldHeight)
 
@@ -463,7 +476,6 @@ private struct InlineAnnotationTextField: NSViewRepresentable {
     @Binding var text: String
     var fontSize: CGFloat
     var onCommit: () -> Void
-    var onCancel: () -> Void
 
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField(string: text)
@@ -489,19 +501,16 @@ private struct InlineAnnotationTextField: NSViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text, onCommit: onCommit, onCancel: onCancel)
+        Coordinator(text: $text, onCommit: onCommit)
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         @Binding var text: String
         var onCommit: () -> Void
-        var onCancel: () -> Void
-        var didCancel = false
 
-        init(text: Binding<String>, onCommit: @escaping () -> Void, onCancel: @escaping () -> Void) {
+        init(text: Binding<String>, onCommit: @escaping () -> Void) {
             _text = text
             self.onCommit = onCommit
-            self.onCancel = onCancel
         }
 
         func controlTextDidChange(_ notification: Notification) {
@@ -510,31 +519,16 @@ private struct InlineAnnotationTextField: NSViewRepresentable {
         }
 
         func controlTextDidEndEditing(_ notification: Notification) {
-            guard let info = notification.userInfo,
-                  let movement = info["NSTextMovement"] as? Int,
-                  movement == NSCancelTextMovement
-            else {
-                onCommit()
-                return
-            }
-            if !didCancel {
-                onCancel()
-            }
-            didCancel = false
+            onCommit()
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-            if commandSelector == #selector(NSResponder.insertNewline(_:)) {
-                text = control.stringValue
-                onCommit()
-                return true
-            }
-            if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
-                didCancel = true
-                onCancel()
-                return true
-            }
-            return false
+            // Return and Escape both leave the label with its words; ⌘Z takes it away.
+            guard commandSelector == #selector(NSResponder.insertNewline(_:))
+                || commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+            text = control.stringValue
+            onCommit()
+            return true
         }
     }
 }

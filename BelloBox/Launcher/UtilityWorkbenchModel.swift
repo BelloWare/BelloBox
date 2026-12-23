@@ -73,7 +73,12 @@ final class UtilityWorkbenchModel: ObservableObject {
     @Published private(set) var sending = false
     private var task: Task<Void, Never>?
     private var runID = UUID()
+    private var startingInput = ""
     private let snippetUUID = UUID().uuidString.lowercased()
+    /// Edited URL or request fields to put back once the input has been read again.
+    private var fieldsToRestore: (url: URLInspection?, request: HTTPRequestDraft)?
+    /// The window showing this draft; it owns the undo history.
+    var hostWindow: () -> NSWindow? = { nil }
     var onReplace: (String) -> Void = { _ in }
     var pinnedText: () -> String? = { nil }
     var pinText: (String) -> Void = { _ in }
@@ -90,6 +95,7 @@ final class UtilityWorkbenchModel: ObservableObject {
         if command == .plist && trimmed.hasPrefix("{") { utilityOptions["mode"] = "JSON → Plist" }
         adoptWrittenUnit()
         if command == .snippets && input.isEmpty { input = "Hello {{name}},\n\n{{selection}}" }
+        startingInput = input
         if command == .convert && !input.isEmpty {
             fromFormat = DataConversion.detectFormat(input)
             if fromFormat != .json { toFormat = .json }
@@ -120,11 +126,15 @@ final class UtilityWorkbenchModel: ObservableObject {
     var draftByteCount: Int { max(input.utf8.count, secondInput.utf8.count, utilityOptions.values.map { $0.utf8.count }.max() ?? 0) }
     func loadUtilityExample() {
         guard let kind = command.additionalTool else { return }
-        utilityOptions = kind.defaults
-        if kind == .jsonPointer { utilityOptions["pointer"] = "/users/0/name" }
-        secondInput = kind.secondExample
-        input = kind.example
+        edit("Example") {
+            utilityOptions = kind.defaults
+            if kind == .jsonPointer { utilityOptions["pointer"] = "/users/0/name" }
+            secondInput = kind.secondExample
+            input = kind.example
+        }
     }
+    func clearInput(second: Bool = false) { edit("Clear") { if second { secondInput = "" } else { input = "" } } }
+    func useCurrentTime() { edit("Now") { input = String(Int64(Date().timeIntervalSince1970)); epochUnit = .seconds } }
     /// The model is only a palette row session (not the open tool): a draft
     /// past the row limit is not calculated until the tool opens.
     var previewsOnly = false
@@ -137,6 +147,9 @@ final class UtilityWorkbenchModel: ObservableObject {
     func useOutputAsInput() {
         let text = output
         guard canChain else { return }
+        edit("Use as Input") { chain(text) }
+    }
+    private func chain(_ text: String) {
         if command == .convert { let previous = fromFormat; fromFormat = toFormat; toFormat = previous }
         if command == .jsonFlatten { utilityOptions["mode"] = utilityOptions["mode"] == "Flatten" ? "Unflatten" : "Flatten" }
         if [.jsonLines, .envFile, .plist].contains(command), let choices = command.additionalTool?.options.first?.choices {
@@ -147,6 +160,7 @@ final class UtilityWorkbenchModel: ObservableObject {
 
     func schedule() {
         task?.cancel()
+        fieldsToRestore = nil
         busy = true
         if command == .url { urlDraft = nil }
         if command == .http { request = HTTPRequestDraft() }
@@ -165,9 +179,12 @@ final class UtilityWorkbenchModel: ObservableObject {
                 let value = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
                 guard let self, self.runID == id, !Task.isCancelled else { return }
                 self.result = value
+                let kept = self.fieldsToRestore
+                self.fieldsToRestore = nil
                 if let url = value.url { self.urlDraft = url }
                 if let request = value.request { self.request = request }
                 self.busy = false
+                if let kept { self.restoreFields(url: kept.url, request: kept.request) }
             } catch {
                 guard let self, self.runID == id, !Task.isCancelled else { return }
                 self.isIncomplete = (error as? UtilityError)?.isIncomplete == true
@@ -175,9 +192,30 @@ final class UtilityWorkbenchModel: ObservableObject {
             }
         }
     }
+    /// Puts back edited URL or request fields. Reading the input again would
+    /// replace them, so while that runs they wait for it.
+    func restoreFields(url: URLInspection?, request: HTTPRequestDraft) {
+        guard [.url, .http].contains(command) else { return }
+        if busy, !sending { fieldsToRestore = (url, request); return }
+        if command == .url, let url, urlDraft != url { urlDraft = url }
+        if command == .http, self.request != request { self.request = request }
+    }
     func cancel() {
         task?.cancel(); runID = UUID(); busy = false; sending = false
         message = "Cancelled."
+    }
+
+    /// Closing the window would lose something typed, pasted or imported.
+    var hasTypedWork: Bool {
+        if !secondInput.isEmpty || !regexPattern.isEmpty || !request.url.isEmpty || !request.body.isEmpty { return true }
+        if let urlDraft, let rebuilt = try? urlDraft.rebuilt(), rebuilt != input { return true }
+        return !input.isEmpty && !input.utf8.elementsEqual(startingInput.utf8)
+    }
+
+    /// A closed tool shown again. The HMAC key is never kept.
+    func prepareToKeep() {
+        if command.additionalTool == .hmac { secondInput = ""; task?.cancel(); busy = false }
+        message = nil
     }
     func copyOutput() {
         guard !output.isEmpty, !busy, error == nil else { return }
@@ -186,10 +224,10 @@ final class UtilityWorkbenchModel: ObservableObject {
     }
     func pasteInput(second: Bool = false) {
         guard let text = NSPasteboard.general.string(forType: .string) else { message = "The clipboard has no text."; return }
-        if second { secondInput = text } else { input = text }
+        edit("Paste") { if second { secondInput = text } else { input = text } }
     }
     func usePinned() {
-        if let text = pinnedText() { secondInput = text } else { message = "Pin a selection first, then open Compare with another selection." }
+        if let text = pinnedText() { edit("Use Pinned Text") { secondInput = text } } else { message = "Pin a selection first, then open Compare with another selection." }
     }
     func pin() { pinText(input); message = "Pinned for comparison until Bello Box quits." }
     func buildURL() {
@@ -197,8 +235,10 @@ final class UtilityWorkbenchModel: ObservableObject {
         do { result = WorkbenchResult(text: try draft.rebuilt(), status: "Updates as you edit"); error = nil; message = nil }
         catch { result = nil; self.error = error.localizedDescription }
     }
-    func loadSnippet(_ snippet: DeveloperSnippet) { snippetID = snippet.id; snippetName = snippet.name; snippetValues = [:]; input = snippet.template }
-    func newSnippet() { snippetID = nil; snippetName = ""; snippetValues = [:]; input = "" }
+    func loadSnippet(_ snippet: DeveloperSnippet) {
+        edit("Load Snippet") { snippetID = snippet.id; snippetName = snippet.name; snippetValues = [:]; input = snippet.template }
+    }
+    func newSnippet() { edit("New Snippet") { snippetID = nil; snippetName = ""; snippetValues = [:]; input = "" } }
     func saveSnippet() {
         do {
             let snippet = DeveloperSnippet(id: snippetID ?? UUID(), name: snippetName, template: input)

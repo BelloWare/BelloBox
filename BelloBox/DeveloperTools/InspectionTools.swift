@@ -169,7 +169,7 @@ struct URLParameter: Identifiable, Equatable {
     var value: String
     var hasValue: Bool = true
 }
-struct URLInspection {
+struct URLInspection: Equatable {
     var scheme: String
     var host: String
     var port: String

@@ -59,7 +59,7 @@ final class InlineTextEditingTests: XCTestCase {
         XCTAssertTrue(viewModel.document.annotations.isEmpty)
     }
 
-    func testEscapeCancelsTextInsertionWithoutClosingScreenshot() {
+    func testEscapeEndsALabelWithItsWordsWithoutClosingScreenshot() {
         let settings = AppSettings(defaults: temporaryDefaults())
         let document = ScreenshotDocument(
             baseImage: ScreenshotTestHelpers.image(width: 200, height: 120),
@@ -75,7 +75,9 @@ final class InlineTextEditingTests: XCTestCase {
         viewModel.handleEscape()
 
         XCTAssertNil(viewModel.editingTextAnnotationID)
-        XCTAssertTrue(viewModel.document.annotations.isEmpty)
+        XCTAssertEqual(viewModel.document.annotations.count, 1)
+        viewModel.undo()
+        XCTAssertTrue(viewModel.document.annotations.isEmpty, "⌘Z takes the whole label away")
         XCTAssertEqual(closeCount, 0)
         XCTAssertFalse(viewModel.showDiscardCloseConfirmation)
     }

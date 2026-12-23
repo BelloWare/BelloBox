@@ -22,6 +22,7 @@ final class SelectionOverlayController: NSObject {
         let controller = LauncherWindowController()
         controller.settings = settings
         controller.onSearchTools = { [weak self] in self?.openLauncher() }
+        controller.onReopenClosed = { [weak self] in self?.reopenLastTool() }
         controller.onCommand = { [weak self] command, selection, context in
             self?.runLauncherCommand(command, selection: selection, context: context)
         }
@@ -35,6 +36,9 @@ final class SelectionOverlayController: NSObject {
     private weak var popupSavedFirstResponder: NSResponder?
     private var popupFullSize: CGSize = .zero
     private var popupIsMinimized = false
+    private var popupReopen: (() -> (() -> Void)?)?
+    private var popupCloseAction: () -> Void = {}
+    private var popupCanMinimize = false
     private var popupMinimizedIcon = ""
     private var popupMinimizedTitle = ""
     private var popupMinimizedSubtitle: (() -> String?)?
@@ -564,12 +568,19 @@ final class SelectionOverlayController: NSObject {
             client: client,
             accessibility: accessibility
         )
+        showAIPopup(viewModel, size: handoff?.run == true ? ActionPopupView.preferredSize : nil)
+        if let handoff { viewModel.apply(handoff) }
+    }
+
+    private func showAIPopup(_ viewModel: ActionPopupViewModel, size: CGSize? = nil) {
+        let selection = viewModel.selection
         viewModel.onClose = { [weak self] in self?.hidePopup() }
         viewModel.onOpenSettings = { [weak self] in
             // Out of the way, but the question is still there to retry.
             self?.minimizePopup()
             self?.openSettingsCategory(.ai)
         }
+        let idle = ActionPopupView.idleSize(text: selection.text, actionCount: viewModel.quickActions.count, isConfigured: viewModel.isConfigured)
         let view = ActionPopupView(
             viewModel: viewModel,
             settings: settings,
@@ -577,25 +588,31 @@ final class SelectionOverlayController: NSObject {
             onFirstRun: { [weak self] in
                 // An animated resize runs its own event loop; let SwiftUI finish first.
                 DispatchQueue.main.async { self?.growPopup(to: ActionPopupView.preferredSize) }
-            }
+            },
+            onPromptGrowth: { [weak self] extra in self?.growPopup(to: CGSize(width: idle.width, height: idle.height + extra)) }
         )
-        let idle = ActionPopupView.idleSize(text: selection.text, actionCount: viewModel.quickActions.count, isConfigured: viewModel.isConfigured)
         present(
             view,
-            size: handoff?.run == true ? ActionPopupView.preferredSize : idle,
+            size: size ?? idle,
             minimumSize: CGSize(width: 480, height: min(360, idle.height)),
             anchorRect: selection.anchorRect,
             centered: true,
             minimizedIcon: "wand.and.stars",
             minimizedTitle: "Ask AI",
             onDismiss: { viewModel.cancel() },
-            minimizedSubtitle: { viewModel.providerSummary }
+            minimizedSubtitle: { viewModel.providerSummary },
+            minimizable: true,
+            reopen: { [weak self] in
+                viewModel.hasWork ? { self?.showAIPopup(viewModel, size: viewModel.didRun ? ActionPopupView.preferredSize : nil) } : nil
+            }
         )
-        if let handoff { viewModel.apply(handoff) }
     }
 
     private func showQRPopup(for selection: TextSelection) {
-        let viewModel = QRCodePopupViewModel(text: selection.text)
+        showQRPopup(QRCodePopupViewModel(text: selection.text), for: selection)
+    }
+
+    private func showQRPopup(_ viewModel: QRCodePopupViewModel, for selection: TextSelection) {
         viewModel.onClose = { [weak self] in self?.hidePopup() }
         let view = QRCodePopupView(
             viewModel: viewModel,
@@ -607,13 +624,21 @@ final class SelectionOverlayController: NSObject {
             minimumSize: CGSize(width: 480, height: 500),
             anchorRect: selection.anchorRect,
             minimizedIcon: "qrcode",
-            minimizedTitle: "QR Code"
+            minimizedTitle: "QR Code",
+            minimizable: true,
+            reopen: { [weak self] in
+                viewModel.isEmpty || viewModel.text == selection.text ? nil : { self?.showQRPopup(viewModel, for: selection) }
+            }
         )
     }
 
     private func showTextToolsPopup(for selection: TextSelection, handoff: TextToolsHandoff? = nil) {
         let viewModel = TextToolsPopupViewModel(selection: selection, settings: settings, accessibility: accessibility)
         if let handoff { viewModel.apply(handoff) }
+        showTextToolsPopup(viewModel, for: selection)
+    }
+
+    private func showTextToolsPopup(_ viewModel: TextToolsPopupViewModel, for selection: TextSelection) {
         viewModel.onClose = { [weak self] in self?.hidePopup() }
         let view = TextToolsPopupView(
             viewModel: viewModel,
@@ -625,7 +650,11 @@ final class SelectionOverlayController: NSObject {
             minimumSize: CGSize(width: 720, height: 520),
             anchorRect: selection.anchorRect,
             minimizedIcon: "wrench.and.screwdriver",
-            minimizedTitle: "Text Tools"
+            minimizedTitle: "Text Tools",
+            minimizable: true,
+            reopen: { [weak self] in
+                viewModel.input.isEmpty || !viewModel.canResetInput ? nil : { self?.showTextToolsPopup(viewModel, for: selection) }
+            }
         )
     }
 
@@ -647,7 +676,8 @@ final class SelectionOverlayController: NSObject {
             anchorRect: nil,
             minimizedIcon: "film.stack",
             minimizedTitle: "Video to GIF",
-            onDismiss: { viewModel.close() }
+            onDismiss: { viewModel.close() },
+            minimizable: true
         )
         if chooseFile, url == nil {
             // The chooser runs modally; let the popup finish presenting first.
@@ -670,6 +700,14 @@ final class SelectionOverlayController: NSObject {
         guard !isCaptureSurfaceActive else { NSSound.beep(); return }
         hideToolbar()
         beginUnifiedRecordingCapture(anchorRect: nil, options: options)
+    }
+
+    /// Brings back the last tool that was closed with something in it.
+    func reopenLastTool() {
+        guard !isCaptureSurfaceActive, ClosedTools.shared.latest != nil else { NSSound.beep(); return }
+        launcher.close()
+        hideToolbar()
+        ClosedTools.shared.reopenLatest()
     }
 
     func stopRecording() {
@@ -845,7 +883,11 @@ final class SelectionOverlayController: NSObject {
                 minimizedIcon: "record.circle",
                 minimizedTitle: "Recording",
                 onDismiss: { [weak self] in self?.recordingCoordinator.cancel() },
-                runExistingDismissAction: false
+                runExistingDismissAction: false,
+                onClose: { [weak self] in
+                    self?.recordingCoordinator.cancel()
+                    self?.hidePopup()
+                }
             )
         case let .recording(runtime):
             let view = RecordingHUDView(
@@ -863,7 +905,8 @@ final class SelectionOverlayController: NSObject {
                 anchorRect: CGRect(origin: NSEvent.mouseLocation, size: .zero),
                 minimizedIcon: "record.circle",
                 minimizedTitle: "Recording",
-                runExistingDismissAction: false
+                runExistingDismissAction: false,
+                onClose: { NSSound.beep() } // stopping is explicit
             )
         case let .paused(runtime):
             let view = RecordingHUDView(
@@ -881,7 +924,8 @@ final class SelectionOverlayController: NSObject {
                 anchorRect: CGRect(origin: NSEvent.mouseLocation, size: .zero),
                 minimizedIcon: "record.circle",
                 minimizedTitle: "Recording",
-                runExistingDismissAction: false
+                runExistingDismissAction: false,
+                onClose: { NSSound.beep() } // stopping is explicit
             )
         case let .convertingToGIF(progress):
             // Progress ticks update the presented card; only the first tick presents it.
@@ -897,22 +941,12 @@ final class SelectionOverlayController: NSObject {
                 minimizedIcon: "photo.stack",
                 minimizedTitle: "Writing GIF",
                 onDismiss: { [weak self] in self?.recordingCoordinator.cancelGIFConversion() },
-                runExistingDismissAction: false
+                runExistingDismissAction: false,
+                onClose: { [weak self] in self?.recordingCoordinator.cancelGIFConversion() }
             )
             conversionProgress = model
         case let .reviewing(url, warning, gif):
-            let viewModel = RecordingReviewViewModel(fileURL: url, recoveryWarning: warning, gifURL: gif, gifOptions: settings.gifExportOptions)
-            viewModel.onClose = { [weak self] in self?.hidePopup() }
-            let view = RecordingReviewView(viewModel: viewModel)
-            present(
-                view,
-                size: RecordingReviewView.preferredSize,
-                anchorRect: nil,
-                minimizedIcon: "play.rectangle",
-                minimizedTitle: "Recording",
-                onDismiss: { viewModel.cancelGIFExport() },
-                runExistingDismissAction: false
-            )
+            showRecordingReview(url: url, warning: warning, gif: gif)
         case .finishing:
             present(
                 RecordingFinishingView(),
@@ -920,13 +954,34 @@ final class SelectionOverlayController: NSObject {
                 anchorRect: nil,
                 minimizedIcon: "record.circle",
                 minimizedTitle: "Recording",
-                runExistingDismissAction: false
+                runExistingDismissAction: false,
+                onClose: { NSSound.beep() }
             )
         case let .failed(message):
             showRecordingError(message, anchorRect: nil)
         case .idle, .requestingPermissions, .choosingTarget:
             break
         }
+    }
+
+    private func showRecordingReview(url: URL, warning: String?, gif: URL?) {
+        let viewModel = RecordingReviewViewModel(fileURL: url, recoveryWarning: warning, gifURL: gif, gifOptions: settings.gifExportOptions)
+        viewModel.onClose = { [weak self] in self?.hidePopup() }
+        let view = RecordingReviewView(viewModel: viewModel)
+        present(
+            view,
+            size: RecordingReviewView.preferredSize,
+            anchorRect: nil,
+            minimizedIcon: "play.rectangle",
+            minimizedTitle: "Recording",
+            onDismiss: { viewModel.cancelGIFExport() },
+            runExistingDismissAction: false,
+            onClose: { viewModel.close() },
+            // The movie is still in the temporary folder: closing by accident must not lose it.
+            reopen: { [weak self] in
+                viewModel.hasUnsavedMovie ? { self?.showRecordingReview(url: url, warning: warning, gif: viewModel.gifURL) } : nil
+            }
+        )
     }
 
     private func recordingCountdownSize() -> CGSize {
@@ -1221,6 +1276,10 @@ final class SelectionOverlayController: NSObject {
             settings: settings,
             macOCRService: macOCRService
         )
+        showScreenshotEditor(viewModel, anchorRect: anchorRect)
+    }
+
+    private func showScreenshotEditor(_ viewModel: ScreenshotPopupViewModel, anchorRect: CGRect?) {
         viewModel.onClose = { [weak self] in self?.hidePopup() }
         let view = ScreenshotPopupView(
             viewModel: viewModel,
@@ -1233,7 +1292,20 @@ final class SelectionOverlayController: NSObject {
             anchorRect: anchorRect,
             minimizedIcon: "camera.viewfinder",
             minimizedTitle: "Screenshot",
-            onDismiss: { viewModel.close() }
+            onDismiss: { viewModel.close() },
+            minimizable: true,
+            onClose: { [weak self] in
+                // The question about unsaved edits needs the full window.
+                self?.restorePopup()
+                viewModel.requestClose()
+            },
+            reopen: { [weak self] in
+                guard viewModel.hasUnsavedEdits, !viewModel.wasDiscarded else { return nil }
+                return {
+                    viewModel.prepareToReopen()
+                    self?.showScreenshotEditor(viewModel, anchorRect: anchorRect)
+                }
+            }
         )
     }
 
@@ -1728,17 +1800,7 @@ final class SelectionOverlayController: NSObject {
             settings: settings,
             macOCRService: macOCRService
         )
-        viewModel.onClose = { [weak self] in self?.hidePopup() }
-        let view = ScreenshotPopupView(viewModel: viewModel, onMinimize: { [weak self] in self?.minimizePopup() })
-        present(
-            view,
-            size: ScreenshotPopupView.preferredSize,
-            minimumSize: ScreenshotPopupView.minimumSize,
-            anchorRect: nil,
-            minimizedIcon: "camera.viewfinder",
-            minimizedTitle: "Screenshot",
-            onDismiss: { viewModel.close() }
-        )
+        showScreenshotEditor(viewModel, anchorRect: nil)
         if runOCR { viewModel.runMacOCR() }
     }
 
@@ -2458,7 +2520,10 @@ final class SelectionOverlayController: NSObject {
         minimizedTitle: String,
         onDismiss: (() -> Void)? = nil,
         runExistingDismissAction: Bool = true,
-        minimizedSubtitle: @escaping () -> String? = { nil }
+        minimizedSubtitle: @escaping () -> String? = { nil },
+        minimizable: Bool = false,
+        onClose: (() -> Void)? = nil,
+        reopen: @escaping () -> (() -> Void)? = { nil }
     ) {
         hidePopup(runDismissAction: runExistingDismissAction)
         let mouse = NSEvent.mouseLocation
@@ -2481,7 +2546,12 @@ final class SelectionOverlayController: NSObject {
         panel.contentView = hosting
         panel.setFrame(frame, display: false)
         panel.makeKeyAndOrderFront(nil)
+        panel.onClose = { [weak self] in self?.popupCloseAction() }
+        panel.onToggleMinimized = { [weak self] in self?.togglePopupMinimized() }
         popupPanel = panel
+        popupReopen = reopen
+        popupCanMinimize = minimizable
+        popupCloseAction = onClose ?? { [weak self] in self?.hidePopup() }
         popupFullContentView = hosting
         popupFullSize = frame.size
         popupIsMinimized = false
@@ -2515,6 +2585,10 @@ final class SelectionOverlayController: NSObject {
         resizePopup(to: CGSize(width: max(current.width, size.width), height: max(current.height, size.height)))
     }
 
+    private func togglePopupMinimized() {
+        if popupIsMinimized { restorePopup() } else if popupCanMinimize { minimizePopup() } else { NSSound.beep() }
+    }
+
     private func minimizePopup() {
         guard let panel = popupPanel, !popupIsMinimized else { return }
         OverlayTooltipPresenter.shared.hide()
@@ -2535,7 +2609,7 @@ final class SelectionOverlayController: NSObject {
             title: popupMinimizedTitle,
             subtitle: popupMinimizedSubtitle?(),
             onRestore: { [weak self] in self?.restorePopup() },
-            onClose: { [weak self] in self?.hidePopup() }
+            onClose: { [weak self] in self?.popupCloseAction() }
         )
         panel.contentView = NSHostingView(rootView: bar.frame(width: size.width, height: size.height).windowSurfacePreferences(settings))
         panel.setFrame(NSRect(origin: origin, size: size), display: true, animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
@@ -2566,6 +2640,10 @@ final class SelectionOverlayController: NSObject {
     }
 
     private func hidePopup(runDismissAction: Bool = true, animated: Bool = true) {
+        if let reopen = popupReopen?() { ClosedTools.shared.add(popupMinimizedTitle, replacesSame: popupMinimizedTitle == "Screenshot", reopen: reopen) }
+        popupReopen = nil
+        popupCloseAction = {}
+        popupCanMinimize = false
         let onDismiss = runDismissAction ? popupOnDismiss : nil
         popupOnDismiss = nil
         OverlayTooltipPresenter.shared.hide()

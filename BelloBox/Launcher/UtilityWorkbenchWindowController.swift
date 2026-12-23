@@ -12,9 +12,9 @@ final class UtilityWorkbenchWindows {
     init(onSearchTools: @escaping () -> Void) { self.onSearchTools = onSearchTools }
 
     @discardableResult
-    func open(_ model: UtilityWorkbenchModel, settings: AppSettings, near frame: NSRect? = nil) -> UtilityWorkbenchWindowController {
-        let instance = (instanceCounts[model.command] ?? 0) + 1
-        instanceCounts[model.command] = instance
+    func open(_ model: UtilityWorkbenchModel, settings: AppSettings, near frame: NSRect? = nil, instance reopened: Int? = nil) -> UtilityWorkbenchWindowController {
+        let instance = reopened ?? (instanceCounts[model.command] ?? 0) + 1
+        instanceCounts[model.command] = max(instance, instanceCounts[model.command] ?? 0)
         let controller = UtilityWorkbenchWindowController(model: model, settings: settings, instance: instance)
         controller.onSearchTools = onSearchTools
         controller.onNewWindow = { [weak self, weak controller] in
@@ -28,7 +28,12 @@ final class UtilityWorkbenchWindows {
             self.open(fresh, settings: settings, near: controller.window?.frame)
         }
         controller.onClose = { [weak self] closed in
-            self?.windows.removeAll { $0 === closed }
+            guard let self else { return }
+            self.windows.removeAll { $0 === closed }
+            let model = closed.model, frame = closed.lastFrame
+            guard model.hasTypedWork else { return }
+            model.prepareToKeep()
+            ClosedTools.shared.add(model.command.title) { [weak self] in self?.open(model, settings: settings, near: frame, instance: instance) }
         }
         let previousFrame = windows.last(where: { $0.window?.isVisible == true && $0.window?.isMiniaturized == false })?.window?.frame
         windows.append(controller)
@@ -45,6 +50,7 @@ final class UtilityWorkbenchWindowController: NSObject, NSWindowDelegate {
     private let settings: AppSettings
     private let instance: Int
     private(set) var window: UtilityWorkbenchWindow?
+    private(set) var lastFrame: NSRect?
     var onSearchTools: () -> Void = {}
     var onNewWindow: () -> Void = {}
     var onClose: (UtilityWorkbenchWindowController) -> Void = { _ in }
@@ -91,6 +97,7 @@ final class UtilityWorkbenchWindowController: NSObject, NSWindowDelegate {
             AppWindowChrome.place(window, on: screen, centered: false)
         }
         self.window = window
+        model.hostWindow = { [weak window] in window }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         if model.result == nil, model.error == nil, !model.busy, model.command != .http { model.schedule() }
@@ -101,6 +108,7 @@ final class UtilityWorkbenchWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSWindow, closing === window else { return }
         model.cancel()
+        lastFrame = closing.frame
         model.onReplace = { _ in }
         closing.delegate = nil
         window = nil
@@ -133,6 +141,7 @@ final class UtilityWorkbenchWindow: NSWindow {
             }
         }
         if modifiers == [.command, .shift], key == "c" { onCopyResult(); return true }
+        if TextFind.handle(event, in: self) { return true }
         return super.performKeyEquivalent(with: event)
     }
 

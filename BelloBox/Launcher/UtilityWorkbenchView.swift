@@ -75,7 +75,7 @@ struct UtilityWorkbenchView: View {
                 HStack {
                     TextField("Pattern, for example [A-Z]+-\\d+", text: $model.regexPattern).textFieldStyle(ToolTextFieldStyle()).font(.system(.body, design: .monospaced)).accessibilityLabel("Regular expression")
                         .focused($focusedEditor, equals: "Regular expression")
-                    CommonPatternMenu(pattern: $model.regexPattern).toolMenuButton()
+                    CommonPatternMenu(pattern: Binding(get: { model.regexPattern }, set: { pattern in model.edit("Pattern") { model.regexPattern = pattern } })).toolMenuButton()
                 }
                 HStack {
                     Toggle("Ignore case", isOn: $model.regexIgnoreCase)
@@ -92,7 +92,7 @@ struct UtilityWorkbenchView: View {
             HStack {
                 ToolMenuPicker("Numeric input", value: model.epochUnit.rawValue, selection: $model.epochUnit) { ForEach(EpochUnit.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 zonePicker
-                Button("Now") { model.input = String(Int64(Date().timeIntervalSince1970)); model.epochUnit = .seconds }.buttonStyle(SecondaryButtonStyle())
+                Button("Now", action: model.useCurrentTime).buttonStyle(SecondaryButtonStyle())
             }
         case .cron: zonePicker
         case .convert:
@@ -176,10 +176,10 @@ struct UtilityWorkbenchView: View {
             Text(title).font(.system(size: 12, weight: .semibold))
             Spacer()
             if !second && ![LauncherCommand.snippets, .compare].contains(model.command) {
-                Button("Example") { model.input = example }.buttonStyle(LauncherChipButtonStyle())
+                Button("Example") { model.edit("Example") { model.input = example } }.buttonStyle(LauncherChipButtonStyle())
             }
             Button("Paste") { model.pasteInput(second: second) }.buttonStyle(LauncherChipButtonStyle())
-            Button("Clear") { if second { model.secondInput = "" } else { model.input = "" } }.buttonStyle(LauncherChipButtonStyle())
+            Button("Clear") { model.clearInput(second: second) }.buttonStyle(LauncherChipButtonStyle())
         }
     }
     /// Compare opens with one text filled in; the cursor belongs in the empty one.
@@ -189,7 +189,8 @@ struct UtilityWorkbenchView: View {
     }
     private func editor(_ title: String, text: Binding<String>, height: CGFloat) -> some View {
         LiteralTextEditor(text: text, label: title, monospaced: true,
-                          focusesWhenAttached: model.command != .regex && (firstEditor.map { $0 == title } ?? true))
+                          focusesWhenAttached: model.command != .regex && (firstEditor.map { $0 == title } ?? !title.hasPrefix("Request ")),
+                          tabMovesFocus: model.command == .http)
             .font(.system(size: 12, design: .monospaced))
             .scrollContentBackground(.hidden)
             .padding(9).frame(height: height)
@@ -317,7 +318,7 @@ struct UtilityWorkbenchView: View {
                     Text("Query parameters · \((model.urlDraft?.parameters.count ?? 0).formatted())").font(.caption.weight(.semibold)).foregroundStyle(BoxTheme.secondaryText)
                     Spacer()
                     if let count = model.urlDraft?.trackingCount, count > 0 {
-                        Button("Remove Tracking (\(count))") { model.urlDraft?.removeTracking() }.buttonStyle(LauncherChipButtonStyle())
+                        Button("Remove Tracking (\(count))") { model.edit("Remove Tracking") { model.urlDraft?.removeTracking() } }.buttonStyle(LauncherChipButtonStyle())
                             .help("Remove utm_…, fbclid, gclid and similar parameters")
                     }
                 }
@@ -330,12 +331,12 @@ struct UtilityWorkbenchView: View {
                             Toggle("=", isOn: Binding(get: { model.urlDraft?.parameters.first(where: { $0.id == parameter.id })?.hasValue ?? true }, set: { value in
                                 if let i = model.urlDraft?.parameters.firstIndex(where: { $0.id == parameter.id }) { model.urlDraft?.parameters[i].hasValue = value }
                             })).help("Include an equals sign; turn off for a flag parameter")
-                            Button { model.urlDraft?.parameters.removeAll(where: { $0.id == parameter.id }) } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).accessibilityLabel("Remove parameter")
+                            Button { model.edit("Remove Parameter") { model.urlDraft?.parameters.removeAll(where: { $0.id == parameter.id }) } } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).accessibilityLabel("Remove parameter")
                         }
                     }
                 }
                 HStack {
-                    Button("Add Parameter") { model.urlDraft?.parameters.append(URLParameter(name: "", value: "")) }.buttonStyle(SecondaryButtonStyle())
+                    Button("Add Parameter") { model.edit("Add Parameter") { model.urlDraft?.parameters.append(URLParameter(name: "", value: "")) } }.buttonStyle(SecondaryButtonStyle())
                     Spacer()
                 }
             }

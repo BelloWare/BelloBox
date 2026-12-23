@@ -95,6 +95,7 @@ final class LauncherModel: ObservableObject {
     /// The palette must no longer cancel or edit this session after handoff.
     var onOpenWorkbench: (UtilityWorkbenchModel) -> Void = { _ in }
     var onClose: () -> Void = {}
+    var onReopenClosed: () -> Void = {}
     var onPresentationChange: () -> Void = {}
     /// The expanded row changed height (another command was focused, or the
     /// copilot transcript was shown or cleared). Hosts resize without touching
@@ -343,6 +344,7 @@ final class LauncherModel: ObservableObject {
         // Forwarded, not copied: the host installs the pin storage after the
         // first row (which may be Compare) already has its session.
         tool.pinnedText = { [weak self] in self?.pinnedText() }
+        tool.hostWindow = { [weak self] in self?.hostWindow() }
         tool.pinText = { [weak self] in self?.pinText($0) }
         tool.onReplace = { [weak self] text in
             guard let self, let pid = self.selection.pid else { return }

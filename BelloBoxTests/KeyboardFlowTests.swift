@@ -1,0 +1,341 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import BelloBox
+
+/// Undo, find, closing and reopening, driven through the native views people type in.
+@MainActor
+final class KeyboardFlowTests: XCTestCase {
+    private final class TextBox: ObservableObject { @Published var text = "" }
+    private struct EditorHost: View {
+        @ObservedObject var box: TextBox
+        var body: some View { LiteralTextEditor(text: $box.text, label: "Test", focusesWhenAttached: true) }
+    }
+    private var windows: [NSWindow] = []
+    private var defaultsNames: [String] = []
+
+    override func tearDown() {
+        windows.forEach { $0.close() }
+        windows = []
+        defaultsNames.forEach { UserDefaults().removePersistentDomain(forName: $0) }
+        super.tearDown()
+    }
+    private func settings() -> AppSettings {
+        let name = "BelloBoxTests.Keyboard.\(UUID().uuidString)"
+        defaultsNames.append(name)
+        return AppSettings(defaults: UserDefaults(suiteName: name)!)
+    }
+    private func window(_ view: NSView, size: NSSize = NSSize(width: 500, height: 400)) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        windows.append(window)
+        return window
+    }
+    private func pump(_ seconds: TimeInterval = 0.08) async throws { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+    private func descendants(of view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants(of: $0) } }
+    private func key(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+    }
+    private func selection(_ text: String) -> BelloBox.TextSelection { BelloBox.TextSelection(text: text, anchorRect: nil, appName: nil, bundleID: nil, pid: nil) }
+    private func model(_ command: LauncherCommand, _ text: String = "") -> UtilityWorkbenchModel {
+        UtilityWorkbenchModel(command: command, selection: selection(text), snippets: SnippetStore(url: FileManager.default.temporaryDirectory
+            .appendingPathComponent("keyboard-\(UUID()).json")))
+    }
+
+    // MARK: Undo
+
+    func testClearingTextFromAButtonIsOneUndoStepAndKeepsEarlierTyping() throws {
+        let box = TextBox()
+        let window = window(NSHostingView(rootView: EditorHost(box: box)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        let editor = try XCTUnwrap(descendants(of: try XCTUnwrap(window.contentView)).compactMap { $0 as? LiteralTextView }.first)
+        window.makeFirstResponder(editor)
+        // One group per step, as the app's event loop makes for each key and click.
+        let undo = try XCTUnwrap(editor.undoManager)
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        editor.insertText("typed", replacementRange: NSRange(location: NSNotFound, length: 0))
+        undo.endUndoGrouping()
+        XCTAssertEqual(box.text, "typed")
+        undo.beginUndoGrouping()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        box.text = "" // Clear
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        undo.endUndoGrouping()
+        XCTAssertEqual(editor.string, "")
+        editor.undoManager?.undo()
+        XCTAssertEqual(editor.string, "typed")
+        XCTAssertEqual(box.text, "typed", "The tool sees the restored text too")
+        editor.undoManager?.undo()
+        XCTAssertEqual(box.text, "", "Typing before Clear is still undoable")
+        editor.undoManager?.redo()
+        editor.undoManager?.redo()
+        XCTAssertEqual(box.text, "")
+        editor.undoManager?.undo()
+        XCTAssertEqual(box.text, "typed")
+    }
+
+    func testToolButtonsUndoTheWholeDraft() throws {
+        let window = window(NSView())
+        let undo = try XCTUnwrap(window.undoManager)
+        undo.groupsByEvent = false
+        func step(_ change: () -> Void) { undo.beginUndoGrouping(); change(); undo.endUndoGrouping() }
+        let model = model(.regex, "abc")
+        model.hostWindow = { window }
+        model.regexPattern = "a"
+        step { model.edit("Clear") { model.input = ""; model.regexPattern = "" } }
+        XCTAssertEqual(undo.undoActionName, "Clear")
+        undo.undo()
+        XCTAssertEqual(model.input, "abc")
+        XCTAssertEqual(model.regexPattern, "a")
+        undo.redo()
+        XCTAssertEqual(model.input, "")
+        XCTAssertEqual(model.regexPattern, "")
+        undo.undo()
+        XCTAssertEqual(model.input, "abc")
+        undo.removeAllActions()
+        model.edit("Nothing") {}
+        XCTAssertFalse(undo.canUndo, "A button that changed nothing adds no step")
+    }
+
+    func testPromptReturnSendsAndNeverTypesALine() {
+        let editor = LiteralTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 60))
+        editor.string = "question"
+        var sent = 0
+        editor.onSubmit = { sent += 1 }
+        editor.insertNewline(nil)
+        XCTAssertEqual(sent, 1)
+        XCTAssertEqual(editor.string, "question")
+        editor.onSubmit = nil
+        editor.insertNewline(nil)
+        XCTAssertTrue(editor.string.contains("\n"))
+    }
+
+    func testPromptMeasuresItsLinesInBothDirections() async throws {
+        let editor = LiteralTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        editor.isVerticallyResizable = true
+        editor.font = .systemFont(ofSize: 13)
+        var heights: [CGFloat] = []
+        editor.onHeightChange = { heights.append($0) }
+        editor.insertText("one\ntwo\nthree", replacementRange: NSRange(location: 0, length: 0))
+        try await pump()
+        editor.selectAll(nil)
+        editor.insertText("one", replacementRange: editor.selectedRange())
+        try await pump()
+        XCTAssertGreaterThan(try XCTUnwrap(heights.max()), 45)
+        XCTAssertLessThan(try XCTUnwrap(heights.last), 30, "The box shrinks again when lines go away")
+    }
+
+    // MARK: Popups
+
+    func testPopupClosesAndMinimizesFromTheKeyboard() throws {
+        let panel = PopupPanel(contentRect: NSRect(x: 100, y: 100, width: 300, height: 200))
+        windows.append(panel)
+        panel.makeKeyAndOrderFront(nil)
+        try XCTSkipUnless(panel.isKeyWindow, "Needs the keyboard")
+        var closed = 0, minimized = 0
+        panel.onClose = { closed += 1 }
+        panel.onToggleMinimized = { minimized += 1 }
+        XCTAssertTrue(panel.performKeyEquivalent(with: try key("w", code: 13, modifiers: .command, in: panel)))
+        XCTAssertTrue(panel.performKeyEquivalent(with: try key("m", code: 46, modifiers: .command, in: panel)))
+        XCTAssertEqual([closed, minimized], [1, 1])
+        _ = panel.performKeyEquivalent(with: try key("w", code: 13, modifiers: [.command, .shift], in: panel))
+        XCTAssertEqual(closed, 1)
+    }
+
+    func testClosedToolsReopenNewestFirstAndKeepOneScreenshot() {
+        let closed = ClosedTools()
+        var log: [String] = []
+        for index in 0..<7 { closed.add("Tool \(index)") { log.append("Tool \(index)") } }
+        XCTAssertEqual(closed.items.count, ClosedTools.limit)
+        closed.add("Screenshot", replacesSame: true) { log.append("old") }
+        closed.add("Screenshot", replacesSame: true) { log.append("new") }
+        XCTAssertEqual(closed.items.filter { $0.title == "Screenshot" }.count, 1)
+        XCTAssertTrue(closed.reopenLatest())
+        XCTAssertTrue(closed.reopenLatest())
+        XCTAssertEqual(log, ["new", "Tool 6"])
+        while closed.reopenLatest() {}
+        XCTAssertNil(closed.latest)
+    }
+
+    // MARK: Tool windows
+
+    func testAClosedToolWindowComesBackWithItsTextAndName() async throws {
+        while ClosedTools.shared.latest != nil { ClosedTools.shared.discardLatest() }
+        let windows = UtilityWorkbenchWindows(onSearchTools: {})
+        let untouched = windows.open(model(.json, "{}"), settings: settings())
+        untouched.close()
+        XCTAssertNil(ClosedTools.shared.latest, "Nothing was typed, so nothing is kept")
+        let controller = windows.open(model(.json, "{}"), settings: settings())
+        let title = controller.window?.title
+        controller.model.input = #"{"kept":1}"#
+        controller.close()
+        XCTAssertEqual(ClosedTools.shared.latest?.title, LauncherCommand.json.title)
+        XCTAssertTrue(windows.windows.isEmpty)
+        ClosedTools.shared.reopenLatest()
+        let reopened = try XCTUnwrap(windows.windows.first)
+        XCTAssertEqual(reopened.model.input, #"{"kept":1}"#)
+        XCTAssertEqual(reopened.window?.title, title)
+        reopened.model.input = ""
+        reopened.close()
+        XCTAssertNil(ClosedTools.shared.latest)
+    }
+
+    func testAClosedHMACToolForgetsItsKey() throws {
+        while ClosedTools.shared.latest != nil { ClosedTools.shared.discardLatest() }
+        let command = try XCTUnwrap(LauncherCommand.allCases.first { $0.additionalTool == .hmac })
+        let windows = UtilityWorkbenchWindows(onSearchTools: {})
+        let controller = windows.open(model(command), settings: settings())
+        controller.model.input = "message"
+        controller.model.secondInput = "secret"
+        controller.close()
+        ClosedTools.shared.reopenLatest()
+        let reopened = try XCTUnwrap(windows.windows.first)
+        XCTAssertEqual(reopened.model.input, "message")
+        XCTAssertEqual(reopened.model.secondInput, "")
+        reopened.model.input = ""
+        reopened.close()
+    }
+
+    func testFindSearchesTheResultUnlessALongInputHasTheKeyboard() async throws {
+        let windows = UtilityWorkbenchWindows(onSearchTools: {})
+        let model = model(.json, #"{"a":1}"#)
+        let controller = windows.open(model, settings: settings())
+        defer { model.input = ""; controller.close() }
+        let window = try XCTUnwrap(controller.window)
+        for _ in 0..<200 where model.result == nil || model.busy { try await pump(0.01) }
+        try await pump()
+        let views = descendants(of: try XCTUnwrap(window.contentView))
+        let input = try XCTUnwrap(views.compactMap { $0 as? LiteralTextView }.first)
+        window.makeFirstResponder(input)
+        XCTAssertTrue(TextFind.target(in: window) is LauncherOutputTextView, "A one-line input is not what gets searched")
+        model.input = String(repeating: "line\n", count: 400)
+        try await pump(0.2)
+        window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertTrue(TextFind.target(in: window) === input)
+        XCTAssertTrue(views.contains { $0 is SearchableScrollView })
+    }
+
+    // MARK: Home
+
+    func testTypingAnywhereInHomeGoesToSearchAndArrowsReachTheResults() throws {
+        let window = HomeWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        windows.append(window)
+        let field = NSTextField(frame: NSRect(x: 10, y: 100, width: 300, height: 24))
+        field.stringValue = "js"
+        window.contentView?.addSubview(field)
+        let keyboard = HomeKeyboard()
+        var moves: [HomeKeyboard.Move] = []
+        keyboard.onMove = { moves.append($0); return true }
+        window.keyboard = keyboard
+        window.makeFirstResponder(nil)
+        window.sendEvent(try key("o", code: 31, in: window))
+        XCTAssertEqual(field.stringValue.isEmpty ? field.currentEditor()?.string : field.currentEditor()?.string, "jso", "The letter continues the query")
+        window.sendEvent(try key("\u{F701}", code: 125, in: window))
+        XCTAssertEqual(moves, [.down])
+        window.makeFirstResponder(nil)
+        window.sendEvent(try key(" ", code: 49, in: window))
+        XCTAssertNil(field.currentEditor(), "Space belongs to a focused button")
+    }
+
+    // MARK: Screenshot labels
+
+    private func editor() -> ScreenshotPopupViewModel {
+        ScreenshotPopupViewModel(document: ScreenshotDocument(baseImage: ScreenshotTestHelpers.image(width: 400, height: 240), scale: 1,
+                                                              source: .importedClipboard), settings: settings())
+    }
+
+    func testEditingAnExistingLabelIsOneUndoStep() throws {
+        let viewModel = editor()
+        viewModel.beginTextAnnotation(atVisiblePoint: CGPoint(x: 20, y: 30))
+        viewModel.updateEditingText("First")
+        viewModel.endTextEditing()
+        let id = try XCTUnwrap(viewModel.document.annotations.first?.id)
+        viewModel.editTextAnnotation(id: id)
+        viewModel.endTextEditing()
+        viewModel.editTextAnnotation(id: id)
+        XCTAssertEqual(viewModel.textForEditingAnnotation(), "First")
+        viewModel.updateEditingText("Second")
+        viewModel.handleEscape()
+        guard case let .text(text, _, _) = viewModel.document.annotations[0].kind else { return XCTFail("No label") }
+        XCTAssertEqual(text, "Second")
+        viewModel.undo()
+        guard case let .text(old, _, _) = viewModel.document.annotations[0].kind else { return XCTFail("No label") }
+        XCTAssertEqual(old, "First")
+        viewModel.undo()
+        XCTAssertTrue(viewModel.document.annotations.isEmpty, "Opening a label without changing it added no step")
+    }
+
+    func testAClosedScreenshotKeepsItsEditsUntilTheyAreDiscarded() {
+        let viewModel = editor()
+        XCTAssertFalse(viewModel.hasUnsavedEdits)
+        viewModel.addVisibleAnnotation(.rectangle(CGRect(x: 10, y: 10, width: 30, height: 20)))
+        XCTAssertTrue(viewModel.hasUnsavedEdits)
+        var closes = 0
+        viewModel.onClose = { closes += 1 }
+        viewModel.close()
+        XCTAssertFalse(viewModel.wasDiscarded)
+        viewModel.prepareToReopen()
+        viewModel.undo()
+        XCTAssertFalse(viewModel.hasUnsavedEdits)
+        viewModel.redo()
+        viewModel.requestClose()
+        XCTAssertTrue(viewModel.showDiscardCloseConfirmation)
+        viewModel.confirmDiscardAndClose()
+        XCTAssertTrue(viewModel.wasDiscarded)
+        XCTAssertEqual(closes, 2)
+    }
+
+    // MARK: Ask AI
+
+    func testEscapeStopsAnAnswerBeforeItClosesAndEarlierAnswersStay() {
+        let viewModel = ActionPopupViewModel(selection: selection("text"), settings: settings(), client: AIClient(), accessibility: AccessibilityService())
+        var closes = 0
+        viewModel.onClose = { closes += 1 }
+        XCTAssertFalse(viewModel.hasWork)
+        viewModel.debugStart(instruction: "one", partial: "First answer")
+        viewModel.handleEscape()
+        XCTAssertEqual(closes, 0, "The first Escape only stops")
+        XCTAssertTrue(viewModel.wasStopped)
+        XCTAssertEqual(viewModel.resultText, "First answer")
+        XCTAssertTrue(viewModel.hasWork)
+        viewModel.debugStart(instruction: "two", partial: "Second answer")
+        viewModel.cancel()
+        XCTAssertEqual(viewModel.answers.map { $0.text }, ["First answer", "Second answer"])
+        viewModel.showAnswer(0)
+        XCTAssertEqual(viewModel.resultText, "First answer")
+        viewModel.showAnswer(5)
+        XCTAssertEqual(viewModel.answerIndex, 0)
+        viewModel.handleEscape()
+        XCTAssertEqual(closes, 1)
+    }
+
+    // MARK: Result text
+
+    func testArrivingTextIsAppendedWithoutMovingTheReader() async throws {
+        final class Box: ObservableObject { @Published var text = "" }
+        struct Host: View {
+            @ObservedObject var box: Box
+            var body: some View { LauncherOutputText(text: box.text, label: "Result", monospaced: false, fontSize: 13, growsInPlace: true) }
+        }
+        let box = Box()
+        box.text = (0..<200).map { "line \($0)" }.joined(separator: "\n")
+        let window = window(NSHostingView(rootView: Host(box: box)))
+        try await pump()
+        let view = try XCTUnwrap(descendants(of: try XCTUnwrap(window.contentView)).compactMap { $0 as? LauncherOutputTextView }.first)
+        view.setSelectedRange(NSRange(location: 3, length: 6))
+        view.scroll(NSPoint(x: 0, y: 200))
+        let place = view.enclosingScrollView?.contentView.bounds.origin.y
+        box.text += "\nmore 👩🏽‍💻"
+        try await pump()
+        XCTAssertEqual(view.string, box.text)
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 3, length: 6))
+        XCTAssertEqual(view.enclosingScrollView?.contentView.bounds.origin.y, place)
+        box.text = "other"
+        try await pump()
+        XCTAssertEqual(view.string, "other")
+    }
+}

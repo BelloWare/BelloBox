@@ -95,6 +95,9 @@ final class ScreenshotPopupViewModel: ObservableObject {
     private var cachedBasePreviewKey: BasePreviewKey?
     private var cachedBasePreview: CGImage?
     private var isClosed = false
+    private(set) var wasDiscarded = false
+    /// What the last copied or saved image showed.
+    private var exported: (annotations: [ScreenshotAnnotation], cropRect: CGRect?)?
     private var movingTextAnnotationID: UUID?
     private var movingTextUndoPushed = false
     private let allowsSelectionAdjustment: Bool
@@ -192,6 +195,14 @@ final class ScreenshotPopupViewModel: ObservableObject {
     var hasImageEdits: Bool {
         document.annotations != originalAnnotations || document.cropRect != originalCropRect
     }
+    /// Closing would lose something: drawn work that was neither copied nor saved
+    /// since. Resizing the selection in the capture overlay is not work by itself.
+    var hasUnsavedEdits: Bool {
+        guard hasImageEdits else { return false }
+        if let exported, exported.annotations == document.annotations, exported.cropRect == document.cropRect { return false }
+        return allowsSelectionAdjustment ? document.annotations != originalAnnotations : true
+    }
+    var isEditingText: Bool { editingTextAnnotationID != nil }
 
     var visibleTextAnnotationFrames: [VisibleTextAnnotationFrame] {
         document.annotations.compactMap { annotation in
@@ -485,23 +496,20 @@ final class ScreenshotPopupViewModel: ObservableObject {
             removedEmptyAnnotation = true
         }
         editingTextAnnotationID = nil
-        if removedEmptyAnnotation {
-            collapseUndoIfCurrentDocumentMatchesTop()
-            redoStack.removeAll()
-        }
+        collapseUndoIfCurrentDocumentMatchesTop()
+        if removedEmptyAnnotation { redoStack.removeAll() }
         markOCRStale()
     }
 
-    func cancelTextEditing() {
-        guard let id = editingTextAnnotationID else { return }
-        if let index = document.annotations.firstIndex(where: { $0.id == id }) {
-            documentRevision += 1
-            document.annotations.remove(at: index)
-        }
-        editingTextAnnotationID = nil
-        collapseUndoIfCurrentDocumentMatchesTop()
-        redoStack.removeAll()
-        markOCRStale()
+    /// Opens an existing label for typing, in its own colour and size. The whole
+    /// change is one undo step; leaving it unchanged records nothing.
+    func editTextAnnotation(id: UUID) {
+        guard editingTextAnnotationID != id else { return }
+        endTextEditing()
+        guard let annotation = document.annotations.first(where: { $0.id == id }), case .text = annotation.kind else { return }
+        style = annotation.style
+        pushUndo()
+        editingTextAnnotationID = id
     }
 
     func beginMovingTextAnnotation(id: UUID) {
@@ -525,6 +533,7 @@ final class ScreenshotPopupViewModel: ObservableObject {
     }
 
     func undo() {
+        endTextEditing()
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(document)
         document = previous
@@ -535,6 +544,7 @@ final class ScreenshotPopupViewModel: ObservableObject {
     }
 
     func redo() {
+        endTextEditing()
         guard let next = redoStack.popLast() else { return }
         undoStack.append(document)
         document = next
@@ -551,6 +561,7 @@ final class ScreenshotPopupViewModel: ObservableObject {
             try ImageExportService.copyToPasteboard(image)
             errorMessage = nil
             statusMessage = "Copied image."
+            exported = (document.annotations, document.cropRect)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -560,12 +571,14 @@ final class ScreenshotPopupViewModel: ObservableObject {
         statusMessage = nil
         do {
             let image = try AnnotationRenderer.render(document)
+            let saved = (document.annotations, document.cropRect)
             ImageExportService.savePNG(image, suggestedName: "BelloBox-Screenshot-\(Int(Date().timeIntervalSince1970))", in: hostWindow) { [weak self] result in
                 guard let self, !self.isClosed else { return }
                 switch result {
                 case .success:
                     self.errorMessage = nil
                     self.statusMessage = "Saved PNG."
+                    self.exported = saved
                 case .failure(ImageExportError.saveCancelled):
                     self.errorMessage = nil
                 case .failure(let error):
@@ -666,11 +679,12 @@ final class ScreenshotPopupViewModel: ObservableObject {
 
     func requestClose() {
         guard !isClosed else { return }
-        if editingTextAnnotationID != nil {
-            cancelTextEditing()
+        if isEditingText {
+            // Escape leaves the label and keeps its words; an empty one goes away.
+            endTextEditing()
             return
         }
-        if hasImageEdits {
+        if hasUnsavedEdits {
             showDiscardCloseConfirmation = true
         } else {
             close()
@@ -689,7 +703,14 @@ final class ScreenshotPopupViewModel: ObservableObject {
 
     func confirmDiscardAndClose() {
         showDiscardCloseConfirmation = false
+        wasDiscarded = true
         close()
+    }
+
+    /// A closed editor can be shown again with its edits and undo history.
+    func prepareToReopen() {
+        isClosed = false
+        showDiscardCloseConfirmation = false
     }
 
     func finish() {
@@ -1109,7 +1130,8 @@ struct ScreenshotPopupView: View {
             .keyboardShortcut("s", modifiers: .command)
         Button("Copy & Finish") { viewModel.finish() }
             .buttonStyle(PrimaryButtonStyle())
-            .keyboardShortcut(.defaultAction)
+            // Return ends a label first; only then does it finish the screenshot.
+            .keyboardShortcut(viewModel.isEditingText ? nil : .defaultAction)
     }
 
     private var sourceSummary: String {
