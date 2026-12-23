@@ -97,11 +97,14 @@ final class ActionPopupViewModel: ObservableObject {
         runInstruction(action.instruction, replaces: action.replacesSelection)
     }
 
-    func runCustom() {
-        guard !isStreaming else { return }
+    /// False when nothing was sent.
+    @discardableResult
+    func runCustom() -> Bool {
+        guard !isStreaming else { return false }
         let trimmed = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         runInstruction(trimmed, replaces: true)
+        return true
     }
 
     /// An instruction the palette's Ask AI preview handed over. The request

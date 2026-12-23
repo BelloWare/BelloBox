@@ -650,6 +650,26 @@ final class KeyboardFlowTests: XCTestCase {
 
     // MARK: Ask AI
 
+    func testASentInstructionIsSelectedSoTypingStartsTheNext() async throws {
+        let settings = settings()
+        settings.openAIBaseURL = "http://127.0.0.1:9/v1" // nothing answers there
+        let viewModel = ActionPopupViewModel(selection: selection("text"), settings: settings, client: AIClient(), accessibility: AccessibilityService())
+        let panel = PopupPanel(contentRect: NSRect(x: 100, y: 100, width: 720, height: 600))
+        defer { viewModel.cancel(); panel.close() }
+        panel.contentView = NSHostingView(rootView: ActionPopupView(viewModel: viewModel, settings: settings))
+        panel.makeKeyAndOrderFront(nil)
+        for _ in 0..<100 where !(panel.firstResponder is LiteralTextView && panel.isKeyWindow) { try await Task.sleep(nanoseconds: 20_000_000) }
+        let editor = try XCTUnwrap(panel.firstResponder as? LiteralTextView)
+        editor.insertNewline(nil)
+        XCTAssertFalse(viewModel.didRun, "Nothing to send")
+        editor.insertText("make it formal", replacementRange: editor.selectedRange())
+        editor.insertNewline(nil)
+        XCTAssertTrue(viewModel.didRun)
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: 0, length: 14))
+        editor.insertText("shorter", replacementRange: editor.selectedRange())
+        XCTAssertEqual(viewModel.instruction, "shorter")
+    }
+
     func testEscapeStopsAnAnswerBeforeItClosesAndEarlierAnswersStay() {
         let viewModel = ActionPopupViewModel(selection: selection("text"), settings: settings(), client: AIClient(), accessibility: AccessibilityService())
         var closes = 0

@@ -148,14 +148,20 @@ struct ActionPopupView: View {
         }
     }
 
+    /// What was sent stays, selected: typing starts the next instruction, an arrow key edits this one.
+    private func sendInstruction() {
+        guard viewModel.runCustom() else { return }
+        (NSApp.keyWindow?.firstResponder as? LiteralTextView)?.selectAll(nil)
+    }
+
     private var customPromptRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            PromptField(text: $viewModel.instruction, placeholder: "Ask Bello Box to…", onSubmit: viewModel.runCustom) { extra in
+            PromptField(text: $viewModel.instruction, placeholder: "Ask Bello Box to…", onSubmit: sendInstruction) { extra in
                 promptExtraHeight = extra
                 if !viewModel.didRun { onPromptGrowth(extra) }
             }
             Button {
-                viewModel.runCustom()
+                sendInstruction()
             } label: {
                 Label("Run", systemImage: "arrow.up")
             }

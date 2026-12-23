@@ -493,6 +493,8 @@ BelloBox/
   the results. Tab in the palette enters the preview's first field, Escape returns to search.
 - Live Transcribe: ⌘Return starts (never plain Return: a held key must not open the microphone),
   ⌘P pauses, ⌘. stops, ⌘F finds in the transcript (`TranscriptFind`).
+- **Ask AI.** A sent instruction stays in the field, selected: typing starts the next one, an arrow key
+  edits it. Return while an answer is being written sends nothing and changes nothing.
 - **Drawings.** With Select, a click picks the topmost drawing (`selectedAnnotationID`): dragging or
   the arrow keys (⇧ for ten pixels) move it, Delete removes it, Escape lets go of it before it closes
   anything. A drag, or presses in a row, are one undo step. Keys arrive through
