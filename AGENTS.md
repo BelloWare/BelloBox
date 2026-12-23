@@ -471,12 +471,14 @@ BelloBox/
   Settings edits: SwiftUI's keeps a separate history and swaps in smart quotes. `FieldUndoManager`
   tries the field's typing first, then the window's history; `commitTyping` turns typing into a window
   step when the field is left or before a button changes something. `takesFocus` is for a field the
-  user just asked for (Add Parameter). Without `onSubmit`, Return presses the window's default button. Multi-line prompts use `PromptField` (Return sends, ⇧Return
+  user just asked for (Add Parameter). Without `onSubmit`, Return presses the window's default button; without `onEscape`,
+  Escape goes to the window, so a popup still closes. Multi-line prompts use `PromptField` (Return sends, ⇧Return
   adds a line).
 - **Find.** `UI/TextFind.swift` routes ⌘F, ⌘G, ⇧⌘G and the Edit menu to the long result of the key
   window. Show long read-only text with `LauncherOutputText`.
 - **Close and reopen.** ⌘W, ⌘M and Escape act on popups like their header buttons (`PopupPanel`
-  callbacks). Closed work goes to `ClosedTools` (memory only, last five, never an HMAC key) and comes
+  callbacks). Closed work goes to `ClosedTools` (memory only, last five, never an HMAC key;
+  requests, tokens and screenshots only for ten minutes; windows are not restorable, so AppKit saves none of it either) and comes
   back with ⇧⌘T, the File menu, the menu bar and the palette footer. Give a new popup a `reopen`
   closure when closing it could lose something; return nil when there is nothing to lose.
   An annotated screenshot stays reopenable for ten minutes, also after Copy & Finish and from the
@@ -489,7 +491,12 @@ BelloBox/
   pauses a movie. Settings pages are ⌘1–⌘8. In Home, typing anywhere searches and arrows move through
   the results. Tab in the palette enters the preview's first field, Escape returns to search.
 - Live Transcribe: ⌘Return starts (never plain Return: a held key must not open the microphone),
-  ⌘P pauses, ⌘. stops.
+  ⌘P pauses, ⌘. stops, ⌘F finds in the transcript (`TranscriptFind`).
+- **Number keys.** ⌘1–⌘9 pick a mode (`ToolChoiceBar(numberedShortcuts:)`) or an AI action
+  (`ToolNumberShortcut`); ⌘R retries an answer or generates again. Name a new shortcut in the
+  control's `help`, and check it is free in that window.
+- **Panels inside a window** (GIF options, the upload check) use `overlayCard()`: glass is behind the
+  whole window, so a plain `popupCard()` over a movie or screenshot is see-through.
 
 `KeyboardFlowTests` covers these through the native views.
 

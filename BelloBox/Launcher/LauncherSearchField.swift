@@ -68,7 +68,8 @@ struct LauncherSearchField: NSViewRepresentable {
     @Binding var text: String
     var onMove: (Int) -> Void
     var onSubmit: () -> Void
-    var onEscape: () -> Void
+    /// nil: Escape is left to the window (a popup closes, a sheet cancels).
+    var onEscape: (() -> Void)?
     var onReady: (LauncherSearchTextField) -> Void
     var placeholder = "Search, or type a sum, a date or a time in a city…"
     var accessibilityID = "launcherSearch"
@@ -180,7 +181,9 @@ struct LauncherSearchField: NSViewRepresentable {
             case #selector(NSResponder.insertNewline(_:)):
                 guard !parent.returnPressesDefaultButton else { return false }
                 parent.onSubmit()
-            case #selector(NSResponder.cancelOperation(_:)): parent.onEscape()
+            case #selector(NSResponder.cancelOperation(_:)):
+                guard let onEscape = parent.onEscape else { return false }
+                onEscape()
             default: return false
             }
             return true

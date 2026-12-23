@@ -360,23 +360,29 @@ final class KeyboardFlowTests: XCTestCase {
     }
 
     func testReturnInAFormFieldIsLeftToTheDefaultButton() throws {
-        func handles(_ submit: (() -> Void)?) throws -> Bool {
+        func handles(_ submit: (() -> Void)?, escape: (() -> Void)? = nil,
+                     command: Selector = #selector(NSResponder.insertNewline(_:))) throws -> Bool {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             defer { window.close() }
-            window.contentView = NSHostingView(rootView: ToolField("Name", text: .constant("a"), onSubmit: submit).frame(width: 300))
+            window.contentView = NSHostingView(rootView: ToolField("Name", text: .constant("a"), onSubmit: submit, onEscape: escape).frame(width: 300))
             window.contentView?.layoutSubtreeIfNeeded()
             func find(_ view: NSView) -> LauncherSearchTextField? { (view as? LauncherSearchTextField) ?? view.subviews.lazy.compactMap(find).first }
             let field = try XCTUnwrap(find(window.contentView!))
             window.makeFirstResponder(field)
             let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
             let coordinator = try XCTUnwrap(field.delegate as? LauncherSearchField.Coordinator)
-            return coordinator.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+            return coordinator.control(field, textView: editor, doCommandBy: command)
         }
         XCTAssertFalse(try handles(nil))
         var sent = 0
         XCTAssertTrue(try handles { sent += 1 })
         XCTAssertEqual(sent, 1)
+        let escape = #selector(NSResponder.cancelOperation(_:))
+        XCTAssertFalse(try handles(nil, command: escape), "Escape in a popup's field still closes the popup")
+        var escaped = 0
+        XCTAssertTrue(try handles(nil, escape: { escaped += 1 }, command: escape))
+        XCTAssertEqual(escaped, 1)
     }
 
     // MARK: World Clock and Settings

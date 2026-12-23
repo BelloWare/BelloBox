@@ -166,6 +166,7 @@ struct QRCodePopupView: View {
                     .scaledToFit()
                     .padding(14)
                     .background(.white, in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel("QR code of this text")
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: viewModel.isEmpty ? "qrcode" : "exclamationmark.triangle")

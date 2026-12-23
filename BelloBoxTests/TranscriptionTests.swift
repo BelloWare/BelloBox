@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Network
+import SwiftUI
 import XCTest
 @testable import BelloBox
 
@@ -375,6 +376,70 @@ final class TranscriptionTests: XCTestCase {
                 XCTAssertNil(session.exportAudio())
             }
         }
+    }
+
+    /// The window's own keys on a session that really runs, over the loopback gateway.
+    func testTheWindowsKeysPauseResumeStopAndFind() async throws {
+        let server = try LoopbackGateway(dropFirst: false)
+        defer { server.stop() }
+        let settings = preferences()
+        try await waitUntil { (server.port ?? 0) > 0 }
+        settings.openAIBaseURL = "http://127.0.0.1:\(try XCTUnwrap(server.port))/test/v1"
+        let mic = SampleMic()
+        let session = TranscriptionSession(replay: false, delay: .medium, microphone: mic)
+        defer { session.clear() }
+        let host = NSHostingController(rootView: TranscriptionView(session: session, settings: settings, onSettings: {}, onNew: {}, onSave: { _ in }))
+        let window = NSWindow(contentViewController: host)
+        window.isReleasedWhenClosed = false
+        window.setContentSize(NSSize(width: 700, height: 520))
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        func press(_ key: String, _ modifiers: NSEvent.ModifierFlags = .command) async throws {
+            // SwiftUI installs a button's key when it draws it.
+            try await Task.sleep(nanoseconds: 120_000_000)
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0))
+            XCTAssertTrue(window.performKeyEquivalent(with: event), "Nothing took \(key)")
+        }
+        try await press("\r")
+        try await waitUntil { session.phase == .live }
+        mic.emit?(Data(repeating: 1, count: 9600))
+        try await waitUntil { session.transcript == "Working" }
+        try await press("p")
+        XCTAssertEqual(session.phase, .paused)
+        XCTAssertNil(mic.emit, "A paused session listens to nothing")
+        try await press("p")
+        try await waitUntil { session.phase == .live }
+        try await press("f")
+        try await waitUntil { ((window.firstResponder as? NSTextView)?.delegate as? NSTextField)?.placeholderString == "Find in the transcript" }
+        window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        try await waitUntil { !(window.firstResponder is NSTextView) }
+        XCTAssertEqual(session.phase, .live, "Escape closes the search, never the session")
+        try await press(".")
+        try await waitUntil { session.phase == .complete }
+        XCTAssertNil(mic.emit)
+    }
+
+    func testFindInTheTranscriptStepsThroughMatches() {
+        let segments = ["Good morning", "The budget is fixed", "Nothing here", "Budgét again"].enumerated()
+            .map { CaptionBuffer.Segment(id: $0.offset * 48_000, text: $0.element, final: true) }
+        var find = TranscriptFind()
+        find.query = "budget"
+        XCTAssertTrue(find.matches(segments).isEmpty, "Closed, it finds nothing")
+        find.isOpen = true
+        XCTAssertEqual(find.matches(segments), [48_000, 144_000])
+        XCTAssertEqual(find.position(segments), "1 of 2")
+        find.step(1, in: segments)
+        XCTAssertEqual(find.current(segments), 144_000)
+        find.step(1, in: segments)
+        XCTAssertEqual(find.current(segments), 48_000, "It goes round")
+        find.step(-1, in: segments)
+        XCTAssertEqual(find.position(segments), "2 of 2")
+        find.query = "  "
+        XCTAssertTrue(find.matches(segments).isEmpty)
+        find.query = "absent"
+        XCTAssertNil(find.current(segments))
+        XCTAssertEqual(find.position(segments), "No matches")
     }
 
     func testLoopbackReconnectPauseStopAndRetention() async throws {

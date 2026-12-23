@@ -101,7 +101,8 @@ struct AppShortcutsView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(BoxTheme.secondaryText)
                 TextField("Search apps", text: $query)
                     .textFieldStyle(.plain).focused($searching)
-                    .accessibilityIdentifier("appShortcutSearch")
+                    .onExitCommand { query = "" }
+                    .accessibilityLabel("Search apps").accessibilityIdentifier("appShortcutSearch")
                 if !query.isEmpty {
                     Button { query = ""; searching = true } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(BoxTheme.secondaryText).accessibilityLabel("Clear search")

@@ -126,12 +126,39 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate {
     }
 }
 
+/// ⌘F in a transcript: which parts match, and which of them is shown.
+struct TranscriptFind: Equatable {
+    var isOpen = false
+    var query = "" { didSet { if query != oldValue { index = 0 } } }
+    private(set) var index = 0
+
+    func matches(_ segments: [CaptionBuffer.Segment]) -> [Int] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isOpen, !query.isEmpty else { return [] }
+        return segments.filter { $0.text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }.map(\.id)
+    }
+    func current(_ segments: [CaptionBuffer.Segment]) -> Int? {
+        let found = matches(segments)
+        return found.isEmpty ? nil : found[min(index, found.count - 1)]
+    }
+    mutating func step(_ direction: Int, in segments: [CaptionBuffer.Segment]) {
+        let count = matches(segments).count
+        guard count > 0 else { return }
+        index = (min(index, count - 1) + direction + count) % count
+    }
+    func position(_ segments: [CaptionBuffer.Segment]) -> String {
+        let count = matches(segments).count
+        return count == 0 ? "No matches" : "\(min(index, count - 1) + 1) of \(count)"
+    }
+}
+
 struct TranscriptionView: View {
     @ObservedObject var session: TranscriptionSession
     @ObservedObject var settings: AppSettings
     let onSettings: () -> Void
     let onNew: () -> Void
     let onSave: (Bool) -> Void
+    @State private var find = TranscriptFind()
 
     private var setup: Bool { !session.active && session.elapsed == 0 && session.phase != .complete }
     private var host: String {
@@ -172,6 +199,7 @@ struct TranscriptionView: View {
             if setup {
                 preferences
             } else {
+                if find.isOpen { findRow }
                 captions
             }
             if let failure = session.failure {
@@ -233,7 +261,7 @@ struct TranscriptionView: View {
                                     Text(time(start)).monospacedDigit()
                                 }
                             }.buttonStyle(.plain).foregroundStyle(BoxTheme.accent).disabled(!session.hasAudio)
-                            Text(segment.text).textSelection(.enabled).font(.system(size: 15))
+                            Text(highlighted(segment)).textSelection(.enabled).font(.system(size: 15))
                                 .foregroundStyle(segment.final ? BoxTheme.primaryText : BoxTheme.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -241,8 +269,40 @@ struct TranscriptionView: View {
                     Color.clear.frame(height: 1).id("bottom")
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .onChange(of: session.segments.last?.text) { _ in reader.scrollTo("bottom", anchor: .bottom) }
+            // New words keep the end in view, unless someone is looking for something.
+            .onChange(of: session.segments.last?.text) { _ in if find.matches(session.segments).isEmpty { reader.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: find) { find in if let id = find.current(session.segments) { reader.scrollTo(id, anchor: .center) } }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).toolSurface(.output, cornerRadius: 12)
+    }
+
+    private var findRow: some View {
+        HStack(spacing: 8) {
+            ToolField("Find in the transcript", text: $find.query, takesFocus: true,
+                      onSubmit: { find.step(1, in: session.segments) }, onEscape: { find = TranscriptFind() })
+            if !find.query.isEmpty {
+                Text(find.position(session.segments)).font(.caption).monospacedDigit().foregroundStyle(BoxTheme.secondaryText)
+            }
+            Group {
+                Button { find.step(-1, in: session.segments) } label: { Image(systemName: "chevron.up") }
+                    .keyboardShortcut("g", modifiers: [.command, .shift]).accessibilityLabel("Previous match").help("Previous match (⇧⌘G)")
+                Button { find.step(1, in: session.segments) } label: { Image(systemName: "chevron.down") }
+                    .keyboardShortcut("g", modifiers: .command).accessibilityLabel("Next match").help("Next match (⌘G)")
+            }.buttonStyle(ToolIconButtonStyle()).disabled(find.matches(session.segments).isEmpty)
+            Button("Done") { find = TranscriptFind() }.buttonStyle(SecondaryButtonStyle()).help("Close (esc)")
+        }
+    }
+
+    private func highlighted(_ segment: CaptionBuffer.Segment) -> AttributedString {
+        var text = AttributedString(segment.text)
+        let query = find.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard find.isOpen, !query.isEmpty else { return text }
+        let isCurrent = find.current(session.segments) == segment.id
+        var from = text.startIndex
+        while let range = text[from...].range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
+            text[range].backgroundColor = BoxTheme.accentFill.opacity(isCurrent ? 0.42 : 0.18)
+            from = range.upperBound
+        }
+        return text
     }
 
     private var playback: some View {
@@ -267,6 +327,9 @@ struct TranscriptionView: View {
                     session.notice = "Transcript copied"
                 }.disabled(session.segments.isEmpty).keyboardShortcut("c", modifiers: [.command, .shift]).help("Copy the transcript (⇧⌘C)")
                 Button("Save TXT") { onSave(false) }.disabled(session.segments.isEmpty).keyboardShortcut("s", modifiers: .command).help("Save the transcript (⌘S)")
+                Button { find.isOpen = true } label: { Image(systemName: "magnifyingglass") }.buttonStyle(ToolIconButtonStyle())
+                    .disabled(session.segments.isEmpty).keyboardShortcut("f", modifiers: .command)
+                    .accessibilityLabel("Find in the transcript").help("Find in the transcript (⌘F)")
             } else {
                 Text("Microphone only").foregroundStyle(BoxTheme.secondaryText)
             }

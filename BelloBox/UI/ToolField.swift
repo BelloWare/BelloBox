@@ -14,9 +14,12 @@ struct ToolField: View {
     var takesFocus = false
     /// nil: Return is left to the window's default button.
     var onSubmit: (() -> Void)?
+    /// nil: Escape is left to the window.
+    var onEscape: (() -> Void)?
 
     init(_ placeholder: String, text: Binding<String>, label: String? = nil, monospaced: Bool = false,
-         focusesWhenAttached: Bool = false, takesFocus: Bool = false, onSubmit: (() -> Void)? = nil) {
+         focusesWhenAttached: Bool = false, takesFocus: Bool = false, onSubmit: (() -> Void)? = nil,
+         onEscape: (() -> Void)? = nil) {
         self.placeholder = placeholder
         _text = text
         self.label = label
@@ -24,10 +27,11 @@ struct ToolField: View {
         self.focusesWhenAttached = focusesWhenAttached
         self.takesFocus = takesFocus
         self.onSubmit = onSubmit
+        self.onEscape = onEscape
     }
 
     var body: some View {
-        LauncherSearchField(text: $text, onMove: { _ in }, onSubmit: { onSubmit?() }, onEscape: {}, onReady: { _ in },
+        LauncherSearchField(text: $text, onMove: { _ in }, onSubmit: { onSubmit?() }, onEscape: onEscape, onReady: { _ in },
                             placeholder: placeholder, accessibilityID: "toolField_" + (label ?? placeholder),
                             accessibilityLabel: label ?? placeholder, fontSize: 13, focusesWhenAttached: focusesWhenAttached,
                             takesFocus: takesFocus, sharesUndo: true, returnPressesDefaultButton: onSubmit == nil, monospaced: monospaced, consumesVerticalArrows: false)
