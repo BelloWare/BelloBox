@@ -4,6 +4,21 @@ import XCTest
 
 @MainActor
 final class WorkspaceNavigationTests: XCTestCase {
+    func testOpeningToolsInTestsLeavesThePersonsListsAlone() {
+        let keys = ["launcherRecents", "launcherFavorites"]
+        let before = keys.map { UserDefaults.standard.stringArray(forKey: $0) }
+        let recents = LauncherStoredLists.recents(in: .standard), favorites = LauncherStoredLists.favorites(in: .standard)
+        defer {
+            LauncherStoredLists.save(recents: recents, in: .standard)
+            LauncherStoredLists.save(favorites: favorites, in: .standard)
+        }
+        let shelf = HomeShelf(defaults: .standard)
+        LauncherStoredLists.save(recents: ["cron", "review-only"], in: .standard)
+        shelf.toggleFavorite(.cron)
+        XCTAssertEqual(LauncherStoredLists.recents(in: .standard), ["cron", "review-only"])
+        XCTAssertEqual(keys.map { UserDefaults.standard.stringArray(forKey: $0) }, before)
+    }
+
     func testEveryToolCanBeFoundFromHomeWithoutUsingThePalette() {
         let tools = Set(HomeCategory.allCases.flatMap(\.commands))
         XCTAssertEqual(tools, Set(LauncherCommand.allCases.filter { $0 != .home && $0 != .settings }))

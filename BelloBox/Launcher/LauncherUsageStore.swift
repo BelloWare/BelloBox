@@ -44,11 +44,7 @@ struct LauncherUsageStore {
     // argument domain is shared across UserDefaults suites, so it is not an
     // isolated place for review data.
     private static var reviewData: Data?
-    private var isReview: Bool {
-        defaults === UserDefaults.standard && (
-            ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("BELLOBOX_E2E_") || $0 == "XCTestConfigurationFilePath" }
-            || NSClassFromString("XCTestCase") != nil)
-    }
+    private var isReview: Bool { defaults.belongsToThePersonDuringReview }
 #endif
 
     private var storedData: Data? {

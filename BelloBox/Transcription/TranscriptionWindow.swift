@@ -245,7 +245,8 @@ struct TranscriptionView: View {
     }
 
     private var captions: some View {
-        ScrollViewReader { reader in
+        let shown = find.current(session.segments)
+        return ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     if session.segments.isEmpty {
@@ -261,7 +262,7 @@ struct TranscriptionView: View {
                                     Text(time(start)).monospacedDigit()
                                 }
                             }.buttonStyle(.plain).foregroundStyle(BoxTheme.accent).disabled(!session.hasAudio)
-                            Text(highlighted(segment)).textSelection(.enabled).font(.system(size: 15))
+                            Text(highlighted(segment, isCurrent: segment.id == shown)).textSelection(.enabled).font(.system(size: 15))
                                 .foregroundStyle(segment.final ? BoxTheme.primaryText : BoxTheme.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -292,13 +293,12 @@ struct TranscriptionView: View {
         }
     }
 
-    private func highlighted(_ segment: CaptionBuffer.Segment) -> AttributedString {
+    private func highlighted(_ segment: CaptionBuffer.Segment, isCurrent: Bool) -> AttributedString {
         var text = AttributedString(segment.text)
         let query = find.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard find.isOpen, !query.isEmpty else { return text }
-        let isCurrent = find.current(session.segments) == segment.id
         var from = text.startIndex
-        while let range = text[from...].range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
+        while let range = text[from...].range(of: query, options: [.caseInsensitive, .diacriticInsensitive]), !range.isEmpty {
             text[range].backgroundColor = BoxTheme.accentFill.opacity(isCurrent ? 0.42 : 0.18)
             from = range.upperBound
         }

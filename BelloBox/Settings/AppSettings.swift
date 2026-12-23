@@ -518,9 +518,7 @@ final class AppSettings: ObservableObject {
 
     private var persistsGenerationPreferences: Bool {
 #if DEBUG
-        if defaults === UserDefaults.standard && (
-            ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("BELLOBOX_E2E_") || $0 == "XCTestConfigurationFilePath" }
-            || NSClassFromString("XCTestCase") != nil) { return false }
+        if defaults.belongsToThePersonDuringReview { return false }
 #endif
         return true
     }

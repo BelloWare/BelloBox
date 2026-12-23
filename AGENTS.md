@@ -115,7 +115,8 @@ so arrow navigation/previews do not teach or reshuffle the current list; a
 replacement selection refreshes them. Floating-toolbar opens teach too, without
 double-counting palette routes. Rejected oversized inputs do not teach.
 Settings → General can reset learned order. DEBUG fixtures and XCTest sessions
-using standard defaults keep learning in memory outside all preference domains. Drafts
+using standard defaults keep learning, favorites and recents in memory outside all
+preference domains (`belongsToThePersonDuringReview`). Drafts
 live for the palette session or until their transferred tool window closes;
 pinned comparison text lives until quit.
 The compact launcher uses a key-capable non-activating `LauncherPanel` and a
