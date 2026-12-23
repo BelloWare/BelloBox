@@ -72,8 +72,7 @@ final class UIUXBehaviorTests: XCTestCase {
     }
 
     private func screenshotViewModel() -> ScreenshotPopupViewModel {
-        let name = "BelloBoxTests.UIUX.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = throwawayDefaults("UIUX")
         defaults.set(false, forKey: "screenshotAutoCopy")
         return ScreenshotPopupViewModel(
             document: ScreenshotDocument(baseImage: ScreenshotTestHelpers.image(width: 320, height: 200), scale: 1, source: .importedClipboard),

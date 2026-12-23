@@ -433,7 +433,7 @@ final class KeyboardFlowTests: XCTestCase {
     // MARK: World Clock and Settings
 
     func testRemovingALocationCanBeUndone() {
-        let defaults = UserDefaults(suiteName: "BelloBoxTests.Keyboard.clock.\(UUID().uuidString)")!
+        let defaults = throwawayDefaults("Keyboard.clock")
         let model = WorldClockViewModel(settings: settings(), preferences: WorldClockPreferencesStore(defaults: defaults))
         let undo = UndoManager()
         undo.groupsByEvent = false

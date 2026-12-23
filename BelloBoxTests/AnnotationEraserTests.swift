@@ -12,8 +12,7 @@ final class AnnotationEraserTests: XCTestCase {
     private let white: [UInt8] = [255, 255, 255, 255]
 
     private func makeViewModel(base: CGImage? = nil, annotations: [ScreenshotAnnotation] = [], crop: CGRect? = nil) -> ScreenshotPopupViewModel {
-        let name = "BelloBoxTests.Eraser.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = throwawayDefaults("Eraser")
         defaults.set(false, forKey: "screenshotAutoCopy")
         let image = base ?? ScreenshotTestHelpers.image(width: 200, height: 100)
         return ScreenshotPopupViewModel(
@@ -457,7 +456,7 @@ final class AnnotationEraserTests: XCTestCase {
         ]
         let document = ScreenshotDocument(baseImage: ScreenshotTestHelpers.image(width: 200, height: 1200), scale: 1,
             source: .scrolling(target: ScrollCaptureTargetSummary(title: nil, ownerName: nil, frame: nil), frameCount: 6), captureNotes: notes)
-        let viewModel = ScreenshotPopupViewModel(document: document, settings: AppSettings(defaults: UserDefaults(suiteName: "BelloBoxTests.Notes.\(UUID().uuidString)")!))
+        let viewModel = ScreenshotPopupViewModel(document: document, settings: AppSettings(defaults: throwawayDefaults("Notes")))
         XCTAssertTrue(viewModel.showsCaptureNotes)
         XCTAssertFalse(viewModel.showsAllCaptureNotes)
         func height(showsAll: Bool) -> CGFloat {
@@ -504,8 +503,7 @@ final class AnnotationEraserTests: XCTestCase {
 @MainActor
 final class AnnotationToolbarLayoutTests: XCTestCase {
     func testOverlayToolbarFitsItsReservedWidthWithEveryToolSelected() {
-        let name = "BelloBoxTests.Toolbar.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = throwawayDefaults("Toolbar")
         defaults.set(false, forKey: "screenshotAutoCopy")
         let viewModel = ScreenshotPopupViewModel(
             document: ScreenshotDocument(baseImage: ScreenshotTestHelpers.image(width: 320, height: 200), scale: 1, source: .importedClipboard),

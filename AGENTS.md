@@ -653,6 +653,8 @@ When splitting the suites over parallel processes, run `DialogPresentationTests`
 `AdditionalUtilityTests` and `RecordingEngineE2ETests` alone afterwards: they need
 native save panels and real-time recording. `BelloBoxTests/TestEnvironment.swift` (the test bundle's
 principal class) swaps the general clipboard for a private one, so no test can touch the person's.
+It also deletes most settings files of the suites a test removed, so every suite needs a
+`removePersistentDomain`; `throwawayDefaults(_:)` does that by itself.
 
 ## Release Process
 

@@ -99,7 +99,7 @@ final class LauncherInteractionTests: XCTestCase {
 
     @MainActor
     func testReturnCopiesAQuickAnswerAndClosesThePalette() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "BelloBoxTests.answer.\(UUID().uuidString)"))
+        let defaults = throwawayDefaults("answer")
         let model = LauncherModel(selection: TextSelection(text: "", anchorRect: nil, appName: nil, bundleID: nil, pid: nil),
                                   snippets: SnippetStore(), defaults: defaults)
         let pasteboard = NSPasteboard(name: .init("BelloBoxTests.answer.\(UUID().uuidString)"))
