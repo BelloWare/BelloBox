@@ -38,7 +38,7 @@ extension AdditionalUtilityKind {
         case .csvExplore:
             return .init(title: "CSV Explorer", subtitle: "Filter rows, choose columns, and remove duplicates", symbol: "tablecells.badge.ellipsis", group: .data,
                 inputLabel: "CSV · first row contains column names", example: "name,team,city\nAda,Platform,London\nLin,Design,Singapore\nSam,Platform,Tokyo\nAda,Platform,London",
-                options: [.init(id: "delimiter", label: "Separator", choices: ["Comma", "Tab", "Semicolon"]), .init(id: "rows", label: "Rows", choices: ["All", "Unique"])],
+                options: [.init(id: "delimiter", label: "Separator", choices: CSVCodec.separators.map(\.name)), .init(id: "rows", label: "Rows", choices: ["All", "Unique"])],
                 fields: [.init(id: "filter", label: "Contains", initial: ""), .init(id: "columns", label: "Columns · comma separated", initial: "")], height: 328)
         case .envFile:
             return .init(title: "Environment File", subtitle: "Validate .env files and convert them to or from JSON", symbol: "terminal", group: .data,

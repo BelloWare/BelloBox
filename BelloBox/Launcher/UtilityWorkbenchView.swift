@@ -103,7 +103,7 @@ struct UtilityWorkbenchView: View {
                 }
                 if model.fromFormat == .csv || model.toFormat == .csv {
                     HStack {
-                        ToolMenuPicker("Delimiter", value: model.delimiter == "," ? "Comma" : model.delimiter == "\t" ? "Tab" : "Semicolon", selection: $model.delimiter) { Text("Comma").tag(","); Text("Tab").tag("\t"); Text("Semicolon").tag(";") }
+                        ToolMenuPicker("Separator", value: CSVCodec.separators.first { $0.symbol == model.delimiter }?.name ?? "Auto", selection: $model.delimiter) { ForEach(CSVCodec.separators, id: \.symbol) { Text($0.name).tag($0.symbol) } }
                         if model.fromFormat == .csv { Toggle("Infer numbers, booleans, and null", isOn: $model.inferTypes) }
                     }
                     Text("The first CSV row contains column names. Values remain strings unless inference is enabled.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
@@ -239,6 +239,12 @@ struct UtilityWorkbenchView: View {
                         .foregroundStyle(response.code >= 400 ? BoxTheme.danger : response.code >= 300 ? BoxTheme.warning : BoxTheme.success)
                 }
                 if result.text.isEmpty { Text("The response has no \(model.responsePart.rawValue.lowercased()).").font(.callout).foregroundStyle(BoxTheme.secondaryText) }
+            }
+            if let notice = result.notice {
+                Label(notice, systemImage: "wand.and.stars").font(.callout).foregroundStyle(BoxTheme.secondaryText)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(BoxTheme.warning.opacity(0.1)))
             }
             if !result.text.isEmpty {
                 if result.http == nil { ToolSectionHeading(title: "Result", detail: result.status, isWarning: result.warning && model.command == .jwt) }
@@ -382,7 +388,8 @@ struct UtilityWorkbenchView: View {
             HStack {
                 Text("Redirects are shown for inspection. Requests and responses are not saved to history.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
                 Spacer()
-                Button("Copy as cURL", action: model.copyAsCurl).buttonStyle(LauncherChipButtonStyle()).disabled(model.request.url.isEmpty)
+                Menu("Copy as") { ForEach(HTTPCode.allCases, id: \.self) { code in Button(code.rawValue) { model.copyRequest(as: code) } } }
+                    .toolMenuButton().disabled(model.request.url.isEmpty).help("Copy this request as a cURL command or as code")
             }
         }
     }

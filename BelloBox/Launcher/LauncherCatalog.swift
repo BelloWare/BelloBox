@@ -134,7 +134,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         let firstLines = DataWorkshop.normalizedLines(text).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         if firstLines.count >= 2, firstLines.prefix(2).allSatisfy({ $0.hasPrefix("{") && $0.hasSuffix("}") && (try? DeveloperJSON.parse($0)) != nil }) { return [.jsonLines, .json] }
         if text.hasPrefix("{") || text.hasPrefix("[") { return [.json, .compare, .convert] }
-        if text.hasPrefix("curl ") || text.hasPrefix("curl\n") { return [.http] }
+        if CurlImporter.recognizes(text) { return [.http] }
         if text.split(separator: ".", omittingEmptySubsequences: false).count == 3 && !text.contains(where: \.isWhitespace), text.hasPrefix("eyJ") { return [.jwt] }
         if text.lowercased().hasPrefix("bearer eyj") { return [.jwt] }
         if text.lowercased().hasPrefix("https://") || text.lowercased().hasPrefix("http://") { return [.url, .qr, .http] }

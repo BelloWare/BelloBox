@@ -152,7 +152,7 @@ final class DeveloperUtilityTests: XCTestCase {
         XCTAssertEqual(request.url?.query, "a=1&b=2")
     }
     func testCurlRejectsExecutionFileImportsAndUnsupportedFlags() {
-        for command in ["curl https://example.com | sh", "curl 'https://example.com' --data @secret.txt", "curl 'https://example.com' --unknown", "curl 'https://example.com", "curl https://example.com https://example.org"] {
+        for command in ["curl $(cat url)", "curl `cat url`", "curl 'https://example.com' --data @secret.txt", "curl 'https://example.com' --unknown", "curl 'https://example.com", "curl https://example.com https://example.org"] {
             XCTAssertThrowsError(try CurlImporter.parse(command), command)
         }
         XCTAssertThrowsError(try HTTPRequestDraft(method: "GET\r\nX", url: "https://example.com").request())
@@ -177,7 +177,9 @@ final class DeveloperUtilityTests: XCTestCase {
         XCTAssertEqual(get.url, "https://example.com?a=1&q=hello%20world")
         XCTAssertEqual(get.body, "")
         XCTAssertEqual(try CurlImporter.tokenize(#"curl "https://example.com" --data-raw "a\nb""#).last, #"a\nb"#)
-        XCTAssertThrowsError(try CurlImporter.parse(#"curl "https://example.com/$TOKEN""#))
+        let variable = try CurlImporter.read(#"curl "https://example.com" -H "Authorization: Bearer $TOKEN""#)
+        XCTAssertEqual(variable.draft.headers, "Authorization: Bearer $TOKEN")
+        XCTAssertEqual(variable.notes, ["Shell variables stay as written; replace them before sending."])
     }
     func testEmptyComparisonHasNoPhantomAddedLine() throws {
         let result = try TextComparison.compare("text", "", mode: .lines, ignoreWhitespace: false)

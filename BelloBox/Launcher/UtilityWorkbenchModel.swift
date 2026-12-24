@@ -14,6 +14,8 @@ struct WorkbenchResult {
     var visual: UtilityVisual?
     var http: HTTPInspectionResult?
     var warning = false
+    /// Something about the input the result depends on, shown above it.
+    var notice: String?
 }
 
 @MainActor
@@ -44,7 +46,8 @@ final class UtilityWorkbenchModel: ObservableObject {
     @Published var fromFormat = DataFormat.json { didSet { schedule() } }
     @Published var toFormat = DataFormat.yaml { didSet { schedule() } }
     @Published var inferTypes = false { didSet { schedule() } }
-    @Published var delimiter = "," { didSet { schedule() } }
+    /// Empty reads it from the first line.
+    @Published var delimiter = "" { didSet { schedule() } }
     @Published var generatorKind = GeneratorKind.uuid { didSet { schedule() } }
     @Published var generatorFormat = GeneratorFormat.lines { didSet { schedule() } }
     @Published var generatorCount = 5 { didSet { schedule() } }
@@ -98,11 +101,14 @@ final class UtilityWorkbenchModel: ObservableObject {
         adoptWrittenUnit()
         if command == .snippets && input.isEmpty { input = "Hello {{name}},\n\n{{selection}}" }
         startingInput = input
-        if command == .convert && !input.isEmpty {
-            fromFormat = DataConversion.detectFormat(input)
-            if fromFormat != .json { toFormat = .json }
-            if fromFormat == .csv && input.contains("\t") && !input.contains(",") { delimiter = "\t" }
-        }
+        adoptFormat()
+    }
+    /// What arrives says what to convert from.
+    private func adoptFormat() {
+        guard command == .convert, !input.isEmpty else { return }
+        let format = DataConversion.detectFormat(input)
+        if format != fromFormat { fromFormat = format }
+        if toFormat == format { toFormat = format == .json ? .yaml : .json }
     }
     /// "5 km" already says what to convert from.
     private func adoptWrittenUnit() {
@@ -228,7 +234,9 @@ final class UtilityWorkbenchModel: ObservableObject {
     }
     func pasteInput(second: Bool = false) {
         guard let text = NSPasteboard.general.string(forType: .string) else { message = "The clipboard has no text."; return }
-        edit("Paste") { if second { secondInput = text } else { input = text } }
+        edit("Paste") {
+            if second { secondInput = text } else { input = text; adoptFormat() }
+        }
     }
     func swapTexts() { edit("Swap Texts") { (input, secondInput) = (secondInput, input) } }
     func usePinned() {
@@ -259,9 +267,9 @@ final class UtilityWorkbenchModel: ObservableObject {
     private func show(_ response: HTTPInspectionResult) {
         result = WorkbenchResult(text: response.text(responsePart), status: response.status, http: response, warning: response.code >= 400)
     }
-    func copyAsCurl() {
+    func copyRequest(as code: HTTPCode) {
         NSPasteboard.general.clearContents()
-        message = NSPasteboard.general.setString(request.curlCommand(), forType: .string) ? "Copied the cURL command." : "Could not copy."
+        message = NSPasteboard.general.setString(code.source(request), forType: .string) ? "Copied as \(code.rawValue)." : "Could not copy."
     }
     var canSend: Bool { !busy && !request.url.isEmpty }
     var canSaveSnippet: Bool { !snippetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !input.isEmpty }
@@ -294,11 +302,7 @@ final class UtilityWorkbenchModel: ObservableObject {
             if let kind = command.additionalTool { return try AdditionalUtilityEngine.run(kind, input: input, second: second, options: utilityOptions) }
             switch command {
             case .json:
-                let value = try DeveloperJSON.parse(input)
-                if jsonMode == "Validate" { return WorkbenchResult(text: "Valid JSON.\n\(input.utf8.count.formatted()) UTF-8 bytes · \(input.count.formatted()) characters", status: "Valid JSON") }
-                let pretty = jsonMode == "Pretty-print"
-                return WorkbenchResult(text: sortsKeys ? value.formatted(pretty: pretty) : DeveloperJSON.reformatted(input, pretty: pretty),
-                                       status: "Valid JSON · \(sortsKeys ? "keys sorted" : "key order kept") · numbers preserved")
+                return try JSONFormatTool.run(input, mode: jsonMode, sortsKeys: sortsKeys)
             case .compare:
                 guard !input.isEmpty, !second.isEmpty else {
                     return WorkbenchResult(text: "", status: "Paste or type the \(input.isEmpty ? "first" : "second") text to see what changed.")
@@ -327,17 +331,16 @@ final class UtilityWorkbenchModel: ObservableObject {
                 let runs = dates.isEmpty ? "No matching run in the next 8 years." : dates.map { formatter.string(from: $0) }.joined(separator: "\n")
                 return WorkbenchResult(text: cron.explanation + "\n\nNEXT RUNS · \(zone.identifier)\n" + runs, status: "Standard 5-field cron · DST-aware")
             case .convert:
-                let (text, table) = try DataConversion.convert(input, from: from, to: to, delimiter: delimiter.first ?? ",", inferTypes: infer)
-                return WorkbenchResult(text: text, status: to == .csv ? "Null/missing values become empty cells; nested values use JSON" : "Converted \(from.rawValue) → \(to.rawValue)", table: table)
+                return try DataConversion.run(input, from: from, to: to, delimiter: delimiter.first ?? (from == .csv ? CSVCodec.delimiter(of: input) : nil) ?? ",", inferTypes: infer)
             case .snippets:
                 return WorkbenchResult(text: SnippetTemplate.render(input, selection: selectionText, values: fields, uuid: uuid), status: "Template preview · date and timestamp use UTC")
             case .generate:
                 return WorkbenchResult(text: try DeveloperGenerator.generate(kind: kind, count: count, length: length, format: format), status: "Generated \(counted(count, "item"))")
             case .http:
-                var request = HTTPRequestDraft()
-                if input.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("curl") { request = try CurlImporter.parse(input) }
+                var request = HTTPRequestDraft(), notes: [String] = []
+                if CurlImporter.recognizes(input) { let reading = try CurlImporter.read(input); (request, notes) = (reading.draft, reading.notes) }
                 else { request.url = input.trimmingCharacters(in: .whitespacesAndNewlines); _ = try request.request() }
-                return WorkbenchResult(text: "", status: "Request imported. Review the fields and choose Send.", request: request)
+                return WorkbenchResult(text: "", status: "Request imported. Review the fields and choose Send.", request: request, notice: notes.isEmpty ? nil : notes.joined(separator: " "))
             default: return WorkbenchResult(text: "")
             }
         }

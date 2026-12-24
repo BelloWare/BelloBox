@@ -22,7 +22,7 @@ enum PlistTool {
             switch (type, value) {
             case ("dict", .object(let values)):
                 for key in values.keys { try validateCharacters(key) }
-                return wrap(try values.keys.sorted().map { "<key>\(escape($0))</key>" + (try xml(values[$0]!, depth: depth + 1)) }.joined())
+                return wrap(try values.keys.map { "<key>\(escape($0))</key>" + (try xml(values[$0]!, depth: depth + 1)) }.joined())
             case ("array", .array(let values)): return wrap(try values.map { try xml($0, depth: depth + 1) }.joined())
             case ("string", .string(let text)):
                 try validateCharacters(text)
@@ -95,7 +95,7 @@ enum PlistTool {
                         value = typed("array", .array(node.children.map(\.1)))
                     } else {
                         guard node.children.count % 2 == 0 else { throw UtilityError("Each dictionary key needs a value.") }
-                        var object: [String: DeveloperJSON] = [:]
+                        var object = JSONObject()
                         for i in stride(from: 0, to: node.children.count, by: 2) {
                             guard node.children[i].0 == "key", case .string(let key) = node.children[i].1, node.children[i + 1].0 != "key", object[key] == nil else { throw UtilityError("Plist dictionary keys must be unique and followed by a value.") }
                             object[key] = node.children[i + 1].1

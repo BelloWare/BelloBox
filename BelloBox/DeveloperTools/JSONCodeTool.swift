@@ -3,7 +3,7 @@ import Foundation
 enum JSONCodeTool {
     private indirect enum Shape {
         case bool, number, string, null, any
-        case array(Shape), object([String: Shape]), nullable(Shape)
+        case array(Shape), object([(key: String, value: Shape)]), nullable(Shape)
     }
     static func generate(_ value: DeveloperJSON, language: String, name: String) throws -> String {
         guard name.range(of: "^[A-Z][A-Za-z0-9_]{0,63}$", options: .regularExpression) == name.startIndex..<name.endIndex,
@@ -45,10 +45,10 @@ enum JSONCodeTool {
             case .array(let child): return swift ? "[\(try type(child, hint: hint + "Item"))]" : "Array<\(try type(child, hint: hint + "Item"))>"
             case .object(let fields):
                 typeCount += 1; guard typeCount <= 300 else { throw UtilityError("The inferred model exceeds 300 types.") }
-                let typeName = rootName ?? uniqueName(hint), keys = fields.keys.sorted()
+                let typeName = rootName ?? uniqueName(hint), keys = fields.map(\.key)
                 var lines: [String] = [], codingKeys: [String] = [], propertyNames = Set<String>()
-                for (index, key) in keys.enumerated() {
-                    let field = fields[key]!, optional: Bool, wrapped: Shape
+                for (index, (key, field)) in fields.enumerated() {
+                    let optional: Bool, wrapped: Shape
                     if case .nullable(let child) = field { optional = true; wrapped = child } else if case .null = field { optional = true; wrapped = .any } else { optional = false; wrapped = field }
                     let childHint = typeName + "Field\(index + 1)"
                     let childType = try type(wrapped, hint: childHint)
@@ -96,12 +96,10 @@ enum JSONCodeTool {
         case (.string, .string): return .string
         case (.array(let a), .array(let b)): return .array(merge(a, b))
         case (.object(let a), .object(let b)):
-            var fields: [String: Shape] = [:]
-            for key in Set(a.keys).union(b.keys) {
-                if let left = a[key], let right = b[key] { fields[key] = merge(left, right) }
-                else { fields[key] = optional(a[key] ?? b[key]!) }
-            }
-            return .object(fields)
+            // The first sample sets the order; fields it lacks follow.
+            let left = Dictionary(uniqueKeysWithValues: a.map { ($0.key, $0.value) }), right = Dictionary(uniqueKeysWithValues: b.map { ($0.key, $0.value) })
+            return .object(a.map { field in (field.key, right[field.key].map { merge(field.value, $0) } ?? optional(field.value)) }
+                + b.filter { left[$0.key] == nil }.map { ($0.key, optional($0.value)) })
         default: return .any
         }
     }

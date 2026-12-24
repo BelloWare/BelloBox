@@ -33,8 +33,9 @@ enum ProtocolTools {
             fields.append(.object(["name": .string(name), "value": .string(value)])); counts[name.lowercased(), default: 0] += 1
         }
         guard !fields.isEmpty || startLine != nil else { throw UtilityError("Paste a header block to inspect.") }
-        var object: [String: DeveloperJSON] = ["headers": .array(fields)]
+        var object = JSONObject()
         if let startLine { object["startLine"] = .string(startLine) }
+        object["headers"] = .array(fields)
         let duplicates = counts.values.filter { $0 > 1 }.count
         return .init(text: DeveloperJSON.object(object).formatted(), status: "\(counted(fields.count, "field"))\(duplicates == 0 ? "" : " · \(counted(duplicates, "repeated name")) preserved")" + (body ? " · body omitted" : ""))
     }

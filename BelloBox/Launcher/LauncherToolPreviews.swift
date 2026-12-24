@@ -51,6 +51,7 @@ struct LauncherWorkbenchPreviewView: View {
     private var headerSubtitle: String? {
         if model.isIncomplete { return "Add the missing part below" }
         if model.error != nil { return model.command.additionalTool == nil ? "Edit the input in the full tool ↵" : "Edit the draft below or try the example" }
+        if let notice = model.result?.notice, model.command == .json || model.command == .http { return notice }
         switch model.command {
         case .json: return model.result.map { "\($0.text.count.formatted()) characters · complete output below" }
         case .jwt: return nil
@@ -232,11 +233,9 @@ struct LauncherWorkbenchPreviewView: View {
             LauncherChoiceBar(selection: $model.toFormat, choices: DataFormat.allCases.map { ($0, $0.rawValue) }, label: "To")
             if model.fromFormat == .csv || model.toFormat == .csv {
                 Menu {
-                    Button("Comma") { model.delimiter = "," }
-                    Button("Tab") { model.delimiter = "\t" }
-                    Button("Semicolon") { model.delimiter = ";" }
+                    ForEach(CSVCodec.separators, id: \.symbol) { item in Button(item.name) { model.delimiter = item.symbol } }
                 } label: {
-                    Text(model.delimiter == "\t" ? "Tab" : model.delimiter == ";" ? "Semicolon" : "Comma").font(.system(size: 10))
+                    Text(CSVCodec.separators.first { $0.symbol == model.delimiter }?.name ?? "Auto").font(.system(size: 10))
                 }.toolMenuStyle().fixedSize().help("CSV delimiter")
                 if model.fromFormat == .csv {
                     Toggle("Infer types", isOn: $model.inferTypes).toggleStyle(.checkbox).controlSize(.mini).previewCaption().fixedSize()
