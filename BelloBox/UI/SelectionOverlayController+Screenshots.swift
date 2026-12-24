@@ -153,6 +153,7 @@ extension SelectionOverlayController {
     }
 
     func keepDrawings(of controller: CaptureOverlayController) {
+        controller.onPin = { [weak self] document, image, frame in self?.pinScreenshot(document, image: image, frame: frame) }
         controller.onDrawingClosed = { [weak self] document in
             ClosedTools.shared.add("Screenshot", replacesSame: true, keepFor: ClosedTools.screenshotLifetime) {
                 self?.showScreenshotEditor(document: document, anchorRect: nil)
@@ -300,6 +301,9 @@ extension SelectionOverlayController {
 
     func showScreenshotEditor(_ viewModel: ScreenshotPopupViewModel, anchorRect: CGRect?) {
         viewModel.onClose = { [weak self] in self?.hidePopup() }
+        viewModel.onPin = { [weak self, weak viewModel] document, image in
+            self?.pinScreenshot(document, image: image, frame: nil, near: viewModel?.hostWindow?.screen)
+        }
         let view = ScreenshotPopupView(
             viewModel: viewModel,
             onMinimize: { [weak self] in self?.minimizePopup() }
@@ -328,6 +332,12 @@ extension SelectionOverlayController {
                 }
             }
         )
+    }
+
+    func pinScreenshot(_ document: ScreenshotDocument, image: CGImage, frame: CGRect?, near screen: NSScreen? = nil) {
+        PinnedScreenshots.shared.pin(image, scale: max(1, document.scale), name: ImageExportService.fileName(for: document), frame: frame, near: screen) { [weak self] in
+            self?.showScreenshotEditor(document: document, anchorRect: nil)
+        }
     }
 
     func showScreenshotError(_ message: String, anchorRect: CGRect?) {

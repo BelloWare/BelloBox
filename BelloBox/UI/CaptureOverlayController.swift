@@ -46,6 +46,8 @@ final class CaptureOverlayController {
     var onPick: ((ScreenshotDocument, CGRect) -> Void)?
     /// Something was drawn and not discarded: it can be opened again in the full editor.
     var onDrawingClosed: ((ScreenshotDocument) -> Void)?
+    /// Keeps the picture on screen, where it was taken (Cocoa coordinates).
+    var onPin: ((ScreenshotDocument, CGImage, CGRect?) -> Void)?
 
     private struct ScrollCaptureState {
         let engine: ScrollCaptureEngine
@@ -571,6 +573,11 @@ final class CaptureOverlayController {
             }
             if let viewModel, viewModel.isWorthReopening { self?.onDrawingClosed?(viewModel.document) }
             self?.cancelFromUser()
+        }
+        if let onPin {
+            viewModel.onPin = { [weak selectedView] document, image in
+                onPin(document, image, selectedView?.pictureScreenFrame)
+            }
         }
         let supportsScrollCapture = Self.selectionSupportsScrollCapture(selection)
         selectedView.showScreenshotEditor(

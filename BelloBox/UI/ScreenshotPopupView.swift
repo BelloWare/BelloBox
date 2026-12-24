@@ -144,6 +144,15 @@ struct ScreenshotPopupView: View {
     }
 
     @ViewBuilder private var exportControls: some View {
+        FileDragHandle(label: "Drag the picture into another app", prepare: viewModel.prepareDrag, file: viewModel.draggedFile,
+                       preview: viewModel.dragPreview, onDropped: viewModel.draggedOut)
+        if viewModel.onPin != nil {
+            Button { viewModel.pin() } label: { Image(systemName: "pin") }
+                .buttonStyle(ToolIconButtonStyle())
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .accessibilityLabel("Pin to Screen")
+                .help("Keep the picture in front of other windows (⇧⌘P)")
+        }
         Button("Copy Image") { viewModel.copyRenderedImage() }
             .buttonStyle(SecondaryButtonStyle())
             .keyboardShortcut("c", modifiers: [.command, .shift])

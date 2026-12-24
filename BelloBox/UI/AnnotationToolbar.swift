@@ -76,6 +76,7 @@ struct AnnotationToolbarView: View {
                     .keyboardShortcut("s", modifiers: .command)
                     .accessibilityLabel("Save PNG")
                     .overlayTooltip("Save as PNG… (⌘S)")
+                if viewModel.onPin != nil { pinButton }
                 if let onClose {
                     Button(action: onClose) {
                         Image(systemName: "xmark")
@@ -94,6 +95,14 @@ struct AnnotationToolbarView: View {
                     .overlayTooltip("Copy the image and finish (return)")
             }
         }.tint(BoxTheme.accent)
+    }
+
+    private var pinButton: some View {
+        Button { viewModel.pin() } label: { Image(systemName: "pin") }
+            .buttonStyle(ToolIconButtonStyle())
+            .keyboardShortcut("p", modifiers: [.command, .shift])
+            .accessibilityLabel("Pin to Screen")
+            .overlayTooltip("Pin: keep the picture in front of other windows (⇧⌘P)")
     }
 
     private var toolButtons: some View {
@@ -117,6 +126,9 @@ struct AnnotationToolbarView: View {
             Text("\(Int(viewModel.visibleImageSize.width)) × \(Int(viewModel.visibleImageSize.height)) pixels")
             Button("Reset Crop", action: viewModel.resetCrop)
                 .disabled(!viewModel.canResetCrop)
+            if viewModel.canCopyAtHalfSize {
+                Button("Copy at Half Size", action: viewModel.copyAtHalfSize)
+            }
             Divider()
             Text("Tools: V P A R H T N C M E")
             Text("Hold ⇧ for squares and straight lines")
@@ -124,7 +136,7 @@ struct AnnotationToolbarView: View {
         .toolMenuStyle()
         .fixedSize()
         .accessibilityLabel("Image options")
-        .overlayTooltip("Image size and reset crop")
+        .overlayTooltip("Image size, crop and more")
     }
 
     @ViewBuilder private var historyButtons: some View {
@@ -212,6 +224,13 @@ struct AnnotationToolbarView: View {
             }
         case .blur:
             maskControls
+        case .select where viewModel.document.annotations.isEmpty:
+            Text("\(Int(viewModel.visibleImageSize.width)) × \(Int(viewModel.visibleImageSize.height)) px")
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(BoxTheme.secondaryText)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityLabel("\(Int(viewModel.visibleImageSize.width)) by \(Int(viewModel.visibleImageSize.height)) pixels")
         case .select, .crop:
             // Short enough for one line; the button's tooltip has the full text.
             Text(Self.hint(for: viewModel.activeTool))

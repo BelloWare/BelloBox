@@ -44,6 +44,9 @@ final class ScreenshotPopupViewModel: ObservableObject {
     }
     /// The drawing picked in Select mode: dragging or the arrow keys move it, Delete removes it.
     @Published private(set) var selectedAnnotationID: UUID?
+    /// Set by whoever shows the editor: it knows where on the screen the picture is.
+    var onPin: ((ScreenshotDocument, CGImage) -> Void)?
+    private var draggedPNG: PNGEncoding?
     private var movedAnnotation: ScreenshotAnnotation?
     private var moveUndoPushed = false
     /// Arrow presses in a row, or one slider's changes, are one undo step until anything
@@ -781,14 +784,27 @@ final class ScreenshotPopupViewModel: ObservableObject {
         syncOCRPanel()
     }
 
-    func copyRenderedImage() {
+    func copyRenderedImage() { copyRenderedImage(scale: pointScale) }
+
+    /// One pixel per point, for places that show every pixel of a Retina screenshot.
+    func copyAtHalfSize() { copyRenderedImage(scale: 1) }
+    var canCopyAtHalfSize: Bool { pointScale == 2 }
+
+    private func copyRenderedImage(scale: CGFloat) {
         statusMessage = nil
         do {
-            let image = try AnnotationRenderer.render(document)
-            try ImageExportService.copyToPasteboard(image)
+            var image = try AnnotationRenderer.render(document)
+            if scale != pointScale { image = try ImageExportService.resized(image, by: scale / pointScale) }
+            let png = try ImageExportService.copyToPasteboard(image, scale: scale)
             errorMessage = nil
-            statusMessage = "Copied image."
+            statusMessage = scale == pointScale ? "Copied image." : "Copied image at \(image.width) × \(image.height)."
             exported = (document.annotations, document.cropRect)
+            png.whenDone { [weak self] result in
+                guard let self, !self.isClosed, case let .failure(error) = result else { return }
+                self.statusMessage = nil
+                self.errorMessage = error.localizedDescription
+                self.exported = nil
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -799,7 +815,7 @@ final class ScreenshotPopupViewModel: ObservableObject {
         do {
             let image = try AnnotationRenderer.render(document)
             let saved = (document.annotations, document.cropRect)
-            ImageExportService.savePNG(image, suggestedName: "BelloBox-Screenshot-\(Int(Date().timeIntervalSince1970))", in: hostWindow) { [weak self] result in
+            ImageExportService.savePNG(image, scale: pointScale, suggestedName: ImageExportService.fileName(for: document), in: hostWindow) { [weak self] result in
                 guard let self, !self.isClosed else { return }
                 switch result {
                 case .success:
@@ -815,6 +831,44 @@ final class ScreenshotPopupViewModel: ObservableObject {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    // MARK: Pinning and dragging out
+
+    /// Keeps the picture in front of other windows and ends the editor. The document
+    /// comes along, so the pin can be edited again.
+    func pin() {
+        guard !isClosed, let onPin else { return }
+        endTextEditing()
+        do {
+            let image = try AnnotationRenderer.render(document)
+            exported = (document.annotations, document.cropRect)
+            onPin(document, image)
+            close()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func prepareDrag() {
+        endTextEditing()
+        draggedPNG = (try? AnnotationRenderer.render(document)).map { PNGEncoding($0, scale: pointScale) }
+    }
+
+    func draggedFile() throws -> URL {
+        guard let draggedPNG else { throw ImageExportError.encodingFailed("PNG") }
+        return try DraggedFiles.write(draggedPNG.data(), named: ImageExportService.fileName(for: document) + ".png")
+    }
+
+    func dragPreview() -> NSImage? {
+        draggedPNG.map { NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height)) }
+    }
+
+    func draggedOut() {
+        draggedPNG = nil
+        errorMessage = nil
+        statusMessage = "Dragged out."
+        exported = (document.annotations, document.cropRect)
     }
 
     func runMacOCR() {

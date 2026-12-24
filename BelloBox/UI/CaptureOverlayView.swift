@@ -66,6 +66,11 @@ final class CaptureOverlayView: NSView {
         dimmingView.selectionFrame.map { CaptureDimmingView.flip($0, height: bounds.height) }
     }
 
+    /// The picked area in Cocoa screen coordinates.
+    var pictureScreenFrame: CGRect? {
+        dimmingView.selectionFrame.map { $0.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY) }
+    }
+
     init(screen: NSScreen, snapshot: DisplaySnapshot?, windows: [CaptureWindow], policy: CaptureSelectionPolicy) {
         self.screen = screen
         self.snapshot = snapshot
