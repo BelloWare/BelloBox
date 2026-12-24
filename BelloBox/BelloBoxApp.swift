@@ -343,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Updates
 
     private func configureUpdater() {
-        updaterConfigured = Self.hasValidSparkleConfiguration()
+        updaterConfigured = Self.mayCheckForUpdates
         updaterController = SPUStandardUpdaterController(
             startingUpdater: updaterConfigured,
             updaterDelegate: nil,
@@ -459,6 +459,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let image = NSImage(contentsOf: url)
         else { return }
         NSApp.applicationIconImage = image
+    }
+
+    /// Tests run inside the app under its own bundle ID: an update check there would
+    /// ask the public feed and write its date into the person's settings.
+    static var mayCheckForUpdates: Bool {
+#if DEBUG
+        if UserDefaults.standard.belongsToThePersonDuringReview { return false }
+#endif
+        return hasValidSparkleConfiguration()
     }
 
     // MARK: - Sparkle configuration validation
