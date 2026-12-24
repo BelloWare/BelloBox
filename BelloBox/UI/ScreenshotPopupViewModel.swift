@@ -21,7 +21,10 @@ struct LLMOCRConfirmation: Identifiable, Equatable {
 
 struct VisibleTextAnnotationFrame: Identifiable, Equatable {
     var id: UUID
+    /// Where the label is painted, its plate included.
     var frame: CGRect
+    /// Where its words begin.
+    var origin: CGPoint
 }
 
 private struct BasePreviewKey: Equatable {
@@ -37,14 +40,15 @@ final class ScreenshotPopupViewModel: ObservableObject {
         didSet { statusMessage = nil }
     }
     @Published var activeTool: AnnotationTool = .select {
-        didSet { if activeTool != .select, selectedAnnotationID != nil { selectedAnnotationID = nil } }
+        didSet { if activeTool != oldValue, activeTool != .select, selectedAnnotationID != nil { selectedAnnotationID = nil } }
     }
     /// The drawing picked in Select mode: dragging or the arrow keys move it, Delete removes it.
     @Published private(set) var selectedAnnotationID: UUID?
     private var movedAnnotation: ScreenshotAnnotation?
     private var moveUndoPushed = false
-    /// Arrow presses in a row are one undo step, until anything else changes the document.
-    private var lastNudge: (id: UUID, revision: Int)?
+    /// Arrow presses in a row, or one slider's changes, are one undo step until anything
+    /// else changes the document.
+    private var lastTweak: (id: UUID, kind: String, revision: Int)?
     @Published var style: AnnotationStyle = .default {
         didSet { updateEditingTextStyle() }
     }
@@ -57,6 +61,10 @@ final class ScreenshotPopupViewModel: ObservableObject {
             if maskStyle != normalized { maskStyle = normalized }
         }
     }
+    @Published var highlightStyle: AnnotationStyle = .highlight
+    /// Image pixels per point. Sizes are chosen in points, so a line or label looks the
+    /// same whether the screenshot came from a Retina display or not.
+    let pointScale: CGFloat
     /// Eraser brush diameter in image pixels, clamped to `eraserWidthRange`.
     @Published var eraserWidth: CGFloat = 24 {
         didSet {
@@ -138,6 +146,13 @@ final class ScreenshotPopupViewModel: ObservableObject {
         self.originalCropRect = document.cropRect
         self.zoom = Self.initialZoom(for: document)
         self.showsCaptureNotes = !document.captureNotes.isEmpty
+        let scale = document.scale.isFinite ? min(max(document.scale, 1), 4) : 1
+        let memory = settings.annotationMemory
+        pointScale = scale
+        style = memory.style(scale: scale)
+        highlightStyle = .highlight(memory.highlight)
+        maskStyle = .mask(fill: memory.maskFill, pattern: memory.maskPattern)
+        eraserWidth = Self.clampedEraserWidth(memory.eraserWidth * scale)
         if let llmOCRServiceFactory {
             self.makeLLMOCRService = llmOCRServiceFactory
         } else if let llmOCRService {
@@ -218,17 +233,13 @@ final class ScreenshotPopupViewModel: ObservableObject {
     var visibleTextAnnotationFrames: [VisibleTextAnnotationFrame] {
         document.annotations.compactMap { annotation in
             guard annotation.id != editingTextAnnotationID,
-                  case let .text(_, origin, maxWidth) = annotation.kind
+                  case let .text(_, origin, _) = annotation.kind
             else { return nil }
-            let visibleOrigin = shiftDocumentPointToVisible(origin)
+            let rect = AnnotationRenderer.paintedRect(for: annotation)
             return VisibleTextAnnotationFrame(
                 id: annotation.id,
-                frame: CGRect(
-                    x: visibleOrigin.x,
-                    y: visibleOrigin.y,
-                    width: maxWidth,
-                    height: max(34, annotation.style.fontSize + 16)
-                )
+                frame: CGRect(origin: shiftDocumentPointToVisible(rect.origin), size: rect.size),
+                origin: shiftDocumentPointToVisible(origin)
             )
         }
     }
@@ -261,15 +272,25 @@ final class ScreenshotPopupViewModel: ObservableObject {
     func addVisibleAnnotation(_ kind: AnnotationKind) {
         let shifted = shiftVisibleKindToDocument(kind)
         var annotationStyle = style
-        if case .highlight = shifted { annotationStyle = .highlight }
+        if case .highlight = shifted { annotationStyle = highlightStyle }
         if case .blur = shifted { annotationStyle = maskStyle }
-        addAnnotation(ScreenshotAnnotation(kind: shifted, style: annotationStyle))
+        let annotation = ScreenshotAnnotation(kind: shifted, style: annotationStyle)
+        addAnnotation(annotation)
+        // What was just drawn can be adjusted at once, without changing tools.
+        if activeTool != .select, !AnnotationResize.handles(for: annotation).isEmpty { selectedAnnotationID = annotation.id }
+    }
+
+    /// The next press draws something new.
+    func letGoOfSelection() {
+        if selectedAnnotationID != nil { selectedAnnotationID = nil }
     }
 
     func handleCanvasTap(visiblePoint: CGPoint) {
         switch activeTool {
         case .text:
             beginTextAnnotation(atVisiblePoint: visiblePoint)
+        case .step:
+            addVisibleAnnotation(.step(visiblePoint))
         case .eraser:
             beginErasing()
             erase(toVisiblePoint: visiblePoint)
@@ -386,10 +407,92 @@ final class ScreenshotPopupViewModel: ObservableObject {
         guard let id = selectedAnnotationID, let index = document.annotations.firstIndex(where: { $0.id == id }) else { return }
         let step = clampedMove(CGSize(width: dx, height: dy), of: document.annotations[index])
         guard step != .zero else { return }
-        if let lastNudge, lastNudge.id == id, lastNudge.revision == documentRevision { documentRevision += 1 } else { pushUndo() }
-        document.annotations[index] = document.annotations[index].offset(dx: step.width, dy: step.height)
+        tweak(id, "move") { document.annotations[index] = document.annotations[index].offset(dx: step.width, dy: step.height) }
+    }
+
+    private func tweak(_ id: UUID, _ kind: String, _ change: () -> Void) {
+        if let lastTweak, lastTweak.id == id, lastTweak.kind == kind, lastTweak.revision == documentRevision { documentRevision += 1 } else { pushUndo() }
+        change()
         markOCRStale()
-        lastNudge = (id, documentRevision)
+        lastTweak = (id, kind, documentRevision)
+    }
+
+    /// Copies the picked drawing a little down and to the right, and picks the copy.
+    func duplicateSelectedAnnotation() {
+        guard let annotation = selectedAnnotation else { return }
+        let gap = 12 * pointScale
+        let step = clampedMove(CGSize(width: gap, height: gap), of: annotation)
+        let moved = annotation.offset(dx: step.width, dy: step.height)
+        let copy = ScreenshotAnnotation(kind: moved.kind, style: moved.style, erasures: moved.erasures)
+        addAnnotation(copy)
+        selectedAnnotationID = copy.id
+    }
+
+    // MARK: - Resizing and restyling a drawing
+
+    var selectedAnnotation: ScreenshotAnnotation? {
+        selectedAnnotationID.flatMap { id in document.annotations.first { $0.id == id } }
+    }
+
+    /// The grab points of the picked drawing, in visible-image pixels.
+    var visibleAnnotationHandles: [(handle: AnnotationHandle, point: CGPoint)] {
+        guard let annotation = selectedAnnotation else { return [] }
+        return AnnotationResize.handles(for: annotation).map { ($0.handle, shiftDocumentPointToVisible($0.point)) }
+    }
+
+    /// Follows a grab point; `beginMovingSelectedAnnotation` and `endMovingSelectedAnnotation`
+    /// frame the drag, so it is one undo step like a move.
+    func resizeSelectedAnnotation(_ handle: AnnotationHandle, toVisiblePoint point: CGPoint, constrained: Bool = false) {
+        guard let start = movedAnnotation, let index = document.annotations.firstIndex(where: { $0.id == start.id }) else { return }
+        let resized = AnnotationResize.resized(start, handle: handle, to: shiftVisiblePointToDocument(point), constrained: constrained)
+        guard resized != document.annotations[index] else { return }
+        if moveUndoPushed { documentRevision += 1 } else { pushUndo(); moveUndoPushed = true }
+        document.annotations[index] = resized
+        markOCRStale()
+    }
+
+    /// The tool whose style controls are showing: the picked drawing's, or the active one.
+    var styleTool: AnnotationTool { selectedAnnotation?.kind.tool ?? activeTool }
+
+    /// The style those controls show.
+    var currentStyle: AnnotationStyle {
+        if let annotation = selectedAnnotation { return annotation.style }
+        switch activeTool {
+        case .highlight: return highlightStyle
+        case .blur: return maskStyle
+        default: return style
+        }
+    }
+
+    /// Changes the picked drawing, when there is one, and what the next one looks like.
+    func restyle(_ name: String, _ change: (inout AnnotationStyle) -> Void) {
+        if let annotation = selectedAnnotation, let index = document.annotations.firstIndex(where: { $0.id == annotation.id }) {
+            var changed = annotation.style
+            change(&changed)
+            guard changed != annotation.style else { return }
+            tweak(annotation.id, name) { document.annotations[index].style = changed }
+        }
+        switch styleTool {
+        case .highlight: change(&highlightStyle)
+        case .blur: change(&maskStyle)
+        default: change(&style)
+        }
+        rememberStyle()
+    }
+
+    func rememberStyle() {
+        var memory = settings.annotationMemory
+        memory.color = style.strokeColor
+        memory.lineWidth = style.lineWidth / pointScale
+        memory.fontSize = style.fontSize / pointScale
+        memory.shape = style.shape
+        memory.arrowEnds = style.arrowEnds
+        memory.labelPlate = style.labelPlate
+        memory.highlight = highlightStyle.strokeColor
+        memory.maskFill = maskStyle.maskFill
+        memory.maskPattern = maskStyle.maskPattern
+        memory.eraserWidth = eraserWidth / pointScale
+        if memory != settings.annotationMemory { settings.annotationMemory = memory }
     }
 
     func deleteSelectedAnnotation() {
@@ -406,10 +509,22 @@ final class ScreenshotPopupViewModel: ObservableObject {
                       height: clamp(step.height, area.minY - rect.midY, area.maxY - rect.midY))
     }
 
-    /// Keys no control wanted: Delete, and the arrows (⇧ for ten pixels).
+    /// Keys no control wanted: a letter picks a tool, the arrows (⇧ for ten points) move the
+    /// picked drawing and Delete removes it.
     func handleEditKey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        guard selectedAnnotationID != nil, !isEditingText, llmConfirmation == nil, modifiers.isSubset(of: .shift) else { return false }
+        guard !isEditingText, llmConfirmation == nil else { return false }
+        if modifiers == .command, event.charactersIgnoringModifiers == "d", selectedAnnotationID != nil {
+            duplicateSelectedAnnotation()
+            return true
+        }
+        guard modifiers.isSubset(of: .shift) else { return false }
+        if modifiers.isEmpty, let letter = event.charactersIgnoringModifiers?.lowercased().first,
+           let tool = AnnotationTool.allCases.first(where: { $0.letter == letter }) {
+            activeTool = tool
+            return true
+        }
+        guard selectedAnnotationID != nil else { return false }
         let step = (modifiers.contains(.shift) ? 10 : 1) * max(document.scale, 1).rounded()
         switch event.keyCode {
         case 51, 117: deleteSelectedAnnotation()
@@ -533,12 +648,17 @@ final class ScreenshotPopupViewModel: ObservableObject {
     func beginTextAnnotation(atVisiblePoint point: CGPoint) {
         pushUndo()
         let annotation = ScreenshotAnnotation(
-            kind: .text("", origin: shiftVisiblePointToDocument(point), maxWidth: 260),
+            kind: .text("", origin: shiftVisiblePointToDocument(point), maxWidth: labelWidth(atVisibleX: point.x)),
             style: style
         )
         document.annotations.append(annotation)
         editingTextAnnotationID = annotation.id
         markOCRStale()
+    }
+
+    /// A label grows with its words and wraps at the edge of the picture.
+    private func labelWidth(atVisibleX x: CGFloat) -> CGFloat {
+        max(visibleImageSize.width - x - 4 * pointScale, 8 * style.fontSize)
     }
 
     func textForEditingAnnotation() -> String {
@@ -552,10 +672,12 @@ final class ScreenshotPopupViewModel: ObservableObject {
     func visibleTextFrameForEditingAnnotation() -> CGRect? {
         guard let id = editingTextAnnotationID,
               let annotation = document.annotations.first(where: { $0.id == id }),
-              case let .text(_, origin, maxWidth) = annotation.kind
+              case let .text(text, origin, maxWidth) = annotation.kind
         else { return nil }
-        let visibleOrigin = shiftDocumentPointToVisible(origin)
-        return CGRect(x: visibleOrigin.x, y: visibleOrigin.y, width: maxWidth, height: max(34, style.fontSize + 16))
+        // Room for one more letter, so the words never scroll or wrap early while typing.
+        let size = AnnotationRenderer.labelSize(text.hasSuffix("\n") ? text + " " : text, maxWidth: maxWidth, style: annotation.style)
+        return CGRect(origin: shiftDocumentPointToVisible(origin),
+                      size: CGSize(width: min(max(size.width + annotation.style.fontSize, 4 * annotation.style.fontSize), maxWidth + 4), height: size.height))
     }
 
     func updateEditingText(_ text: String) {
@@ -607,6 +729,11 @@ final class ScreenshotPopupViewModel: ObservableObject {
         guard let annotation = document.annotations.first(where: { $0.id == id }), case .text = annotation.kind else { return }
         style = annotation.style
         pushUndo()
+        if case let .text(text, origin, maxWidth) = annotation.kind, let index = document.annotations.firstIndex(where: { $0.id == id }) {
+            // It may have been moved since: wrap at the edge from where it is now.
+            let width = max(labelWidth(atVisibleX: shiftDocumentPointToVisible(origin).x), min(maxWidth, AnnotationRenderer.labelSize(text, maxWidth: maxWidth, style: style).width))
+            document.annotations[index].kind = .text(text, origin: origin, maxWidth: width)
+        }
         editingTextAnnotationID = id
     }
 
@@ -794,7 +921,8 @@ final class ScreenshotPopupViewModel: ObservableObject {
     func handleEscape() {
         guard !WindowDialogPresenter.hasDialog(for: hostWindow) else { return }
         if llmConfirmation != nil { cancelLLMOCR(); return }
-        if selectedAnnotationID != nil, !isEditingText { selectedAnnotationID = nil; return }
+        // While a drawing tool is active the last drawing is only marked, not picked.
+        if activeTool == .select, selectedAnnotationID != nil, !isEditingText { selectedAnnotationID = nil; return }
         requestClose()
     }
 
@@ -964,13 +1092,12 @@ final class ScreenshotPopupViewModel: ObservableObject {
 
     private func moveTextAnnotation(id: UUID, toVisibleOrigin origin: CGPoint, recordUndoIfNeeded: Bool) {
         guard let index = document.annotations.firstIndex(where: { $0.id == id }),
-              case let .text(_, currentOrigin, maxWidth) = document.annotations[index].kind
+              case let .text(_, currentOrigin, _) = document.annotations[index].kind
         else { return }
-        let visibleOrigin = clampedVisibleTextOrigin(
-            origin,
-            maxWidth: maxWidth,
-            fontSize: document.annotations[index].style.fontSize
-        )
+        let painted = AnnotationRenderer.paintedRect(for: document.annotations[index])
+        let size = visibleImageSize
+        let visibleOrigin = CGPoint(x: min(max(origin.x, 0), max(0, size.width - painted.width)),
+                                    y: min(max(origin.y, 0), max(0, size.height - painted.height)))
         let documentOrigin = shiftVisiblePointToDocument(visibleOrigin)
         guard currentOrigin != documentOrigin else { return }
         var didAdvanceRevision = false
@@ -993,15 +1120,6 @@ final class ScreenshotPopupViewModel: ObservableObject {
             dy: documentOrigin.y - currentOrigin.y
         )
         markOCRStale()
-    }
-
-    private func clampedVisibleTextOrigin(_ origin: CGPoint, maxWidth: CGFloat, fontSize: CGFloat) -> CGPoint {
-        let size = visibleImageSize
-        let height = max(34, fontSize + 16)
-        return CGPoint(
-            x: min(max(origin.x, 0), max(0, size.width - maxWidth)),
-            y: min(max(origin.y, 0), max(0, size.height - height))
-        )
     }
 
     /// Changes the crop and keeps OCR region boxes, which are stored in the visible
@@ -1062,6 +1180,8 @@ final class ScreenshotPopupViewModel: ObservableObject {
             return .text(text, origin: shiftVisiblePointToDocument(origin), maxWidth: maxWidth)
         case let .blur(rect):
             return .blur(shiftVisibleRectToDocument(rect))
+        case let .step(center):
+            return .step(shiftVisiblePointToDocument(center))
         }
     }
 

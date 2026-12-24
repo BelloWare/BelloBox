@@ -85,6 +85,7 @@ enum AnnotationRenderer {
             drawHighlights(annotations, in: context, imageHeight: imageHeight)
             drawVectorAnnotations(annotations, in: context, imageHeight: imageHeight)
             drawTextAnnotations(annotations, in: context, imageHeight: imageHeight)
+            drawSteps(annotations, in: context, imageHeight: imageHeight)
         }
         // A redaction must cover both the captured pixels and any annotations.
         applyRedactions(annotations, in: context, imageHeight: imageHeight)
@@ -98,18 +99,36 @@ enum AnnotationRenderer {
         case .freehand:
             return annotation.kind.bounds.insetBy(dx: -lineWidth, dy: -lineWidth)
         case .arrow:
-            let head = max(10, lineWidth * 3)
+            let head = arrowHeadLength(lineWidth)
             return annotation.kind.bounds.insetBy(dx: -(head + lineWidth), dy: -(head + lineWidth))
         case let .rectangle(rect):
             return rect.standardized.insetBy(dx: -lineWidth, dy: -lineWidth)
         case let .highlight(rect), let .blur(rect):
             return rect.standardized
         case let .text(text, origin, maxWidth):
-            let attributed = attributedText(text, style: annotation.style)
-            let height = textDrawingHeight(for: attributed, maxWidth: maxWidth, minimumHeight: annotation.style.fontSize * 1.4)
-            return CGRect(x: origin.x, y: origin.y, width: maxWidth, height: height)
+            let plate = platePadding(annotation.style)
+            return CGRect(origin: origin, size: labelSize(text, maxWidth: maxWidth, style: annotation.style)).insetBy(dx: -plate.width, dy: -plate.height)
+        case let .step(center):
+            let radius = stepRadius(annotation.style)
+            return CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
         }
     }
+
+    /// The words of a label as laid out, without its plate.
+    static func labelSize(_ text: String, maxWidth: CGFloat, style: AnnotationStyle) -> CGSize {
+        let attributed = attributedText(text, style: style)
+        let measured = attributed.boundingRect(with: CGSize(width: max(1, maxWidth), height: .greatestFiniteMagnitude),
+                                               options: [.usesLineFragmentOrigin, .usesFontLeading])
+        return CGSize(width: min(max(ceil(measured.width) + 1, style.fontSize), max(maxWidth, 1)),
+                      height: textDrawingHeight(for: attributed, maxWidth: maxWidth, minimumHeight: style.fontSize * 1.4))
+    }
+
+    static func platePadding(_ style: AnnotationStyle) -> CGSize {
+        style.labelPlate ? CGSize(width: (style.fontSize * 0.45).rounded(), height: (style.fontSize * 0.2).rounded()) : .zero
+    }
+
+    static func stepRadius(_ style: AnnotationStyle) -> CGFloat { max(8, style.fontSize * 0.8) }
+    static func arrowHeadLength(_ lineWidth: CGFloat) -> CGFloat { max(10, max(lineWidth, 1) * 4) }
 
     private static func effectiveCropRect(document: ScreenshotDocument, target: OCRTarget) -> CGRect {
         let full = CGRect(origin: .zero, size: document.imageSize)
@@ -278,13 +297,18 @@ enum AnnotationRenderer {
             }
             context.strokePath()
         case let .arrow(start, end):
-            drawArrow(from: flip(start, imageHeight: imageHeight), to: flip(end, imageHeight: imageHeight), lineWidth: annotation.style.lineWidth, in: context)
+            drawArrow(from: flip(start, imageHeight: imageHeight), to: flip(end, imageHeight: imageHeight), style: annotation.style, in: context)
         case let .rectangle(rect):
-            if let fill = annotation.style.fillColor {
-                context.setFillColor(fill.cgColor)
-                context.fill(coreGraphicsRect(rect, imageHeight: imageHeight))
+            let rect = coreGraphicsRect(rect, imageHeight: imageHeight)
+            if annotation.style.shape == .ellipse {
+                context.strokeEllipse(in: rect)
+                break
             }
-            context.stroke(coreGraphicsRect(rect, imageHeight: imageHeight))
+            if let fill = annotation.style.shape == .filled ? annotation.style.strokeColor : annotation.style.fillColor {
+                context.setFillColor(fill.cgColor)
+                context.fill(rect)
+            }
+            context.stroke(rect)
         default:
             break
         }
@@ -300,6 +324,13 @@ enum AnnotationRenderer {
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current = nsContext
                 let attr = attributedText(text, style: annotation.style)
+                if annotation.style.labelPlate {
+                    let plate = coreGraphicsRect(paintedRect(for: annotation), imageHeight: imageHeight)
+                    let radius = min(annotation.style.fontSize * 0.35, plate.height / 2, plate.width / 2)
+                    context.setFillColor(annotation.style.strokeColor.cgColor)
+                    context.addPath(CGPath(roundedRect: plate, cornerWidth: radius, cornerHeight: radius, transform: nil))
+                    context.fillPath()
+                }
                 let textHeight = textDrawingHeight(for: attr, maxWidth: maxWidth, minimumHeight: annotation.style.fontSize * 1.4)
                 let rect = CGRect(x: origin.x, y: imageHeight - origin.y - textHeight, width: maxWidth, height: textHeight)
                 attr.draw(in: rect)
@@ -308,12 +339,50 @@ enum AnnotationRenderer {
         }
     }
 
+    /// Steps are numbered in the order they were placed, over everything but a mask.
+    private static func drawSteps(_ annotations: [ScreenshotAnnotation], in context: CGContext, imageHeight: CGFloat) {
+        var number = 0
+        for annotation in annotations {
+            guard case let .step(center) = annotation.kind else { continue }
+            number += 1
+            drawing(annotation, in: context, imageHeight: imageHeight) {
+                let radius = stepRadius(annotation.style), ink = contrast(to: annotation.style.strokeColor)
+                let point = flip(center, imageHeight: imageHeight)
+                let ring = max(1, radius * 0.12)
+                let circle = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
+                context.saveGState()
+                context.setFillColor(ink.cgColor)
+                context.fillEllipse(in: circle)
+                context.setFillColor(annotation.style.strokeColor.cgColor)
+                context.fillEllipse(in: circle.insetBy(dx: ring, dy: ring))
+                context.restoreGState()
+                let digits = "\(number)"
+                let size = radius * (digits.count > 2 ? 0.75 : digits.count > 1 ? 0.95 : 1.15)
+                let text = NSAttributedString(string: digits, attributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .bold), .foregroundColor: ink,
+                ])
+                let bounds = text.size()
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+                text.draw(at: CGPoint(x: point.x - bounds.width / 2, y: point.y - bounds.height / 2))
+                NSGraphicsContext.restoreGraphicsState()
+            }
+        }
+    }
+
+    /// Black or white, whichever is easier to read on `color`.
+    static func contrast(to color: CodableColor) -> NSColor {
+        func linear(_ value: CGFloat) -> CGFloat { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+        let luminance = 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
+        return luminance > 0.42 ? .black : .white
+    }
+
     private static func attributedText(_ text: String, style: AnnotationStyle) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byWordWrapping
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: style.fontSize, weight: .semibold),
-            .foregroundColor: style.strokeColor.nsColor.withAlphaComponent(style.opacity),
+            .foregroundColor: style.labelPlate ? contrast(to: style.strokeColor) : style.strokeColor.nsColor.withAlphaComponent(style.opacity),
             .paragraphStyle: paragraph,
         ]
         return NSAttributedString(string: text, attributes: attributes)
@@ -331,21 +400,34 @@ enum AnnotationRenderer {
         return max(ceil(measured.height) + 4, ceil(minimumHeight))
     }
 
-    private static func drawArrow(from start: CGPoint, to end: CGPoint, lineWidth: CGFloat, in context: CGContext) {
-        context.move(to: start)
-        context.addLine(to: end)
+    /// A line with solid heads. The line stops inside the head, so its round cap never
+    /// blunts the tip; a very short arrow gets a smaller head instead of only a head.
+    private static func drawArrow(from start: CGPoint, to end: CGPoint, style: AnnotationStyle, in context: CGContext) {
+        let length = hypot(end.x - start.x, end.y - start.y)
+        guard style.arrowEnds != .none, length > 0 else {
+            context.move(to: start)
+            context.addLine(to: end)
+            context.strokePath()
+            return
+        }
+        let both = style.arrowEnds == .both
+        let head = min(arrowHeadLength(style.lineWidth), length * (both ? 0.45 : 0.8))
+        let unit = CGPoint(x: (end.x - start.x) / length, y: (end.y - start.y) / length)
+        let inside = head * 0.7
+        context.setFillColor(style.strokeColor.cgColor)
+        context.move(to: both ? CGPoint(x: start.x + unit.x * inside, y: start.y + unit.y * inside) : start)
+        context.addLine(to: CGPoint(x: end.x - unit.x * inside, y: end.y - unit.y * inside))
         context.strokePath()
-
-        let angle = atan2(end.y - start.y, end.x - start.x)
-        let length = max(10, max(lineWidth, 1) * 3)
-        let spread: CGFloat = .pi / 7
-        let p1 = CGPoint(x: end.x - length * cos(angle - spread), y: end.y - length * sin(angle - spread))
-        let p2 = CGPoint(x: end.x - length * cos(angle + spread), y: end.y - length * sin(angle + spread))
-        context.move(to: end)
-        context.addLine(to: p1)
-        context.move(to: end)
-        context.addLine(to: p2)
-        context.strokePath()
+        for (tip, direction) in [(end, CGFloat(1))] + (both ? [(start, CGFloat(-1))] : []) {
+            let back = CGPoint(x: -unit.x * direction, y: -unit.y * direction), half = head * 0.52
+            let base = CGPoint(x: tip.x + back.x * head, y: tip.y + back.y * head)
+            context.move(to: tip)
+            context.addLine(to: CGPoint(x: base.x - back.y * half, y: base.y + back.x * half))
+            context.addLine(to: CGPoint(x: tip.x + back.x * head * 0.78, y: tip.y + back.y * head * 0.78))
+            context.addLine(to: CGPoint(x: base.x + back.y * half, y: base.y - back.x * half))
+            context.closePath()
+            context.fillPath()
+        }
     }
 
     private static func flip(_ point: CGPoint, imageHeight: CGFloat) -> CGPoint {

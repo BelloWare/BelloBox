@@ -470,7 +470,8 @@ extension SelectionOverlayController {
 
     private func openE2EScreenshot(path: String, runOCR: Bool) async {
         guard let image = Self.cgImage(at: path) else { return }
-        let document = ScreenshotDocument(baseImage: image, scale: 1, source: .importedClipboard)
+        let scale = ProcessInfo.processInfo.environment["BELLOBOX_E2E_SCREENSHOT_SCALE"].flatMap(Double.init) ?? 1
+        let document = ScreenshotDocument(baseImage: image, scale: CGFloat(scale), source: .importedClipboard)
         let viewModel = ScreenshotPopupViewModel(
             document: document,
             settings: settings,

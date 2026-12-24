@@ -4,6 +4,8 @@ struct AnnotationToolbarView: View {
     @ObservedObject var viewModel: ScreenshotPopupViewModel
     var showExportActions = false
     var compact = false
+    /// Too little room for every colour and the full Scrolling Capture button.
+    var narrow = false
     var onClose: (() -> Void)?
     /// Shown only in the capture overlay for area and window captures.
     var onScrollCapture: (() -> Void)?
@@ -11,7 +13,7 @@ struct AnnotationToolbarView: View {
     static let scrollCaptureTitle = "Scrolling Capture"
     /// Width the capture overlay reserves for the toolbar with every action shown
     /// (mask controls are the widest style row); `AnnotationToolbarLayoutTests` keeps it honest.
-    static let overlayToolbarWidth: CGFloat = 980
+    static let overlayToolbarWidth: CGFloat = 1120
     static let scrollCaptureTooltip = "Capture a scrolling page: the selection goes live, you scroll it (or let Bello Box auto-scroll) and every screen is stitched into one tall screenshot"
 
     var body: some View {
@@ -48,8 +50,12 @@ struct AnnotationToolbarView: View {
                 Divider().frame(height: 24)
 
                 Button(action: onScrollCapture) {
-                    Label(Self.scrollCaptureTitle, systemImage: "arrow.down.doc")
-                        .foregroundStyle(BoxTheme.accent)
+                    if narrow {
+                        Image(systemName: "arrow.down.doc").foregroundStyle(BoxTheme.accent)
+                    } else {
+                        Label(Self.scrollCaptureTitle, systemImage: "arrow.down.doc")
+                            .foregroundStyle(BoxTheme.accent)
+                    }
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .accessibilityLabel(Self.scrollCaptureTitle)
@@ -91,7 +97,7 @@ struct AnnotationToolbarView: View {
     }
 
     private var toolButtons: some View {
-        ForEach(Array(AnnotationTool.allCases.enumerated()), id: \.element.id) { index, tool in
+        ForEach(AnnotationTool.allCases) { tool in
             Button {
                 viewModel.activeTool = tool
             } label: {
@@ -101,8 +107,8 @@ struct AnnotationToolbarView: View {
             .buttonStyle(ToolIconButtonStyle(selected: viewModel.activeTool == tool))
             .accessibilityLabel(tool.label)
             .accessibilityValue(viewModel.activeTool == tool ? "Selected" : "Not selected")
-            .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.command, .option])
-            .overlayTooltip("\(Self.tooltip(for: tool)) (⌥⌘\(index + 1))")
+            .keyboardShortcut(KeyEquivalent(tool.digit), modifiers: [.command, .option])
+            .overlayTooltip("\(Self.tooltip(for: tool)) (\(tool.letter.uppercased()) or ⌥⌘\(tool.digit))")
         }
     }
 
@@ -112,7 +118,8 @@ struct AnnotationToolbarView: View {
             Button("Reset Crop", action: viewModel.resetCrop)
                 .disabled(!viewModel.canResetCrop)
             Divider()
-            Text("Choose tools with ⌥⌘1 through ⌥⌘9")
+            Text("Tools: V P A R H T N C M E")
+            Text("Hold ⇧ for squares and straight lines")
         } label: { Image(systemName: "ellipsis.circle") }
         .toolMenuStyle()
         .fixedSize()
@@ -137,42 +144,57 @@ struct AnnotationToolbarView: View {
             .overlayTooltip("Redo (⇧⌘Z)")
     }
 
-    /// The mask row carries swatches, a custom colour and the pattern menu, so it
-    /// gets a little more room than a slider does.
+    /// The picked drawing's controls, or the active tool's.
+    private var styleTool: AnnotationTool { viewModel.styleTool }
+
     private var styleControlsWidth: CGFloat {
-        viewModel.activeTool == .blur ? 214 : 150
+        switch styleTool {
+        case .arrow, .rectangle, .text: return narrow ? 226 : 304
+        case .pen, .step: return narrow ? 192 : 270
+        case .blur: return 214
+        default: return 150
+        }
     }
 
     @ViewBuilder
     private var styleControls: some View {
-        switch viewModel.activeTool {
-        case .pen, .arrow, .rectangle:
+        switch styleTool {
+        case .pen:
+            HStack(spacing: 5) { colorControls; widthControl }
+        case .arrow:
             HStack(spacing: 5) {
-                colorPicker
-                Slider(value: $viewModel.style.lineWidth, in: 1...12, step: 1)
-                    .accessibilityLabel("Line width")
-                    .accessibilityValue("\(Int(viewModel.style.lineWidth)) pixels")
-                    .overlayTooltip("Line width")
-                Text("\(Int(viewModel.style.lineWidth)) px")
-                    .font(.caption2.monospacedDigit())
-                    .fixedSize()
+                choiceMenu("Arrow ends", ArrowEnds.allCases, current: viewModel.currentStyle.arrowEnds, label: \.label, symbol: \.symbol) { choice in
+                    viewModel.restyle("ends") { $0.arrowEnds = choice }
+                }
+                colorControls
+                widthControl
+            }
+        case .rectangle:
+            HStack(spacing: 5) {
+                choiceMenu("Shape", AnnotationShape.allCases, current: viewModel.currentStyle.shape, label: \.label, symbol: \.symbol) { choice in
+                    viewModel.restyle("shape") { $0.shape = choice }
+                }
+                colorControls
+                widthControl
             }
         case .text:
             HStack(spacing: 5) {
-                colorPicker
-                Stepper(value: $viewModel.style.fontSize, in: 10...72, step: 2) {
-                    Text("\(Int(viewModel.style.fontSize)) px")
-                        .font(.caption.monospacedDigit())
-                }
-                .accessibilityLabel("Text size")
-                .accessibilityValue("\(Int(viewModel.style.fontSize)) pixels")
-                .overlayTooltip("Text size in the exported image")
+                Button { viewModel.restyle("plate") { $0.labelPlate.toggle() } } label: { Image(systemName: "a.square.fill") }
+                    .buttonStyle(ToolIconButtonStyle(selected: viewModel.currentStyle.labelPlate, size: 24))
+                    .accessibilityLabel("Label background")
+                    .accessibilityValue(viewModel.currentStyle.labelPlate ? "On" : "Off")
+                    .overlayTooltip("Put the words on a filled background")
+                colorControls
+                sizeControl("Text size")
             }
+        case .step:
+            HStack(spacing: 5) { colorControls; sizeControl("Step size") }
         case .eraser:
             HStack(spacing: 5) {
                 Image(systemName: "circle").font(.system(size: 9)).foregroundStyle(BoxTheme.secondaryText)
                     .accessibilityHidden(true)
-                Slider(value: $viewModel.eraserWidth, in: ScreenshotPopupViewModel.eraserWidthRange, step: 2)
+                Slider(value: Binding(get: { viewModel.eraserWidth }, set: { viewModel.eraserWidth = $0; viewModel.rememberStyle() }),
+                       in: ScreenshotPopupViewModel.eraserWidthRange, step: 2)
                     .accessibilityLabel("Eraser size")
                     .accessibilityValue("\(Int(viewModel.eraserWidth)) pixels")
                     .overlayTooltip("Eraser size: drag over an arrow, line, shape, label, or mask to remove just that part")
@@ -182,11 +204,17 @@ struct AnnotationToolbarView: View {
                     .font(.caption2.monospacedDigit())
                     .fixedSize()
             }
+        case .highlight:
+            HStack(spacing: 2) {
+                swatches(AnnotationStyle.highlightPresets, current: viewModel.currentStyle.strokeColor, noun: "highlight") { color in
+                    viewModel.restyle("color") { $0 = .highlight(color) }
+                }
+            }
         case .blur:
             maskControls
-        case .select, .crop, .highlight:
+        case .select, .crop:
             // Short enough for one line; the button's tooltip has the full text.
-            Text(viewModel.selectedAnnotationID != nil ? "Drag, arrow keys, or ⌫" : Self.hint(for: viewModel.activeTool))
+            Text(Self.hint(for: viewModel.activeTool))
                 .font(.system(size: 11))
                 .foregroundStyle(BoxTheme.secondaryText)
                 .lineLimit(1)
@@ -198,94 +226,135 @@ struct AnnotationToolbarView: View {
     /// pattern is drawn over the fill, so a mask never lets pixels show through.
     private var maskControls: some View {
         HStack(spacing: 6) {
-            ForEach(AnnotationStyle.maskFillPresets, id: \.name) { preset in
-                let selected = viewModel.maskStyle.maskFill == preset.color
-                Button {
-                    viewModel.maskStyle = .mask(fill: preset.color, pattern: viewModel.maskStyle.maskPattern)
-                } label: {
-                    Circle()
-                        .fill(Color(nsColor: preset.color.nsColor))
-                        .frame(width: 16, height: 16)
-                        .overlay(Circle().strokeBorder(BoxTheme.border, lineWidth: 1))
-                        .overlay(Circle().strokeBorder(BoxTheme.accent, lineWidth: selected ? 2 : 0).padding(-2))
-                        .frame(width: 22, height: 22)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(preset.name) mask")
-                .accessibilityValue(selected ? "Selected" : "Not selected")
-                .overlayTooltip("\(preset.name) mask fill")
+            HStack(spacing: 2) {
+                swatches(AnnotationStyle.maskFillPresets, current: viewModel.currentStyle.maskFill, noun: "mask") { setMask(fill: $0) }
             }
-            ColorPicker("Custom mask color", selection: Binding(
-                get: { Color(nsColor: viewModel.maskStyle.maskFill.nsColor) },
-                set: { color in
-                    if let cgColor = color.cgColor, let nsColor = NSColor(cgColor: cgColor) {
-                        viewModel.maskStyle = .mask(fill: CodableColor(nsColor), pattern: viewModel.maskStyle.maskPattern)
-                    }
-                }
-            ), supportsOpacity: false)
-            .labelsHidden().controlSize(.small)
-            .frame(width: 30)
-            .overlayTooltip("Custom mask fill (always opaque)")
-            Menu {
-                ForEach(MaskPattern.allCases) { pattern in
-                    Button {
-                        viewModel.maskStyle = .mask(fill: viewModel.maskStyle.maskFill, pattern: pattern)
-                    } label: {
-                        if pattern == viewModel.maskStyle.maskPattern {
-                            Label(pattern.label, systemImage: "checkmark")
-                        } else {
-                            Label(pattern.label, systemImage: pattern.symbol)
-                        }
-                    }
-                }
-            } label: {
-                Image(systemName: viewModel.maskStyle.maskPattern.symbol)
-                    .font(.system(size: 12, weight: .medium))
-                    .frame(width: 22, height: 22)
+            ColorPicker("Custom mask color", selection: colorBinding(viewModel.currentStyle.maskFill) { setMask(fill: $0) }, supportsOpacity: false)
+                .labelsHidden().controlSize(.small)
+                .frame(width: 30)
+                .overlayTooltip("Custom mask fill (always opaque)")
+            choiceMenu("Mask pattern", MaskPattern.allCases, current: viewModel.currentStyle.maskPattern, label: \.label, symbol: \.symbol) { pattern in
+                viewModel.restyle("pattern") { $0 = .mask(fill: $0.maskFill, pattern: pattern) }
             }
-            .toolMenuStyle()
-            .fixedSize()
-            .accessibilityLabel("Mask pattern")
-            .accessibilityValue(viewModel.maskStyle.maskPattern.label)
-            .overlayTooltip("Mask pattern: \(viewModel.maskStyle.maskPattern.label). Every pattern sits on the solid fill")
         }
     }
 
-    private var colorPicker: some View {
-        ColorPicker("Color", selection: Binding(
-                get: { Color(nsColor: viewModel.style.strokeColor.nsColor) },
-                set: { color in
-                    if let cgColor = color.cgColor, let nsColor = NSColor(cgColor: cgColor) {
-                        // Strokes are always fully opaque; the picker's opacity slider is
-                        // disabled so lines and masks never see through.
-                        var stroke = CodableColor(nsColor)
-                        stroke.alpha = 1
-                        viewModel.style.strokeColor = stroke
-                    }
+    private func setMask(fill: CodableColor) {
+        viewModel.restyle("color") { $0 = .mask(fill: fill, pattern: $0.maskPattern) }
+    }
+
+    @ViewBuilder private func swatches(_ presets: [(name: String, color: CodableColor)], current: CodableColor, noun: String,
+                                       choose: @escaping (CodableColor) -> Void) -> some View {
+        ForEach(presets, id: \.name) { preset in
+            let selected = current == preset.color
+            Button { choose(preset.color) } label: {
+                Circle()
+                    .fill(Color(nsColor: preset.color.nsColor))
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().strokeBorder(BoxTheme.border, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(BoxTheme.accent, lineWidth: selected ? 2 : 0).padding(-3))
+                    .frame(width: 20, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(preset.name) \(noun)")
+            .accessibilityValue(selected ? "Selected" : "Not selected")
+            .overlayTooltip("\(preset.name) \(noun)")
+        }
+    }
+
+    private func colorBinding(_ color: CodableColor, set: @escaping (CodableColor) -> Void) -> Binding<Color> {
+        Binding(get: { Color(nsColor: color.nsColor) }, set: { picked in
+            guard let cgColor = picked.cgColor, let nsColor = NSColor(cgColor: cgColor) else { return }
+            // Strokes and masks are always fully opaque.
+            var opaque = CodableColor(nsColor)
+            opaque.alpha = 1
+            set(opaque)
+        })
+    }
+
+    private var colorControls: some View {
+        HStack(spacing: 0) {
+            swatches(narrow ? Array(AnnotationStyle.strokePresets.prefix(3)) : AnnotationStyle.strokePresets,
+                     current: viewModel.currentStyle.strokeColor, noun: "color") { setColor($0) }
+            ColorPicker("Custom color", selection: colorBinding(viewModel.currentStyle.strokeColor) { setColor($0) }, supportsOpacity: false)
+                .labelsHidden().controlSize(.small)
+                .frame(width: 30)
+                .overlayTooltip("Another color")
+        }
+    }
+
+    private func setColor(_ color: CodableColor) {
+        viewModel.restyle("color") { $0.strokeColor = color }
+    }
+
+    private var widthControl: some View {
+        let points = Int((viewModel.currentStyle.lineWidth / viewModel.pointScale).rounded())
+        return HStack(spacing: 3) {
+            Slider(value: Binding(get: { viewModel.currentStyle.lineWidth / viewModel.pointScale },
+                                  set: { value in viewModel.restyle("width") { $0.lineWidth = (value * viewModel.pointScale).rounded() } }),
+                   in: AnnotationMemory.lineWidths, step: 1)
+                .accessibilityLabel("Line width")
+                .accessibilityValue("\(points) points")
+                .overlayTooltip("Line width")
+            Text("\(points)")
+                .font(.caption2.monospacedDigit())
+                .frame(width: 14, alignment: .trailing)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func sizeControl(_ name: String) -> some View {
+        let points = Int((viewModel.currentStyle.fontSize / viewModel.pointScale).rounded())
+        return Stepper(value: Binding(get: { viewModel.currentStyle.fontSize / viewModel.pointScale },
+                                      set: { value in viewModel.restyle("size") { $0.fontSize = (value * viewModel.pointScale).rounded() } }),
+                       in: AnnotationMemory.fontSizes, step: 2) {
+            Text("\(points) pt").font(.caption.monospacedDigit())
+        }
+        .fixedSize()
+        .accessibilityLabel(name)
+        .accessibilityValue("\(points) points")
+        .overlayTooltip(name)
+    }
+
+    private func choiceMenu<Choice: Identifiable & Equatable>(
+        _ name: String, _ choices: [Choice], current: Choice,
+        label: KeyPath<Choice, String>, symbol: KeyPath<Choice, String>, choose: @escaping (Choice) -> Void
+    ) -> some View {
+        Menu {
+            ForEach(choices) { choice in
+                Button { choose(choice) } label: {
+                    Label(choice[keyPath: label], systemImage: choice == current ? "checkmark" : choice[keyPath: symbol])
                 }
-            ), supportsOpacity: false)
-            .labelsHidden().controlSize(.small)
-            .frame(width: 34)
-            .overlayTooltip("Stroke and text color")
+            }
+        } label: {
+            Image(systemName: current[keyPath: symbol])
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 22, height: 22)
+        }
+        .toolMenuStyle()
+        .fixedSize()
+        .accessibilityLabel(name)
+        .accessibilityValue(current[keyPath: label])
+        .overlayTooltip("\(name): \(current[keyPath: label])")
     }
 
     private static func hint(for tool: AnnotationTool) -> String {
         switch tool {
-        case .select: return "Drag to move"
         case .crop: return "Drag to crop"
-        default: return "Drag to highlight"
+        default: return "Click a drawing to change it"
         }
     }
 
     static func tooltip(for tool: AnnotationTool) -> String {
         switch tool {
-        case .select: return "Select: click a drawing to move it, or press ⌫ to delete it"
+        case .select: return "Select: click a drawing to move, resize or restyle it, or press ⌫ to delete it"
         case .pen: return "Pen: draw freehand"
         case .arrow: return "Arrow"
-        case .rectangle: return "Rectangle outline"
+        case .rectangle: return "Rectangle or ellipse"
         case .highlight: return "Highlighter"
-        case .text: return "Text label"
+        case .text: return "Text label; ⇧Return starts a new line"
+        case .step: return "Step: click to place 1, 2, 3…"
         case .crop: return "Crop the screenshot"
         case .blur: return "Mask: hide sensitive content behind an opaque fill"
         case .eraser: return "Eraser: brush away part of an annotation; the screenshot stays intact"

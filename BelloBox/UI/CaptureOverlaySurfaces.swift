@@ -37,7 +37,8 @@ struct CaptureScreenshotOverlaySurface: View {
                     .overlay(Rectangle().strokeBorder(BoxTheme.accent, lineWidth: 2))
                     .position(x: selected.midX, y: selected.midY)
 
-                AnnotationToolbarView(viewModel: viewModel, showExportActions: true, onClose: viewModel.requestClose, onScrollCapture: onScrollCapture)
+                AnnotationToolbarView(viewModel: viewModel, showExportActions: true, narrow: toolbar.width < AnnotationToolbarView.overlayToolbarWidth,
+                                      onClose: viewModel.requestClose, onScrollCapture: onScrollCapture)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     .frame(width: toolbar.width, height: toolbar.height)
