@@ -39,11 +39,16 @@ private enum TestSuiteFiles {
     static func removeAll() {
         let names: [String] = lock.withLock { self.names.filter { !before.contains($0 + ".plist") } }
         for name in names { CFPreferencesAppSynchronize(name as CFString) }
-        // The settings service writes a moment later, so look a few times. It still writes a few
-        // dozen after the process has ended, for suites that were in use until then.
-        for _ in 0..<4 {
-            Thread.sleep(forTimeInterval: 0.4)
-            for name in names { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name + ".plist")) }
+        // The settings service writes empty files a moment later, some of them only after this process
+        // has ended. A small helper outlives it and takes away exactly these files, by their full names.
+        let files = names.sorted().map { folder.appendingPathComponent($0 + ".plist").path }
+        for start in stride(from: 0, to: files.count, by: 500) {
+            let helper = Process()
+            helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+            helper.arguments = ["-c", "for pause in 1 3 6 15; do sleep $pause; /bin/rm -f -- \"$@\"; done", "tidy-test-settings"] + files[start..<min(start + 500, files.count)]
+            helper.standardOutput = nil
+            helper.standardError = nil
+            try? helper.run()
         }
     }
 }
