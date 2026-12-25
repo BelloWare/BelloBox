@@ -49,6 +49,7 @@ final class SelectionOverlayController: NSObject {
     var screenTextHUD: (panel: ScreenTextHUDPanel, model: ScreenTextHUDModel, resizing: AnyCancellable)?
     private var toolbarDismissMonitor: Any?
     var conversionProgress: RecordingConversionProgress?
+    let recordingOutline = RecordingAreaOutline()
 
     private var pendingSelection: TextSelection?
     private var trustWatcher: Timer?

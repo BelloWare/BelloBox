@@ -77,6 +77,7 @@
 		3D1079A7A7DC7D6349B41FE1 /* LauncherInlinePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96AE5544BC7A447EF6266A2 /* LauncherInlinePreview.swift */; };
 		3E62D776732995E50A734D6A /* ImageStitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE4863A41970D411485F0485 /* ImageStitcher.swift */; };
 		3EE95ACBFADA1B6E5BF6DAE1 /* ScreenCoordinateSpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05EE5C31B1E8F42734B13290 /* ScreenCoordinateSpaceTests.swift */; };
+		41BAD39865B0A0CBB7801B93 /* RecordingAreaOutlineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 903A38F2C7DEF54E925E061C /* RecordingAreaOutlineTests.swift */; };
 		420BB4D2F7A9D3868A3A73A7 /* OverlayTooltipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28ECD1F19012FF02482D47B /* OverlayTooltipTests.swift */; };
 		43BAAC9B54CE5F13A52DCBF6 /* SyntheticMediaFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FDFA869C31C7BF64AADFAF1 /* SyntheticMediaFixture.swift */; };
 		43E70B53D84E418E22DC6BB2 /* ToolViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB099CBE66A178E63807214 /* ToolViewport.swift */; };
@@ -253,6 +254,7 @@
 		DEF309F3FBA09D2D6044B4FA /* UtilityWorkbenchWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A88AB61CAA29F39E53596C26 /* UtilityWorkbenchWindowController.swift */; };
 		DF215D5B42CBFC5366CCCA4E /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8937A9C45A6753018FD65683 /* KeychainStore.swift */; };
 		DFF1DFF1F5B06E0FF2B06004 /* ScreenTextHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFFC1A0A0A25CD323E51D058 /* ScreenTextHUD.swift */; };
+		E0B7C91660A5897CF17E230E /* RecordingAreaOutline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 943156242AB5C4E3BC30EA95 /* RecordingAreaOutline.swift */; };
 		E2AF422116DBD41167003EF2 /* WorldClockComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B98E57C3E6E5FE805E22A9AA /* WorldClockComponents.swift */; };
 		E36975C67FFF65F463D13F57 /* AppActivation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C533015D8A378E8201BE18FE /* AppActivation.swift */; };
 		E383F4CBB9F4D1BA9CBC50D7 /* GlobalHotkeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7444E37F5DF2A31A4A93146A /* GlobalHotkeyTests.swift */; };
@@ -484,11 +486,13 @@
 		8D4D9D3F95BF6868A29C86B4 /* ScreenshotPopupViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotPopupViewModel.swift; sourceTree = "<group>"; };
 		8DE8FD65641DAB71FA4741B6 /* RecordingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingEngine.swift; sourceTree = "<group>"; };
 		8EFF40A619A96B7CF8B0773A /* ScreenshotModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotModels.swift; sourceTree = "<group>"; };
+		903A38F2C7DEF54E925E061C /* RecordingAreaOutlineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingAreaOutlineTests.swift; sourceTree = "<group>"; };
 		903B684DB18A687B4A1E903F /* CaptureWindowCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureWindowCatalogTests.swift; sourceTree = "<group>"; };
 		90666DD0D1A28206CB11447A /* MyersDifference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyersDifference.swift; sourceTree = "<group>"; };
 		90DF2F2B5ECEC30E41D2268B /* CaptureWindowOcclusionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureWindowOcclusionTests.swift; sourceTree = "<group>"; };
 		9234F007847335F7AF1AB87D /* RecordingEngineE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingEngineE2ETests.swift; sourceTree = "<group>"; };
 		92CF009E56B87169B4330D59 /* DebugInfoCollectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugInfoCollectorTests.swift; sourceTree = "<group>"; };
+		943156242AB5C4E3BC30EA95 /* RecordingAreaOutline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingAreaOutline.swift; sourceTree = "<group>"; };
 		95D9CE5279414592D4099D52 /* TokenEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenEstimator.swift; sourceTree = "<group>"; };
 		97F6FA0F6E7381E4B04A34D7 /* ActionPopupViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionPopupViewModel.swift; sourceTree = "<group>"; };
 		98735DED41F0CE8FCE9FC5AB /* LauncherSelectionContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherSelectionContext.swift; sourceTree = "<group>"; };
@@ -719,6 +723,7 @@
 				6EAFDE9817C04DFB3DC29468 /* PinnedScreenshots.swift */,
 				4BE3499F82A9CB2A1166D030 /* ProviderConfigView.swift */,
 				3CA6AA1145263DFB4A33083D /* QRCodePopupView.swift */,
+				943156242AB5C4E3BC30EA95 /* RecordingAreaOutline.swift */,
 				1704C2E525613380884B45DC /* RecordingHUDView.swift */,
 				12B138A1EEA822E792E8A987 /* RecordingOptionsBar.swift */,
 				A6ECC566D550EF9A16FC9786 /* RecordingPermissionView.swift */,
@@ -880,6 +885,7 @@
 				FF6395ED1A02E6D567941F68 /* PrivacyGuardTests.swift */,
 				1D24648C227942429D5E7B40 /* QRCodeGeneratorTests.swift */,
 				9A8BC612376A5BBA2889CF15 /* QRRenderingTests.swift */,
+				903A38F2C7DEF54E925E061C /* RecordingAreaOutlineTests.swift */,
 				C3BA85CB3178120FD6DD4FC0 /* RecordingAudioMixerTests.swift */,
 				A35DFC1A56361A7B54A2D29C /* RecordingCoordinatorTests.swift */,
 				9234F007847335F7AF1AB87D /* RecordingEngineE2ETests.swift */,
@@ -1270,6 +1276,7 @@
 				1ACADA2434E9FE29DFEBC958 /* PrivacyGuardTests.swift in Sources */,
 				FC3F6BA70986AD4CE2E559E5 /* QRCodeGeneratorTests.swift in Sources */,
 				5925C208336B517AFCC5A22A /* QRRenderingTests.swift in Sources */,
+				41BAD39865B0A0CBB7801B93 /* RecordingAreaOutlineTests.swift in Sources */,
 				F2553E50B9A982F0B6949ABD /* RecordingAudioMixerTests.swift in Sources */,
 				D4671EAA46AD4FC24F7A127F /* RecordingCoordinatorTests.swift in Sources */,
 				A61525A3FF0EE322E4C30E98 /* RecordingEngineE2ETests.swift in Sources */,
@@ -1438,6 +1445,7 @@
 				1D914ED112329C73E7671957 /* QRCodePopupView.swift in Sources */,
 				6DBA779A9684BD2F4C9E4BBE /* QuantTools.swift in Sources */,
 				E9F5F075D0B3F605B7EFAD39 /* QuickAction.swift in Sources */,
+				E0B7C91660A5897CF17E230E /* RecordingAreaOutline.swift in Sources */,
 				79F5B518767120C8F574B390 /* RecordingAudioMixer.swift in Sources */,
 				B1277B33AA802E395EA0A96F /* RecordingCoordinator.swift in Sources */,
 				FE726E10C68B354F97D35566 /* RecordingEngine.swift in Sources */,

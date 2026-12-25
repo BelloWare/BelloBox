@@ -28,6 +28,7 @@ extension SelectionOverlayController {
             return
         }
         if let mode = env["BELLOBOX_E2E_RECORDING_HUD"], !mode.isEmpty {
+            recordingOutline.area = e2eRegionArea()?.cocoaRect
             openE2ERecordingHUDDemo(mode: mode)
             return
         }
@@ -91,10 +92,11 @@ extension SelectionOverlayController {
         )
         var paused = mode == "paused"
         func show() {
+            recordingOutline.update(for: paused ? .paused(runtime) : .recording(runtime))
             let view = RecordingHUDView(
                 runtime: runtime, isPaused: paused,
                 onPauseResume: { paused.toggle(); show() },
-                onStop: { [weak self] in self?.hidePopup() },
+                onStop: { [weak self] in self?.recordingOutline.update(for: .finishing); self?.hidePopup() },
                 onInputOverlaysChange: { clicks, keys in
                     runtime.clickOverlayMode = clicks; runtime.keystrokeMode = keys
                     runtime.isInputOverlayEnabled = clicks.isEnabled || keys != .off

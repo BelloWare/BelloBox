@@ -160,6 +160,7 @@ extension SelectionOverlayController {
                     self.showRecordingError("No display could be found for this recording target.", anchorRect: anchorRect)
                     return
                 }
+                if case let .area(_, rect) = target { self.recordingOutline.area = rect } else { self.recordingOutline.area = nil }
                 self.prepareRecording(options: chosenOptions, anchorRect: anchorRect) { preparedOptions in
                     Task { await self.recordingCoordinator.start(target: target, options: preparedOptions) }
                 }
@@ -177,6 +178,7 @@ extension SelectionOverlayController {
     }
 
     func handleRecordingState(_ state: RecordingState) {
+        recordingOutline.update(for: state)
         switch state {
         case let .countingDown(seconds):
             let view = RecordingCountdownView(secondsRemaining: seconds) { [weak self] in
