@@ -52,19 +52,19 @@ enum JSONPathEntries {
             try Task.checkCancellation()
             pathBytes += path.utf8.count
             guard path.utf8.count <= 8_192, pathBytes <= 2_000_000 else { throw UtilityError("Flattened paths exceed the 8 KB per-path or 2 MB total path limit. Use shorter keys or a smaller document.") }
-            var entry: [String: DeveloperJSON] = ["path": .string(path)]
+            var entry: JSONObject = ["path": .string(path)]
             switch value {
             case .object: entry["type"] = .string("object")
             case .array: entry["type"] = .string("array")
             default: entry["type"] = .string("value"); entry["value"] = value
             }
             entries.append(.object(entry))
-            if case .object(let object) = value { for key in object.keys.sorted() { try walk(object[key]!, path: path + "/" + JSONPointerTool.escape(key)) } }
+            if case .object(let object) = value { for key in object.keys { try walk(object[key]!, path: path + "/" + JSONPointerTool.escape(key)) } }
             if case .array(let array) = value { for (index, child) in array.enumerated() { try walk(child, path: path + "/\(index)") } }
         }
         try walk(value, path: ""); return .array(entries)
     }
-    private final class Node { var entry: [String: DeveloperJSON]?; var children: [String: Node] = [:] }
+    private final class Node { var entry: JSONObject?; var children: [String: Node] = [:]; var order: [String] = [] }
     static func unflatten(_ value: DeveloperJSON) throws -> DeveloperJSON {
         guard case .array(let entries) = value, !entries.isEmpty, entries.count <= 20_000 else { throw UtilityError("Use the typed entry array produced by Flatten (up to 20,000 entries).") }
         let root = Node()
@@ -80,7 +80,7 @@ enum JSONPathEntries {
                 if node.children[token] == nil {
                     nodeCount += 1
                     guard nodeCount <= 20_000 else { throw UtilityError("The path tree exceeds 20,000 values.") }
-                    node.children[token] = Node()
+                    node.children[token] = Node(); node.order.append(token)
                 }
                 node = node.children[token]!
             }
@@ -94,7 +94,7 @@ enum JSONPathEntries {
                 switch value { case .array, .object: throw UtilityError("Use array/object container entries for nested values."); default: return value }
             }
             guard entry["value"] == nil else { throw UtilityError("Container entries do not have a value field.") }
-            if type == "object" { return .object(try node.children.mapValues(build)) }
+            if type == "object" { return .object(JSONObject(uniqueKeysWithValues: try node.order.map { ($0, try build(node.children[$0]!)) })) }
             var result: [DeveloperJSON] = []
             for index in 0..<node.children.count {
                 guard let child = node.children[String(index)] else { throw UtilityError("Array paths must be consecutive indices starting at 0.") }
@@ -109,27 +109,31 @@ enum JSONPathEntries {
 enum StructuredUtility {
     static func run(_ kind: AdditionalUtilityKind, input: String, options: [String: String]) throws -> WorkbenchResult {
         if kind == .xmlJSON { return WorkbenchResult(text: try OrderedXML.convert(input).formatted(), status: "Ordered XML tree · attributes and mixed content preserved") }
-        let json = try DeveloperJSON.parse(input)
+        let (json, note) = try DeveloperJSON.read(input)
+        var result: WorkbenchResult
         switch kind {
-        case .jsonPointer: return WorkbenchResult(text: try JSONPointerTool.resolve(json, pointer: options["pointer"] ?? "").formatted(), status: "Resolved JSON pointer · numbers preserved")
+        case .jsonPointer: result = WorkbenchResult(text: try JSONPointerTool.resolve(json, pointer: options["pointer"] ?? "").formatted(), status: "Resolved JSON pointer · numbers preserved")
         case .jsonFlatten:
             let flatten = options["mode"] == "Flatten"
-            return WorkbenchResult(text: try (flatten ? JSONPathEntries.flatten(json) : JSONPathEntries.unflatten(json)).formatted(), status: flatten ? "Typed paths · empty containers and array types preserved" : "Reconstructed JSON")
-        case .jsonCode: return WorkbenchResult(text: try JSONCodeTool.generate(json, language: options["language"]!, name: options["name"]!), status: "Types inferred from every sample · review before integrating")
-        case .sqlInsert: return WorkbenchResult(text: try sql(json, table: options["table"]!, dialect: options["dialect"]!), status: "SQL generated locally · never executed")
+            result = WorkbenchResult(text: try (flatten ? JSONPathEntries.flatten(json) : JSONPathEntries.unflatten(json)).formatted(), status: flatten ? "Typed paths · empty containers and array types preserved" : "Reconstructed JSON")
+        case .jsonCode: result = WorkbenchResult(text: try JSONCodeTool.generate(json, language: options["language"]!, name: options["name"]!), status: "Types inferred from every sample · review before integrating")
+        case .sqlInsert: result = WorkbenchResult(text: try sql(json, table: options["table"]!, dialect: options["dialect"]!), status: "SQL generated locally · never executed")
         default: throw UtilityError("Choose a structured-data tool.")
         }
+        result.notice = note
+        return result
     }
     static func sql(_ input: DeveloperJSON, table: String, dialect: String) throws -> String {
         guard !table.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, table.utf8.count <= 256, !table.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { throw UtilityError("Enter a table name of 1–256 bytes without control characters. It is quoted as one identifier.") }
         let rows: [DeveloperJSON]
         if case .array(let values) = input { rows = values } else { rows = [input] }
         guard !rows.isEmpty, rows.count <= 5_000 else { throw UtilityError("Provide 1–5,000 JSON objects.") }
-        var records: [[String: DeveloperJSON]] = [], columns = Set<String>()
+        var records: [JSONObject] = []
         for row in rows {
             guard case .object(let record) = row, !record.isEmpty else { throw UtilityError("Each record must be a nonempty JSON object.") }
-            records.append(record); columns.formUnion(record.keys)
+            records.append(record)
         }
+        let columns = JSONObject.columns(of: records)
         guard columns.count <= 500 else { throw UtilityError("Use at most 500 columns.") }
         func identifier(_ s: String) throws -> String {
             guard !s.isEmpty, !s.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { throw UtilityError("Column names must be nonempty and cannot contain control characters.") }
@@ -148,11 +152,11 @@ enum StructuredUtility {
                 return dialect == "PostgreSQL" ? "E'" + escaped.replacingOccurrences(of: "\\", with: "\\\\") + "'" : "'" + escaped + "'"
             }
         }
-        let sorted = columns.sorted(), header = "INSERT INTO \(try identifier(table)) (\(try sorted.map(identifier).joined(separator: ", "))) VALUES\n"
+        let header = "INSERT INTO \(try identifier(table)) (\(try columns.map(identifier).joined(separator: ", "))) VALUES\n"
         var values: [String] = [], outputBytes = header.utf8.count
         for record in records {
             try Task.checkCancellation()
-            let line = "(" + (try sorted.map { try literal(record[$0] ?? .null) }).joined(separator: ", ") + ")"
+            let line = "(" + (try columns.map { try literal(record[$0] ?? .null) }).joined(separator: ", ") + ")"
             outputBytes += line.utf8.count + 2
             guard outputBytes <= 4_096_000 else { throw UtilityError("The SQL result exceeds 4 MB. Use fewer records or columns.") }
             values.append(line)
@@ -189,7 +193,7 @@ private final class OrderedXML: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) { self.parser(parser, foundCharacters: String(decoding: CDATABlock, as: UTF8.self)) }
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
         guard let element = stack.popLast() else { return }
-        let value = DeveloperJSON.object(["name": .string(element.name), "attributes": .object(element.attributes.mapValues(DeveloperJSON.string)), "children": .array(element.children)])
+        let value = DeveloperJSON.object(["name": .string(element.name), "attributes": .object(JSONObject(uniqueKeysWithValues: element.attributes.sorted { $0.key < $1.key }.map { ($0.key, .string($0.value)) })), "children": .array(element.children)])
         if stack.isEmpty { root = value } else { stack[stack.count - 1].children.append(value) }
     }
     func parser(_ parser: XMLParser, resolveExternalEntityName name: String, systemID: String?) -> Data? { nil }

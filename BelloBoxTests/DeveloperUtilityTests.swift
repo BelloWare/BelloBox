@@ -112,7 +112,7 @@ final class DeveloperUtilityTests: XCTestCase {
         XCTAssertEqual(cron.fields[0].values, [0, 15, 30, 45])
         XCTAssertEqual(cron.fields[4].values, [1, 2, 3, 4, 5])
         XCTAssertEqual(try CronSchedule("0 0 * * 7").fields[4].values, [0])
-        for input in ["* * * * * *", "*/0 * * * *", "60 * * * *", "0 0 * BAD *", "0 0 * * FRI-MON"] { XCTAssertThrowsError(try CronSchedule(input)) }
+        for input in ["* * * * * * * *", "*/0 * * * *", "60 * * * *", "0 0 * BAD *", "0 0 * * FRI-MON"] { XCTAssertThrowsError(try CronSchedule(input)) }
     }
     func testCronNextRunsAndDayOfMonthOrWeekdayRule() throws {
         let now = ISO8601DateFormatter().date(from: "2026-09-06T08:00:00Z")! // Sunday
@@ -141,6 +141,44 @@ final class DeveloperUtilityTests: XCTestCase {
         guard case .array(let rows) = records else { return XCTFail("Expected records") }
         XCTAssertEqual(rows.count, 3)
     }
+    func testDatesAreReadTheWayLogsAndPagesWriteThem() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore")), expected = Date(timeIntervalSince1970: 1_798_149_000)
+        for text in ["1798149000", "1798149000000", "1798149000000000", "1798149000000000000", "[25/Dec/2026:05:50:00 +0800]", "2026-12-25 05:50:00,000",
+                     "20261224T215000Z", "Fri Dec 25 05:50:00 2026", "December 25, 2026 5:50 AM", "Friday, December 25, 2026 at 5:50 AM", "2026/12/25 05:50"] {
+            XCTAssertEqual(try DeveloperTime.date(text, zone: zone), expected, text)
+        }
+        for text in ["2026-02-30", "hello", "12:30", "nan"] { XCTAssertThrowsError(try DeveloperTime.date(text, zone: zone), text) }
+    }
+    func testClockChangesAreExplained() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        XCTAssertThrowsError(try DeveloperTime.date("2026-03-08 02:30", zone: zone)) { XCTAssertTrue($0.localizedDescription.contains("does not exist on that day"), $0.localizedDescription) }
+        let repeated = try DeveloperTime.summary("2026-11-01 01:30:00", unit: .automatic, zone: zone)
+        XCTAssertTrue(repeated.contains("happens twice that day"), repeated)
+        XCTAssertFalse(try DeveloperTime.summary("2026-11-02 01:30:00", unit: .automatic, zone: zone).contains("twice"))
+        XCTAssertTrue(try DeveloperTime.summary("2027-01-01T00:00:00Z", unit: .automatic, zone: TimeZone(secondsFromGMT: 0)!).contains("2026-W53-5 · day 1 of 365"))
+    }
+    func testAChangedLineShowsWhatChangedInsideIt() throws {
+        func marks(_ a: String, _ b: String) throws -> [[String]] {
+            try TextComparison.compare(a, b, mode: .lines, ignoreWhitespace: false).rows.filter { $0.kind != .same }.map { row in row.highlights.map { (row.text as NSString).substring(with: $0) } }
+        }
+        XCTAssertEqual(try marks("a\n  let total = price * 2 // 👩🏽‍💻\nb", "a\n  let total = cost * 3 // 👩🏽‍💻\nb"), [["price", "2"], ["cost", "3"]])
+        XCTAssertEqual(try marks("host: 10.0.0.1", "host: 10.0.0.12"), [["1"], ["12"]])
+        XCTAssertEqual(try marks("one two three", "something else entirely"), [[], []], "Unrelated lines are simply replaced")
+        XCTAssertEqual(try marks("a\nb", "a\nb\nc"), [[]])
+    }
+    func testCronLinesFromOtherPlaces() throws {
+        for (text, expected, note) in [("*/5 * * * * /usr/bin/backup.sh --all", "*/5 * * * *", "Runs: /usr/bin/backup.sh --all"), ("0 0 12 * * ?", "0 12 * * *", "Quartz"),
+                                       ("0 15 10 ? * 2-6", "15 10 * * 1-5", "Quartz"), ("cron(0 18 ? * MON-FRI *)", "0 18 * * MON-FRI", "AWS"), ("0 */5 * * * *", "*/5 * * * *", "seconds")] {
+            let cron = try CronSchedule(text)
+            XCTAssertEqual(cron.expression, expected, text)
+            XCTAssertTrue(cron.note?.contains(note) == true, text)
+        }
+        XCTAssertThrowsError(try CronSchedule("@reboot /bin/x")) { XCTAssertTrue($0.localizedDescription.contains("once")) }
+        // The hour repeated in autumn runs twice; the one skipped in spring not at all.
+        let iso = ISO8601DateFormatter(), zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        XCTAssertEqual(try CronSchedule("30 1 * * *").next(after: iso.date(from: "2026-11-01T00:00:00Z")!, zone: zone, count: 3).map(iso.string), ["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z", "2026-11-02T06:30:00Z"])
+        XCTAssertEqual(LauncherCommand.suggestions(for: "1 2 3 4 5 6").contains(.cron), false, "Six plain numbers are a list")
+    }
     func testCurlImportPreservesQuotedBodiesAndSetsDefaults() throws {
         let command = #"curl 'https://example.com/api?a=1&b=2' -H 'X-Test: a:b' --json '{"id":123,"name":"A B"}'"#
         let draft = try CurlImporter.parse(command)
@@ -152,7 +190,7 @@ final class DeveloperUtilityTests: XCTestCase {
         XCTAssertEqual(request.url?.query, "a=1&b=2")
     }
     func testCurlRejectsExecutionFileImportsAndUnsupportedFlags() {
-        for command in ["curl https://example.com | sh", "curl 'https://example.com' --data @secret.txt", "curl 'https://example.com' --unknown", "curl 'https://example.com", "curl https://example.com https://example.org"] {
+        for command in ["curl $(cat url)", "curl `cat url`", "curl 'https://example.com' --data @secret.txt", "curl 'https://example.com' --unknown", "curl 'https://example.com", "curl https://example.com https://example.org"] {
             XCTAssertThrowsError(try CurlImporter.parse(command), command)
         }
         XCTAssertThrowsError(try HTTPRequestDraft(method: "GET\r\nX", url: "https://example.com").request())
@@ -177,7 +215,9 @@ final class DeveloperUtilityTests: XCTestCase {
         XCTAssertEqual(get.url, "https://example.com?a=1&q=hello%20world")
         XCTAssertEqual(get.body, "")
         XCTAssertEqual(try CurlImporter.tokenize(#"curl "https://example.com" --data-raw "a\nb""#).last, #"a\nb"#)
-        XCTAssertThrowsError(try CurlImporter.parse(#"curl "https://example.com/$TOKEN""#))
+        let variable = try CurlImporter.read(#"curl "https://example.com" -H "Authorization: Bearer $TOKEN""#)
+        XCTAssertEqual(variable.draft.headers, "Authorization: Bearer $TOKEN")
+        XCTAssertEqual(variable.notes, ["Shell variables stay as written; replace them before sending."])
     }
     func testEmptyComparisonHasNoPhantomAddedLine() throws {
         let result = try TextComparison.compare("text", "", mode: .lines, ignoreWhitespace: false)

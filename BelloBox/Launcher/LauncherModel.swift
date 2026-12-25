@@ -54,11 +54,16 @@ final class LauncherModel: ObservableObject {
     }
 
     private func rebuildResults() {
-        let tools = LauncherCommand.ranked(query, favorites: favorites, recents: recents,
+        var tools = LauncherCommand.ranked(query, favorites: favorites, recents: recents,
                                            suggested: suggestions, learnedScores: learnedScores)
         let apps = appIndex.matches(query, hasSelection: context.hasText)
         let answer = LauncherQuickAnswer.make(query).map { [LauncherResult.answer($0)] } ?? []
-        let saved = LauncherSnippetSearch.matches(query, in: snippets.snippets)
+        let saved = LauncherSnippetSearch.matches(query, in: snippets.snippets) + actions()
+        // Nothing at all: look again with room for a spelling mistake.
+        if tools.isEmpty, apps.isEmpty, saved.isEmpty, answer.isEmpty {
+            tools = LauncherCommand.ranked(query, favorites: favorites, recents: recents, suggested: suggestions,
+                                           learnedScores: learnedScores, forgiving: true)
+        }
         guard !apps.isEmpty || !saved.isEmpty else {
             results = answer + tools.map { .tool($0.command) }
             return
@@ -70,6 +75,59 @@ final class LauncherModel: ObservableObject {
             return (result: LauncherResult.tool(tool.command), score: exact ? 13_000 : tool.score)
         }
         results = answer + (ranked + apps + saved).sorted { $0.score > $1.score }.map(\.result)
+    }
+
+    /// Steps named by the search. A name typed in full, with something to show for
+    /// it, comes before the tool that would do the same after a few more clicks.
+    private func actions() -> [(result: LauncherResult, score: Int)] {
+        LauncherActionSearch.matches(query).enumerated().map { index, match in
+            let result = LauncherActionSearch.result(match, selection: selection.text, previews: context.fitsPreviewLimit) { key, make in
+                if let known = generated[key] { return known }
+                let value = make()
+                generated[key] = value
+                return value
+            }
+            let score = match.isWhole ? (result.canCopy ? 10_150 : 7_000) : (result.canCopy ? 6_300 : 5_500)
+            return (.action(result), score - index)
+        }
+    }
+    /// A new password must not change while the list is redrawn around it.
+    private var generated: [String: String] = [:]
+
+    /// What an action copies; a large selection is only worked out now.
+    private func output(of result: LauncherActionResult) -> String? {
+        if result.isDeferred, case .transform(let change) = result.action.work { return change(selection.text) }
+        return result.output
+    }
+    func perform(_ result: LauncherActionResult) {
+        guard result.canCopy else {
+            if result.source == .nothing {
+                open(result.action.tool) { if let handoff = result.action.handoff { $0.textTools = handoff } }
+            }
+            return
+        }
+        guard let text = output(of: result) else { contextMessage = "\(result.action.title) is not possible with this text."; presentationChanged(); return }
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        onClose()
+    }
+    /// ⌘Return puts the result where the text was selected.
+    var canReplaceSelection: Bool {
+        guard case .action(let result)? = selectedResult, result.canCopy, context.hasText else { return false }
+        return selection.pid != nil
+    }
+    func replaceWithSelected() {
+        guard canReplaceSelection, case .action(let result)? = selectedResult, let text = output(of: result) else { return }
+        replaceSelection(with: result.action.tool == .json ? selection.fitted(text) : text)
+    }
+    /// Test seam: pastes into the app the selection came from.
+    var pasteBack: (String, pid_t) -> Void = { text, pid in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { AccessibilityService().replaceSelection(with: text, pid: pid) }
+    }
+    private func replaceSelection(with text: String) {
+        guard let pid = selection.pid else { return }
+        onClose()
+        pasteBack(text, pid)
     }
 
     @Published var query = "" {
@@ -233,7 +291,9 @@ final class LauncherModel: ObservableObject {
         learnedScores = LauncherUsageStore(defaults: defaults).scores(for: context.contentKind)
         self.selection = context.usableSelection(selection)
         contextMessage = nil
-        query = ""
+        // "sha256", then Use Clipboard: the search goes on with the new text.
+        let kept = query
+        query = kept
         ensurePreviewForSelection()
     }
     private func presentationChanged() {
@@ -348,9 +408,7 @@ final class LauncherModel: ObservableObject {
         tool.hostWindow = { [weak self] in self?.hostWindow() }
         tool.pinText = { [weak self] in self?.pinText($0) }
         tool.onReplace = { [weak self] text in
-            guard let self, let pid = self.selection.pid else { return }
-            self.onClose()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { AccessibilityService().replaceSelection(with: text, pid: pid) }
+            self?.replaceSelection(with: text)
         }
         workbenches[command] = tool
         return tool
@@ -403,6 +461,7 @@ final class LauncherModel: ObservableObject {
         case .tool(let command): open(command)
         case .application(let app): onOpenApp(app)
         case .answer(let answer): copy(answer)
+        case .action(let result): perform(result)
         case .snippet(let snippet): use(snippet)
         }
     }

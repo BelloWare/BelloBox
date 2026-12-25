@@ -47,6 +47,13 @@ final class AdditionalUtilityTests: XCTestCase {
         XCTAssertTrue(try run(.numberBase, "-000").text.contains("Decimal  0"))
         XCTAssertEqual(try run(.numberBase, "255", ["outputBase": "16"]).text, "ff")
         XCTAssertThrowsError(try run(.numberBase, "0b12", ["base": "2"]))
+        for (input, base, decimal) in [("0xFF", "10", "255"), ("0b1111_0000", "10", "240"), ("0o17", "16", "15"), ("0b1", "16", "177"), ("1_000_000", "10", "1000000"), ("1111 0000", "2", "240"), ("1,024", "10", "1024")] {
+            XCTAssertEqual(try? run(.numberBase, input, ["base": base, "outputBase": "10"]).text, decimal, input)
+        }
+        for (query, answer) in [("0xff", "255"), ("255 in hex", "0xff"), ("0b1010 to decimal", "10"), ("-0x10", "-16"), ("1,000 to binary", "0b1111101000"), ("0xffffffffffffffff", "18446744073709551615")] {
+            XCTAssertEqual(LauncherQuickAnswer.make(query)?.text, answer, query)
+        }
+        for query in ["255", "0", "5 to 6", "0xyz", "12 in", "2 in hexagon"] { XCTAssertFalse(LauncherQuickAnswer.make(query)?.text.hasPrefix("0x") == true, query) }
         XCTAssertThrowsError(try run(.numberBase, String(repeating: "1", count: 257)))
     }
     func testColorFormatsAndUnroundedContrast() throws {
@@ -74,6 +81,19 @@ final class AdditionalUtilityTests: XCTestCase {
         XCTAssertTrue(result.text.contains("&lt;img src=x&gt;"))
         XCTAssertNotNil(result.visual)
     }
+    func testMarkdownKeepsListsTablesTasksAndNesting() throws {
+        let result = try run(.markdown, "---\ntitle: Post\n---\n1. one\n   - inner **b**\n2. two\n\n- [x] done\n- [ ] open\n\n| A | B |\n|---|--:|\n| 1 | 2 |\n|   | ~~4~~ |\n\n---\n<div>raw</div>\n\n[docs](docs/a.md) ![pic](javascript:evil)")
+        for part in ["<ol>\n<li>one\n<ul>\n<li>inner <strong>b</strong></li>\n</ul></li>\n<li>two</li>\n</ol>", "disabled checked> done", "disabled> open", "<th style=\"text-align: right\">B</th>",
+                     "<tr><td></td><td style=\"text-align: right\"><del>4</del></td></tr>", "<hr>\n&lt;div&gt;raw&lt;/div&gt;", "<a href=\"docs/a.md\"", "pic"] { XCTAssertTrue(result.text.contains(part), part + "\n" + result.text) }
+        XCTAssertFalse(result.text.contains("Post"), "The page's header is not part of it")
+        XCTAssertFalse(result.text.contains("javascript"))
+        guard case .markdown(let blocks)? = result.visual else { return XCTFail("Missing visual") }
+        XCTAssertEqual(blocks.compactMap(\.marker), ["1.", "•", "2.", "☑", "☐"])
+        XCTAssertEqual(blocks.map(\.depth).prefix(3), [1, 2, 1])
+        guard case .table(_, let rows)? = blocks.first(where: { if case .table = $0.kind { return true }; return false })?.kind else { return XCTFail("Missing table") }
+        XCTAssertEqual(rows.map { $0.map { String($0.characters) } }, [["A", "B"], ["1", "2"], ["", "4"]])
+        XCTAssertTrue(blocks.contains { String($0.text.characters) == "<div>raw</div>" })
+    }
     func testMarkdownTreatsCRLFAsOneBreakIncludingFencedCode() throws {
         let lf = "# Heading\n\n```swift\nlet a = 1\nlet b = 2\n```"
         XCTAssertEqual(try run(.markdown, lf).text, try run(.markdown, lf.replacingOccurrences(of: "\n", with: "\r\n")).text)
@@ -99,11 +119,11 @@ final class AdditionalUtilityTests: XCTestCase {
     func testInferredModelsCoverEverySampleAndGenerateValidSwift() throws {
         let input = #"[{"id":1,"first-name":"Ada","class":true,"empty":{},"mixed":[1,"x"],"self":1},{"id":2,"newField":null}]"#
         let ts = try run(.jsonCode, input).text
-        XCTAssertTrue(ts.contains("\"first-name\"?: string | null"))
-        XCTAssertTrue(ts.contains("\"newField\"?: unknown | null"))
-        XCTAssertTrue(ts.contains("\"mixed\"?: Array<unknown> | null"))
+        XCTAssertTrue(ts.contains("\"first-name\"?: string;"))
+        XCTAssertTrue(ts.contains("newField?: null;"))
+        XCTAssertTrue(ts.contains("mixed?: unknown[];"))
         let swift = try run(.jsonCode, input, ["language": "Swift"]).text
-        XCTAssertTrue(swift.contains("Decimal"))
+        XCTAssertTrue(swift.contains("let firstName: String?"))
         XCTAssertTrue(swift.contains("JSONValue"))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("BelloBox-Typecheck-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

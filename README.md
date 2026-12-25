@@ -12,6 +12,13 @@ or **Esc** to go back and close. The compact palette focuses search immediately
 and dismisses when you click elsewhere. Drafts survive tool switching until the
 palette is closed; recent commands remember tool names only.
 
+Type what you want done, not only a tool's name: **base64**, **md5**, **snake case**
+or **sort lines** work on the selected text, and **base64 hello** on the text you
+type. **uuid 5**, **password 24**, **lorem** or **now** make a new value, and **0xff**
+or **255 in hex** convert a number. **Return** copies the result and **⌘Return**
+replaces the selection. A misspelled name still finds its tool, and pasting a
+document into the empty search uses it as the input.
+
 Tool suggestions learn from what you open for similar text. Repeated choices
 can become the default for JSON, timestamps, links, and other text categories;
 explicit searches still take priority. Older preferences gradually fade.
@@ -119,28 +126,28 @@ can use copy followed by **Use Clipboard**.
 
 | Tool | What it does |
 | --- | --- |
-| JSON Tools | Pretty-print, minify, validate, sort keys, and retain large numbers exactly. |
-| Compare Text & JSON | Line, word, or JSON-field differences; pin text for comparison with a later selection. |
-| Inspect JWT | Decode headers and claims and explain expiry dates. Decoding does **not** verify the signature; encrypted JWE is not supported. |
+| JSON Tools | Pretty-print, minify, validate, sort keys, and retain key order and large numbers exactly. Comments, trailing commas, single quotes and Python values are corrected, and the tool says what it changed. |
+| Compare Text & JSON | Line, word, or JSON-field differences, with the changed words marked inside a line; pin text for comparison with a later selection. |
+| Inspect JWT | Decode headers and claims and explain expiry dates. Type a secret or paste a public key (PEM, certificate, JWK or JWK set) to check HS, RS, PS, ES and EdDSA signatures on the Mac; without a key the signature is **not** verified. The key is never saved. Encrypted JWE is not supported. |
 | Regex Tester | Live ICU matches, capture groups, highlighting, extraction, and replacement. |
 | URL & Query Editor | Edit scheme, host, port, path, fragment, and repeated query parameters without dropping flag parameters. |
-| Timestamp Converter | Unix seconds/milliseconds, ISO dates, time zones, and differences between two times. |
-| Cron Schedule | Standard five-field cron, names/ranges/steps, a plain-language summary when the schedule has an exact one, and the next five runs in a chosen time zone, including daylight-saving transitions. |
+| Timestamp Converter | Unix seconds to nanoseconds, ISO, RFC 2822, HTTP, log and written dates, time zones, ISO weeks, skipped and repeated hours, and differences between two times. |
+| Cron Schedule | Standard five-field cron, whole crontab lines, schedules with seconds, Quartz and AWS forms, names/ranges/steps, a plain-language summary when the schedule has an exact one, and the next five runs in a chosen time zone, including daylight-saving transitions. |
 | Convert JSON, YAML & CSV | Convert structured data, choose a CSV delimiter, and preview rows as a table. |
 | Snippets & Templates | Save local templates and fill custom fields plus `{{selection}}`, `{{date}}`, `{{timestamp}}`, and `{{uuid}}`. |
-| HTTP & cURL | Import a literal cURL command, edit URL/method/headers/body, and explicitly choose **Send**. Inspect responses and redirects; cancel in-flight requests. |
-| Developer Generators | UUIDs, secure random strings, Unix timestamps, and synthetic records in line, JSON, or CSV form. |
+| HTTP & cURL | Import a cURL command as browsers copy it, or a `fetch(…)` call, edit URL/method/headers/body, and explicitly choose **Send**. Inspect responses and redirects; cancel in-flight requests; copy the request as cURL, JavaScript, Python, Swift, or Go. |
+| Developer Generators | UUIDs (v4 and v7), ULIDs, passwords, secure random strings, sample text, Unix timestamps, and synthetic records in line, JSON, or CSV form. |
 
 | Calculator | Arithmetic, powers, parentheses, constants, and functions; radians and 15 significant digits. |
 | Unit Converter | Length, mass, temperature, data, duration, and speed. Type or select "5 km" or "72 °F" and the units are picked for you; compatible unit pickers and a swap action. |
-| Number Base Converter | Exact binary/octal/decimal/hex integers, including values beyond 64 bits (up to 256 input digits). |
+| Number Base Converter | Exact binary/octal/decimal/hex integers; 0x, 0b and 0o set the base, and grouped digits are read, including values beyond 64 bits (up to 256 input digits). |
 | Color Converter | HEX/RGB/HSL, alpha, and a live sRGB swatch. |
 | Contrast Checker | Text/background sample and unrounded WCAG AA/AAA thresholds for normal and large text. |
 | CSS Gradient Builder | Two colors, angle, a live gradient, and copyable CSS. |
-| Markdown Preview | Offline headings, paragraphs, bullet lists, quotes, fenced code, emphasis, and links; copy safe HTML. Raw HTML is escaped and images are not fetched. |
+| Markdown Preview | GitHub-style Markdown offline: nested, numbered and task lists, tables, quotes, code, strikethrough, and links; copy it formatted or as safe HTML. Raw HTML is escaped and images are not fetched. |
 | JSON Pointer | RFC 6901 paths, escaped keys, URI fragments, and exact numeric values. |
 | Flatten & Unflatten JSON | Reversible typed path entries that retain arrays, empty containers, and scalar types. |
-| JSON to Code | Infer TypeScript interfaces or Swift Codable types from all samples, including missing/null fields and mixed values. |
+| JSON to Code | Infer TypeScript, Swift, Kotlin, Go, Python, or Rust types from all samples, named after their fields, including missing/null fields and mixed values. |
 | SQL INSERT Builder | JSON records to PostgreSQL or SQLite text; quoted identifiers/literals and missing fields as NULL. Never executes SQL. |
 | XML to JSON | Ordered element/attribute/children trees preserve mixed content and repeated children. DTDs/entities are rejected. |
 | Unicode Inspector | Code-point names, UTF-8/UTF-16 bytes, grapheme counts, and NFC/NFD/NFKC/NFKD normalization. |
@@ -160,16 +167,16 @@ tool. Switching rows does not discard edits, copy text, or send anything.
 
 Tool-specific limits keep previews responsive: code inference accepts 5,000 JSON
 values, typed JSON paths accept 20,000 values (8 KB per path), Unicode inspection
-accepts 4,000 code points, and Markdown accepts 4,000 lines. A limit shows an
+accepts 4,000 code points. A limit shows an
 error instead of silently dropping content. Generated types are a starting point,
-not schema validation: Swift uses `Decimal` and TypeScript uses JavaScript
-`number`, so check numeric ranges for your application. XML output is an ordered
+not schema validation: large integers become `Decimal` in Swift, and TypeScript uses
+JavaScript `number`, so check numeric ranges for your application. XML output is an ordered
 tree, not a lossy object mapping; comments and processing instructions are omitted.
 
 CSV requires unique column names in its first row. Values remain strings unless
 type inference is enabled; null/missing cells export as empty and nested values
-as JSON. YAML conversion rejects duplicate/non-string keys, recursive aliases,
-and merge keys instead of silently changing their meaning. JSON/YAML/CSV input
+as JSON. YAML merge keys and several documents in one file are read; duplicate
+keys and recursive aliases are rejected instead of silently changing their meaning. JSON/YAML/CSV input
 is bounded to keep the palette responsive.
 
 cURL import supports common request/header/data/JSON/URL/authentication/cookie

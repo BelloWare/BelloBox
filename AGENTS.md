@@ -33,7 +33,7 @@ text. A floating toolbar still appears when selecting text in another app:
   locally with AVFoundation + ImageIO (`Recording/GIF/GIFTranscoder.swift`).
 
 - **All tools**: opens the palette with the captured selection. Developer tools
-  include lossless JSON formatting, comparison, JWT inspection, regex, URL/query
+  include lossless JSON formatting, comparison, JWT inspection and signature checks, regex, URL/query
   editing, timestamps, cron, JSON/YAML/CSV conversion, snippets, HTTP/cURL, and
   generators. World Clock remains available from the palette and menu.
 
@@ -465,6 +465,28 @@ BelloBox/
     ├── generate-app-icons.swift
     └── run-tests.sh
 ```
+
+## Reading what people paste, and the palette's own answers
+
+- JSON goes through `JSONRepair` when strict parsing fails (comments, trailing commas, single quotes, Python literals);
+  the result carries a `WorkbenchResult.notice` saying what was changed. Text that is only unfinished ("{name") is not
+  repaired. `JSONObject` keeps key order everywhere; never go through a plain Dictionary.
+- `CurlImporter`, `CronSchedule` (crontab lines, Quartz, AWS, seconds first) and `DeveloperTime` say in a note how
+  they read an unusual form. Never guess silently.
+- `LauncherSearch.swift` ranks tools: title, then `aliases`, then description; the typo pass runs only when nothing else
+  matches. Add everyday words for a new tool to `aliases`, not to the title.
+- `LauncherTextAction.swift` runs Text Tools transforms and generators from the search field ("base64 hello", "uuid 5").
+  Return copies, ⌘Return replaces the selection. Generated values are kept per query, so drawing the row again never
+  changes what Return copies. Nothing is recorded or stored.
+- Pasting a paragraph, JSON or a token into the empty search field makes it the input (`LauncherSelectionContext.readsAsInput`).
+- `JWTSignature` checks tokens locally with a typed secret, PEM, certificate or JWK. An HS token is never checked with a
+  public key, `alg: none` is never valid, and `prepareToKeep` drops the key like the HMAC one.
+- `MarkdownTool` walks the system's `AttributedString(markdown:)` with full syntax. Raw HTML stays text, links keep only
+  web, mail and relative addresses, images are never loaded.
+- `JSONCodeTool` names nested types after their field; check changes with the real compilers (swiftc, python3, node, rustfmt).
+- Developer windows from 960 pt wide put the result beside the input with one `AnyLayout`, so editors keep focus and undo.
+- Test and review runs never start Sparkle (`AppDelegate.mayCheckForUpdates`), and `TestEnvironment` leaves a small helper
+  behind for some seconds that removes the settings files macOS writes after the test process has ended.
 
 ## Keyboard behaviour every tool shares
 

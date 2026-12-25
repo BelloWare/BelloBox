@@ -25,15 +25,21 @@ enum UtilityLimits {
 /// Keeps number lexemes intact: formatting IDs must never round them through Double.
 indirect enum DeveloperJSON: Equatable {
     case null, bool(Bool), string(String), number(String)
-    case array([DeveloperJSON]), object([String: DeveloperJSON])
+    case array([DeveloperJSON]), object(JSONObject)
 
-    static func parse(_ text: String) throws -> DeveloperJSON {
+    /// With duplicates allowed the last value wins, as in JavaScript.
+    static func parse(_ text: String, allowsDuplicates: Bool = false) throws -> DeveloperJSON {
         try UtilityLimits.check(text)
-        var parser = Parser(bytes: Array(text.utf8))
+        var parser = Parser(bytes: Array(text.utf8), allowsDuplicates: allowsDuplicates)
         let value = try parser.value(depth: 0)
         parser.whitespace()
         guard parser.index == parser.bytes.count else { throw parser.error("Unexpected content after JSON") }
         return value
+    }
+
+    var elements: [DeveloperJSON]? {
+        if case let .array(values) = self { return values }
+        return nil
     }
 
     var scalarText: String {
@@ -41,7 +47,7 @@ indirect enum DeveloperJSON: Equatable {
         return formatted(pretty: false)
     }
 
-    func formatted(pretty: Bool = true, depth: Int = 0) -> String {
+    func formatted(pretty: Bool = true, sortsKeys: Bool = false, depth: Int = 0) -> String {
         let pad = String(repeating: "  ", count: depth)
         func collection(_ values: [String], _ open: String, _ close: String) -> String {
             guard !values.isEmpty else { return open + close }
@@ -53,10 +59,10 @@ indirect enum DeveloperJSON: Equatable {
         case .bool(let value): return value ? "true" : "false"
         case .number(let value): return value
         case .string(let value): return Self.quoted(value)
-        case .array(let values): return collection(values.map { $0.formatted(pretty: pretty, depth: depth + 1) }, "[", "]")
+        case .array(let values): return collection(values.map { $0.formatted(pretty: pretty, sortsKeys: sortsKeys, depth: depth + 1) }, "[", "]")
         case .object(let values):
-            return collection(values.keys.sorted().map {
-                Self.quoted($0) + (pretty ? ": " : ":") + values[$0]!.formatted(pretty: pretty, depth: depth + 1)
+            return collection((sortsKeys ? values.keys.sorted() : values.keys).map {
+                Self.quoted($0) + (pretty ? ": " : ":") + values[$0]!.formatted(pretty: pretty, sortsKeys: sortsKeys, depth: depth + 1)
             }, "{", "}")
         }
     }
@@ -92,13 +98,27 @@ indirect enum DeveloperJSON: Equatable {
     }
 
     static func quoted(_ value: String) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.withoutEscapingSlashes]
-        return String(decoding: try! encoder.encode(value), as: UTF8.self)
+        var output: [UInt8] = [34]
+        output.reserveCapacity(value.utf8.count + 2)
+        for byte in value.utf8 {
+            switch byte {
+            case 34, 92: output += [92, byte]
+            case 8: output += [92, 98]
+            case 9: output += [92, 116]
+            case 10: output += [92, 110]
+            case 12: output += [92, 102]
+            case 13: output += [92, 114]
+            case 0..<32: output += Array(String(format: "\\u%04x", byte).utf8)
+            default: output.append(byte)
+            }
+        }
+        output.append(34)
+        return String(decoding: output, as: UTF8.self)
     }
 
     private struct Parser {
         let bytes: [UInt8]
+        var allowsDuplicates = false
         var index = 0
         var current: UInt8? { index < bytes.count ? bytes[index] : nil }
         mutating func whitespace() { while let c = current, [9, 10, 13, 32].contains(c) { index += 1 } }
@@ -136,13 +156,13 @@ indirect enum DeveloperJSON: Equatable {
             case 34: return .string(try string())
             case 123:
                 index += 1
-                var values: [String: DeveloperJSON] = [:]
+                var values = JSONObject()
                 if consume(125) { return .object(values) }
                 repeat {
                     whitespace()
                     guard current == 34 else { throw error("Expected a quoted property name") }
                     let start = index, key = try string()
-                    guard values[key] == nil else { index = start; throw error("Duplicate property \(Self.keyDescription(key))") }
+                    guard allowsDuplicates || values[key] == nil else { index = start; throw error("Duplicate property \(Self.keyDescription(key))") }
                     guard consume(58) else { throw error("Expected ':'") }
                     values[key] = try value(depth: depth + 1)
                     if consume(125) { return .object(values) }
@@ -189,18 +209,61 @@ indirect enum DeveloperJSON: Equatable {
         mutating func string() throws -> String {
             let start = index
             index += 1
-            var escaped = false
+            // The bytes come from a String, so they are valid UTF-8 already.
+            var text: [UInt8] = [], plainStart = index
             while let c = current {
-                index += 1
-                if !escaped && c == 34 {
-                    do { return try JSONDecoder().decode(String.self, from: Data(bytes[start..<index])) }
-                    catch { throw self.error("Invalid JSON string or escape") }
+                if c == 34 {
+                    let rest = bytes[plainStart..<index]
+                    index += 1
+                    return text.isEmpty ? String(decoding: rest, as: UTF8.self) : String(decoding: text + rest, as: UTF8.self)
                 }
-                if c < 32 { throw error("Unescaped control character") }
-                if escaped { escaped = false }
-                else if c == 92 { escaped = true }
+                guard c >= 32 else {
+                    throw error(c == 10 || c == 13 ? "A string ends without its closing quote" : "Unescaped control character")
+                }
+                guard c == 92 else { index += 1; continue }
+                text += bytes[plainStart..<index]
+                text += try escape()
+                plainStart = index
             }
+            index = start
             throw error("Unclosed string")
+        }
+        /// One escape, starting at its backslash, as UTF-8.
+        mutating func escape() throws -> [UInt8] {
+            let start = index
+            func invalid() -> UtilityError { index = start; return error("Invalid escape in a string") }
+            index += 1
+            guard let c = current else { throw invalid() }
+            index += 1
+            switch c {
+            case 34, 47, 92: return [c]
+            case 98: return [8]
+            case 102: return [12]
+            case 110: return [10]
+            case 114: return [13]
+            case 116: return [9]
+            case 117:
+                guard var code = hexUnit() else { throw invalid() }
+                if (0xD800..<0xDC00).contains(code) {
+                    guard current == 92, index + 1 < bytes.count, bytes[index + 1] == 117 else { throw invalid() }
+                    index += 2
+                    guard let low = hexUnit(), (0xDC00..<0xE000).contains(low) else { throw invalid() }
+                    code = 0x10000 + (code - 0xD800) << 10 + (low - 0xDC00)
+                }
+                guard let scalar = Unicode.Scalar(code) else { throw invalid() }
+                return Array(String(Character(scalar)).utf8)
+            default: throw invalid()
+            }
+        }
+        mutating func hexUnit() -> UInt32? {
+            guard index + 4 <= bytes.count else { return nil }
+            var code: UInt32 = 0
+            for byte in bytes[index..<(index + 4)] {
+                guard let digit = Character(Unicode.Scalar(byte)).hexDigitValue, byte < 128 else { return nil }
+                code = code << 4 | UInt32(digit)
+            }
+            index += 4
+            return code
         }
     }
 }

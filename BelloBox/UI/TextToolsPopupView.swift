@@ -97,6 +97,11 @@ final class TextToolsPopupViewModel: ObservableObject {
     var tokenFamily: String { TokenEstimator.familyLabel(model: model, provider: provider) }
     var modelLabel: String { model.isEmpty ? "no model set" : model }
 
+    var decodeNotice: String {
+        input.isEmpty ? "Paste or type encoded text above to get started."
+            : TextDecoder.explanation(input, as: decodeFormat) ?? "Couldn't decode this text. Try choosing a format above."
+    }
+
     var primaryOutput: String? {
         switch category {
         case .caseConvert: return caseOutput
@@ -274,7 +279,7 @@ struct TextToolsPopupView: View {
                 Text("Detected: \(result.format)").font(.caption).foregroundStyle(BoxTheme.accent)
                 outputBlock(result.output)
             } else {
-                notice(viewModel.input.isEmpty ? "Paste or type encoded text above to get started." : "Couldn't decode this text. Try choosing a format above.")
+                notice(viewModel.decodeNotice)
             }
         }
     }
@@ -285,7 +290,7 @@ struct TextToolsPopupView: View {
                 Text("Detected: \(result.language)").font(.caption).foregroundStyle(BoxTheme.accent)
                 outputBlock(result.output)
             } else {
-                notice(viewModel.input.isEmpty ? "Paste JSON, XML, HTML, or CSS above to format it." : "Couldn't detect a formattable language (try JSON, XML/HTML, or CSS).")
+                notice(viewModel.input.isEmpty ? "Paste JSON, XML, HTML, SQL, CSS, or JavaScript above to format it." : "This does not look like JSON, XML, HTML, SQL, CSS, or JavaScript.")
             }
         }
     }

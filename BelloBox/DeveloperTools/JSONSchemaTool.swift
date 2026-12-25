@@ -120,10 +120,10 @@ enum JSONSchemaTool {
                         if !keys.contains(Data(name.utf8)) { issue("missing required field \(DeveloperJSON.quoted(String(name.prefix(80))))") }
                     }
                 }
-                var properties: [String: DeveloperJSON] = [:]
+                var properties: JSONObject = [:]
                 if case .object(let provided) = fields["properties"] { properties = provided }
                 let exactProperties = Dictionary(uniqueKeysWithValues: properties.map { (Data($0.key.utf8), $0.value) })
-                for key in object.keys.sorted() {
+                for key in object.keys {
                     try DataWorkshop.spend(&budget)
                     if let child = exactProperties[Data(key.utf8)] ?? fields["additionalProperties"] {
                         errors += try check(object[key]!, schema: child, path: path + "/" + JSONPointerTool.escape(key), depth: depth + 1)
@@ -172,7 +172,7 @@ enum JSONSchemaTool {
             default: return false
             }
         }
-        func bounds(_ count: Int, fields: [String: DeveloperJSON], minimum: String, maximum: String, label: String, issue: (String) -> Void) {
+        func bounds(_ count: Int, fields: JSONObject, minimum: String, maximum: String, label: String, issue: (String) -> Void) {
             if case .number(let text) = fields[minimum], let min = (try? JSONExactNumber(text))?.integerValue, count < min { issue("needs at least \(min) \(label)") }
             if case .number(let text) = fields[maximum], let max = (try? JSONExactNumber(text))?.integerValue, count > max { issue("allows at most \(max) \(label)") }
         }
