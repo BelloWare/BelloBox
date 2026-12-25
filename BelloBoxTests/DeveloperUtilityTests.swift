@@ -112,7 +112,7 @@ final class DeveloperUtilityTests: XCTestCase {
         XCTAssertEqual(cron.fields[0].values, [0, 15, 30, 45])
         XCTAssertEqual(cron.fields[4].values, [1, 2, 3, 4, 5])
         XCTAssertEqual(try CronSchedule("0 0 * * 7").fields[4].values, [0])
-        for input in ["* * * * * *", "*/0 * * * *", "60 * * * *", "0 0 * BAD *", "0 0 * * FRI-MON"] { XCTAssertThrowsError(try CronSchedule(input)) }
+        for input in ["* * * * * * * *", "*/0 * * * *", "60 * * * *", "0 0 * BAD *", "0 0 * * FRI-MON"] { XCTAssertThrowsError(try CronSchedule(input)) }
     }
     func testCronNextRunsAndDayOfMonthOrWeekdayRule() throws {
         let now = ISO8601DateFormatter().date(from: "2026-09-06T08:00:00Z")! // Sunday
@@ -140,6 +140,35 @@ final class DeveloperUtilityTests: XCTestCase {
         let records = try DeveloperJSON.parse(DeveloperGenerator.generate(kind: .records, count: 3, length: 24, format: .json))
         guard case .array(let rows) = records else { return XCTFail("Expected records") }
         XCTAssertEqual(rows.count, 3)
+    }
+    func testDatesAreReadTheWayLogsAndPagesWriteThem() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore")), expected = Date(timeIntervalSince1970: 1_798_149_000)
+        for text in ["1798149000", "1798149000000", "1798149000000000", "1798149000000000000", "[25/Dec/2026:05:50:00 +0800]", "2026-12-25 05:50:00,000",
+                     "20261224T215000Z", "Fri Dec 25 05:50:00 2026", "December 25, 2026 5:50 AM", "Friday, December 25, 2026 at 5:50 AM", "2026/12/25 05:50"] {
+            XCTAssertEqual(try DeveloperTime.date(text, zone: zone), expected, text)
+        }
+        for text in ["2026-02-30", "hello", "12:30", "nan"] { XCTAssertThrowsError(try DeveloperTime.date(text, zone: zone), text) }
+    }
+    func testClockChangesAreExplained() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        XCTAssertThrowsError(try DeveloperTime.date("2026-03-08 02:30", zone: zone)) { XCTAssertTrue($0.localizedDescription.contains("does not exist on that day"), $0.localizedDescription) }
+        let repeated = try DeveloperTime.summary("2026-11-01 01:30:00", unit: .automatic, zone: zone)
+        XCTAssertTrue(repeated.contains("happens twice that day"), repeated)
+        XCTAssertFalse(try DeveloperTime.summary("2026-11-02 01:30:00", unit: .automatic, zone: zone).contains("twice"))
+        XCTAssertTrue(try DeveloperTime.summary("2027-01-01T00:00:00Z", unit: .automatic, zone: TimeZone(secondsFromGMT: 0)!).contains("2026-W53-5 · day 1 of 365"))
+    }
+    func testCronLinesFromOtherPlaces() throws {
+        for (text, expected, note) in [("*/5 * * * * /usr/bin/backup.sh --all", "*/5 * * * *", "Runs: /usr/bin/backup.sh --all"), ("0 0 12 * * ?", "0 12 * * *", "Quartz"),
+                                       ("0 15 10 ? * 2-6", "15 10 * * 1-5", "Quartz"), ("cron(0 18 ? * MON-FRI *)", "0 18 * * MON-FRI", "AWS"), ("0 */5 * * * *", "*/5 * * * *", "seconds")] {
+            let cron = try CronSchedule(text)
+            XCTAssertEqual(cron.expression, expected, text)
+            XCTAssertTrue(cron.note?.contains(note) == true, text)
+        }
+        XCTAssertThrowsError(try CronSchedule("@reboot /bin/x")) { XCTAssertTrue($0.localizedDescription.contains("once")) }
+        // The hour repeated in autumn runs twice; the one skipped in spring not at all.
+        let iso = ISO8601DateFormatter(), zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        XCTAssertEqual(try CronSchedule("30 1 * * *").next(after: iso.date(from: "2026-11-01T00:00:00Z")!, zone: zone, count: 3).map(iso.string), ["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z", "2026-11-02T06:30:00Z"])
+        XCTAssertEqual(LauncherCommand.suggestions(for: "1 2 3 4 5 6").contains(.cron), false, "Six plain numbers are a list")
     }
     func testCurlImportPreservesQuotedBodiesAndSetsDefaults() throws {
         let command = #"curl 'https://example.com/api?a=1&b=2' -H 'X-Test: a:b' --json '{"id":123,"name":"A B"}'"#

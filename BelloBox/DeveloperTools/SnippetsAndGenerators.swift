@@ -73,9 +73,72 @@ enum SnippetTemplate {
     }
 }
 
-enum GeneratorKind: String, CaseIterable { case uuid = "UUID", random = "Random string", timestamps = "Timestamps", records = "Sample records" }
+enum GeneratorKind: String, CaseIterable {
+    case uuid = "UUID", uuid7 = "UUID v7", ulid = "ULID", password = "Password", random = "Random string", lorem = "Placeholder text", timestamps = "Timestamps", records = "Sample records"
+    var shortName: String {
+        switch self {
+        case .random: return "Random"
+        case .lorem: return "Text"
+        case .records: return "Records"
+        default: return rawValue
+        }
+    }
+    var hasLength: Bool { self == .random || self == .password }
+}
 enum GeneratorFormat: String, CaseIterable { case lines = "Lines", json = "JSON", csv = "CSV" }
 enum DeveloperGenerator {
+    private static func random(_ count: Int) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: count)
+        guard SecRandomCopyBytes(kSecRandomDefault, count, &bytes) == errSecSuccess else { throw UtilityError("Secure random generation failed. Try again.") }
+        return bytes
+    }
+    /// Six bytes of milliseconds since 1970, the start of a UUID v7 and a ULID.
+    private static func clock(_ now: Date) -> [UInt8] {
+        let milliseconds = UInt64(max(0, now.timeIntervalSince1970 * 1_000))
+        return (0..<6).map { UInt8(truncatingIfNeeded: milliseconds >> (40 - 8 * UInt64($0))) }
+    }
+    /// RFC 9562: the time first, then random bits.
+    static func uuid7(now: Date = Date()) throws -> String {
+        var b = clock(now) + (try random(10))
+        b[6] = b[6] & 0x0F | 0x70
+        b[8] = b[8] & 0x3F | 0x80
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])).uuidString.lowercased()
+    }
+    static func ulid(now: Date = Date()) throws -> String {
+        let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ"), bytes = clock(now) + (try random(10))
+        // 128 bits in 26 characters of five bits, two empty bits in front.
+        return String((0..<26).map { position -> Character in
+            let value = (0..<5).reduce(0) { value, offset in
+                let bit = position * 5 + offset - 2
+                return value << 1 | (bit < 0 ? 0 : Int(bytes[bit / 8] >> UInt8(7 - bit % 8)) & 1)
+            }
+            return alphabet[value]
+        })
+    }
+    /// Every kind of character at least once, without the ones that look alike.
+    static func password(length: Int) throws -> String {
+        guard (8...128).contains(length) else { throw UtilityError("Choose a password length from 8 to 128.") }
+        let kinds = ["abcdefghijkmnopqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", "23456789", "!#$%&*+-=?@_"].map(Array.init), alphabet = kinds.flatMap { $0 }
+        while true {
+            var output: [Character] = []
+            while output.count < length {
+                for byte in try random(64) where Int(byte) < 256 - 256 % alphabet.count && output.count < length { output.append(alphabet[Int(byte) % alphabet.count]) }
+            }
+            // Drawing again keeps every position equally random.
+            if kinds.allSatisfy({ kind in output.contains { kind.contains($0) } }) { return String(output) }
+        }
+    }
+    static func loremParagraph(_ index: Int) -> String {
+        let sentences = ["Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+            "Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.",
+            "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.",
+            "Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.",
+            "Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium.",
+            "Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit.",
+            "At vero eos et accusamus et iusto odio dignissimos ducimus qui blanditiis praesentium voluptatum deleniti atque corrupti."]
+        return (0..<4).map { sentences[(index * 4 + $0) % sentences.count] }.joined(separator: " ")
+    }
+    static func lorem(paragraphs: Int) -> String { (0..<paragraphs).map(loremParagraph).joined(separator: "\n\n") }
     static func randomString(length: Int) throws -> String {
         let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
         guard (1...256).contains(length) else { throw UtilityError("Choose a random-string length from 1 to 256.") }
@@ -95,13 +158,17 @@ enum DeveloperGenerator {
         let values: [DeveloperJSON] = try (0..<count).map { index in
             switch kind {
             case .uuid: return .string(UUID().uuidString.lowercased())
+            case .uuid7: return .string(try uuid7(now: now.addingTimeInterval(Double(index) / 1_000)))
+            case .ulid: return .string(try ulid(now: now.addingTimeInterval(Double(index) / 1_000)))
+            case .password: return .string(try password(length: min(128, max(8, length))))
+            case .lorem: return .string(loremParagraph(index))
             case .random: return .string(try randomString(length: length))
             case .timestamps: return .number(String(Int64(now.timeIntervalSince1970) + Int64(index)))
             case .records: return .object(["id": .string(UUID().uuidString.lowercased()), "name": .string("Example \(index + 1)"), "email": .string("user\(index + 1)@example.com"), "active": .bool(index % 2 == 0)])
             }
         }
         switch format {
-        case .lines: return values.map { $0.scalarText }.joined(separator: "\n")
+        case .lines: return values.map { $0.scalarText }.joined(separator: kind == .lorem ? "\n\n" : "\n")
         case .json: return DeveloperJSON.array(values).formatted()
         case .csv: return try CSVCodec.encode(.array(kind == .records ? values : values.map { .object(["value": $0]) }), delimiter: ",")
         }

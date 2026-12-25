@@ -112,14 +112,16 @@ struct UtilityWorkbenchView: View {
         case .snippets: snippetControls
         case .generate:
             VStack(alignment: .leading, spacing: 12) {
-                ToolChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0.rawValue) }, label: "Generate", numberedShortcuts: true)
+                ToolChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0.shortName) }, label: "Generate", numberedShortcuts: true)
                 HStack {
                     Stepper("\(model.generatorCount) items", value: $model.generatorCount, in: 1...1_000)
-                    if model.generatorKind == .random { Stepper("Length \(model.generatorLength)", value: $model.generatorLength, in: 1...256) }
+                    if model.generatorKind.hasLength { Stepper("Length \(model.generatorKind == .password ? min(128, max(8, model.generatorLength)) : model.generatorLength)", value: $model.generatorLength, in: model.generatorKind == .password ? 8...128 : 1...256) }
                     ToolMenuPicker("Output", value: model.generatorFormat.rawValue, selection: $model.generatorFormat) { ForEach(GeneratorFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     Button("Regenerate", action: model.schedule).buttonStyle(SecondaryButtonStyle())
                         .keyboardShortcut("r", modifiers: .command).help("Make new values (⌘R)")
                 }
+                if model.generatorKind == .uuid7 || model.generatorKind == .ulid { Text("Starts with the time, so new ones sort after older ones.").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
+                if model.generatorKind == .password { Text("Lowercase, capitals, digits and symbols, without look-alikes such as l and 1. Never saved.").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
                 if model.generatorKind == .timestamps { Text("Unix seconds, starting now, one second apart.").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
             }
         default: EmptyView()

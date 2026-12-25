@@ -329,7 +329,7 @@ final class UtilityWorkbenchModel: ObservableObject {
                 let cron = try CronSchedule(input), dates = try cron.next(after: Date(), zone: zone)
                 let formatter = DateFormatter(); formatter.dateFormat = "EEE, yyyy-MM-dd HH:mm:ss XXX"; formatter.timeZone = zone
                 let runs = dates.isEmpty ? "No matching run in the next 8 years." : dates.map { formatter.string(from: $0) }.joined(separator: "\n")
-                return WorkbenchResult(text: cron.explanation + "\n\nNEXT RUNS · \(zone.identifier)\n" + runs, status: "Standard 5-field cron · DST-aware")
+                return WorkbenchResult(text: cron.explanation + "\n\nNEXT RUNS · \(zone.identifier)\n" + runs, status: "Clock changes are taken into account")
             case .convert:
                 return try DataConversion.run(input, from: from, to: to, delimiter: delimiter.first ?? (from == .csv ? CSVCodec.delimiter(of: input) : nil) ?? ",", inferTypes: infer)
             case .snippets:

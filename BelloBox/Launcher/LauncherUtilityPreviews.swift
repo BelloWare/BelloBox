@@ -137,7 +137,7 @@ struct LauncherTextToolsPreviewView: View {
         case .caseConvert: return model.caseStyle.rawValue
         case .encode: return "Encoded as \(model.encodeMethod.rawValue)"
         case .decode: return model.decodeResult.map { "Decoded \($0.format)" } ?? "Nothing to decode"
-        case .pretty: return model.prettyResult.map { "Pretty-printed \($0.language)" } ?? "Not JSON, XML, HTML, or code"
+        case .pretty: return model.prettyResult.map { "Pretty-printed \($0.language)" } ?? "Not JSON, XML, HTML, SQL, or code"
         case .hash: return "Hashes"
         case .lines: return model.lineOp.rawValue
         case .count: return "Counts"
@@ -145,7 +145,7 @@ struct LauncherTextToolsPreviewView: View {
     }
     private var subtitle: String? {
         switch model.category {
-        case .decode: return model.decodeResult == nil ? "Base64, URL, HTML entities, or hex" : nil
+        case .decode: return model.decodeResult == nil ? TextDecoder.explanation(model.input, as: model.decodeFormat) ?? "Base64, URL, HTML entities, or hex" : nil
         case .count: return "Token estimate for \(model.modelLabel)"
         default: return nil
         }
@@ -156,13 +156,13 @@ struct LauncherTextToolsPreviewView: View {
         case .caseConvert:
             LauncherOptionMenu(selection: $model.caseStyle, choices: CaseConverter.Style.allCases.map { ($0, $0.rawValue) }, label: "Case style", symbol: "textformat")
         case .encode:
-            LauncherChoiceBar(selection: $model.encodeMethod, choices: TextEncoder.Method.allCases.map { ($0, $0.rawValue) }, label: "Encoding")
+            LauncherChoiceBar(selection: $model.encodeMethod, choices: TextEncoder.Method.allCases.map { ($0, $0 == .html ? "HTML" : $0 == .base64URL ? "Base64url" : $0.rawValue) }, label: "Encoding")
         case .decode:
             LauncherChoiceBar(selection: $model.decodeFormat, choices: TextDecoder.Format.allCases.map { ($0, $0 == .auto ? "Auto" : $0.rawValue) }, label: "Decoding")
         case .lines:
             LauncherOptionMenu(selection: $model.lineOp, choices: LineTool.Operation.allCases.map { ($0, $0.rawValue) }, label: "Line operation", symbol: "list.bullet")
         case .pretty:
-            Text("JSON, XML, HTML, or brace code, detected automatically").previewCaption()
+            Text("JSON, XML, HTML, SQL, or code, detected automatically").previewCaption()
         case .hash:
             Text("MD5, SHA-1, SHA-256, SHA-512 of the UTF-8 text").previewCaption()
         case .count:

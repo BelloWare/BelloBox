@@ -123,12 +123,18 @@ struct JSONRepair {
             }
         }
 
+        /// Someone who has only typed "{name" so far has not written any JSON yet.
+        private mutating func unfinished(_ parts: [String], _ depth: Int) throws {
+            if parts.isEmpty, depth == 0 { throw Unreadable() }
+            closed += 1
+        }
+
         mutating func object(depth: Int) throws -> String {
             i += 1
             var parts: [String] = [], hasComma = true
             while true {
                 let brokeLine = space()
-                guard let c = current else { closed += 1; break }
+                guard let c = current else { try unfinished(parts, depth); break }
                 if c == "}" { if hasComma, !parts.isEmpty { trailing += 1 }; i += 1; break }
                 if c == "]" { throw Unreadable() }
                 if c == "," { if hasComma { trailing += 1 }; hasComma = true; i += 1; continue }
@@ -146,7 +152,7 @@ struct JSONRepair {
                 }
                 space()
                 // A name the text ends after is left out; there is no value to keep.
-                guard let colon = current else { closed += 1; break }
+                guard let colon = current else { try unfinished(parts, depth); break }
                 guard colon == ":" || colon == "=" else { throw Unreadable() }
                 i += colon == "=" && peek(1) == ">" ? 2 : 1
                 space()
@@ -162,7 +168,7 @@ struct JSONRepair {
             var parts: [String] = [], hasComma = true
             while true {
                 space()
-                guard let c = current else { closed += 1; break }
+                guard let c = current else { try unfinished(parts, depth); break }
                 if c == close { if hasComma, !parts.isEmpty { trailing += 1 }; i += 1; break }
                 if c == "}" { throw Unreadable() }
                 if c == "," { if hasComma { trailing += 1 }; hasComma = true; i += 1; continue }

@@ -83,6 +83,9 @@ struct LauncherView: View {
                         case .answer(let answer):
                             LauncherAnswerRow(answer: answer, selected: model.selectedID == result.id) { model.copy(answer) }
                                 .id(result.id)
+                        case .action(let action):
+                            LauncherActionRow(result: action, selected: model.selectedID == result.id) { model.perform(action) }
+                                .id(result.id)
                         case .snippet(let snippet):
                             LauncherSnippetRow(snippet: snippet, ready: model.isReady(snippet),
                                                selected: model.selectedID == result.id) { model.use(snippet) }
@@ -121,6 +124,7 @@ struct LauncherView: View {
             return model.isRunning(app) ? "Bring to Front" : "Open App"
         }
         if case .answer = model.selectedResult { return "Copy" }
+        if case .action(let action) = model.selectedResult { return action.canCopy ? "Copy" : "Open" }
         if case .snippet(let snippet) = model.selectedResult { return model.isReady(snippet) ? "Copy" : "Fill In" }
         return "Open"
     }
@@ -141,6 +145,11 @@ struct LauncherView: View {
                 keycap("←"); keycap("→")
                 Text("Time").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
                     .help("← → move 15 minutes, ⌥ moves an hour, ⇧ moves a day")
+                Divider().frame(height: 12).padding(.horizontal, 3)
+            }
+            if model.canReplaceSelection {
+                Text("Replace").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText).help("Replace the selected text with the result")
+                keycap("⌘↵")
                 Divider().frame(height: 12).padding(.horizontal, 3)
             }
             keycap("↑"); keycap("↓")
@@ -278,6 +287,56 @@ private struct LauncherAnswerRow: View {
         .buttonStyle(.plain).help("Copy \(answer.text)")
         .accessibilityIdentifier("launcherAnswer")
         .accessibilityLabel("\(answer.detail) \(answer.text)").accessibilityHint("Copies the answer")
+        .accessibilityValue(selected ? "Selected" : "Not selected")
+        .onHover { hovered = $0 }
+    }
+}
+
+/// A step done right in the palette, showing the result it would copy.
+private struct LauncherActionRow: View {
+    let result: LauncherActionResult
+    let selected: Bool
+    let onUse: () -> Void
+    @State private var hovered = false
+
+    private var headline: String {
+        guard let output = result.output else { return result.action.title }
+        // Only what fits on a line; a break shows as ⏎.
+        let start = output.unicodeScalars.prefix(400)
+        return String(String.UnicodeScalarView(start)).replacingOccurrences(of: "\r\n", with: " ⏎ ").replacingOccurrences(of: "\n", with: " ⏎ ")
+    }
+    private var detail: String {
+        guard let output = result.output else { return result.detail }
+        let lines = TextStats.lines(output)
+        return lines > 1 ? "\(result.detail) · \(counted(lines, "line"))" : result.detail
+    }
+
+    var body: some View {
+        Button(action: onUse) {
+            HStack(spacing: 11) {
+                ToolBadge(symbol: result.action.symbol, size: 27)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(headline).font(.system(size: 13, weight: .medium, design: result.output == nil ? .default : .monospaced))
+                    Text(detail).font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
+                }.lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 8)
+                Label(result.canCopy ? "Copy" : "Open", systemImage: result.canCopy ? "doc.on.doc" : "arrow.up.forward.square")
+                    .font(.system(size: 11, weight: .medium)).fixedSize()
+                    .foregroundStyle(BoxTheme.accent).opacity(selected || hovered ? 1 : 0)
+            }
+            .padding(.horizontal, 10).frame(height: 42)
+            .background {
+                if selected || hovered {
+                    ToolSurface(role: selected ? .card : .control).clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? BoxTheme.separator : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(result.canCopy ? "Copy the result" : "Open \(result.action.tool.title)")
+        .accessibilityIdentifier("launcherAction_\(result.action.id)")
+        .accessibilityLabel(result.output == nil ? "\(result.action.title). \(detail)" : "\(detail): \(headline)")
+        .accessibilityHint(result.canCopy ? "Copies the result" : "Opens the tool")
         .accessibilityValue(selected ? "Selected" : "Not selected")
         .onHover { hovered = $0 }
     }

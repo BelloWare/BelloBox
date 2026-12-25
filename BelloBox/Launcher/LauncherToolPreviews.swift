@@ -76,7 +76,7 @@ struct LauncherWorkbenchPreviewView: View {
             } else if model.command == .http, model.result?.http != nil {
                 LauncherChoiceBar(selection: $model.responsePart, choices: HTTPResponsePart.allCases.map { ($0, $0.rawValue) }, label: "Response")
             } else if model.command == .generate {
-                LauncherChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0 == .random ? "Random" : $0 == .records ? "Records" : $0.rawValue) }, label: "Generate")
+                LauncherChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0.shortName) }, label: "Generate")
             }
         }
     }
@@ -193,8 +193,8 @@ struct LauncherWorkbenchPreviewView: View {
     private var timeControls: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                LauncherPreviewField(text: $model.input, placeholder: "Unix seconds, milliseconds, or an ISO date", label: "Timestamp", onEscape: onEscape)
-                LauncherChoiceBar(selection: $model.epochUnit, choices: EpochUnit.allCases.map { ($0, $0 == .milliseconds ? "ms" : $0 == .seconds ? "s" : "Auto") }, label: "Numeric input")
+                LauncherPreviewField(text: $model.input, placeholder: "Unix time, or a date from a log or a page", label: "Timestamp", onEscape: onEscape)
+                LauncherChoiceBar(selection: $model.epochUnit, choices: EpochUnit.allCases.map { ($0, $0.short) }, label: "Numeric input")
                 Button("Now", action: model.useCurrentTime)
                     .buttonStyle(LauncherChipButtonStyle()).help("Use the current time")
             }
@@ -303,7 +303,7 @@ struct LauncherWorkbenchPreviewView: View {
     private var generateControls: some View {
         HStack(spacing: 8) {
             counter("items", value: $model.generatorCount, range: 1...1_000, step: model.generatorCount >= 100 ? 50 : model.generatorCount >= 10 ? 5 : 1)
-            if model.generatorKind == .random { counter("chars", value: $model.generatorLength, range: 1...256, step: 4) }
+            if model.generatorKind.hasLength { counter("chars", value: $model.generatorLength, range: model.generatorKind == .password ? 8...128 : 1...256, step: 4) }
             LauncherChoiceBar(selection: $model.generatorFormat, choices: GeneratorFormat.allCases.map { ($0, $0.rawValue) }, label: "Output")
             Spacer(minLength: 0)
             Button { model.schedule() } label: { Label("Regenerate", systemImage: "arrow.clockwise") }
