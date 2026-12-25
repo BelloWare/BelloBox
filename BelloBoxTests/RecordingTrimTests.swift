@@ -31,6 +31,7 @@ final class RecordingTrimTests: XCTestCase {
         await model.keep(range(1, 2))
         XCTAssertNil(model.errorMessage)
         XCTAssertTrue(model.isTrimmed)
+        XCTAssertEqual(model.fileName, "Recording trimmed.mov")
         let kept = try await duration(model.fileURL)
         XCTAssertEqual(kept, 1, accuracy: 0.06)
         XCTAssertEqual(try Data(contentsOf: recording), before)
@@ -39,6 +40,7 @@ final class RecordingTrimTests: XCTestCase {
         await model.keep(range(0, 0.5))
         let shorter = try await duration(model.fileURL)
         XCTAssertEqual(shorter, 0.5, accuracy: 0.11)
+        XCTAssertEqual(model.fileName, "Recording trimmed 2.mov")
         XCTAssertFalse(FileManager.default.fileExists(atPath: first.path), "Only the part on show is kept")
 
         let last = model.fileURL

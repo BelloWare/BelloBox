@@ -420,6 +420,87 @@ final class TranscriptionTests: XCTestCase {
         XCTAssertNil(mic.emit)
     }
 
+    func testAFailedDictationKeepsTheWordsAlreadyHeard() async throws {
+        let server = try LoopbackGateway(dropFirst: false)
+        defer { server.stop() }
+        try await waitUntil { (server.port ?? 0) > 0 }
+        let settings = preferences()
+        settings.openAIBaseURL = "http://127.0.0.1:\(try XCTUnwrap(server.port))/test/v1"
+        settings.dictationKey = .fn
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("untouched", forType: .string)
+        let mic = SampleMic()
+        var session: TranscriptionSession?
+        let controller = HoldDictation(settings: settings, accessibility: AccessibilityService(),
+            trusted: { true }, modifiers: { .function }, board: board,
+            makeSession: { delay in
+                let made = TranscriptionSession(replay: false, delay: delay, microphone: mic)
+                session = made
+                return made
+            })
+        defer { controller.reset() }
+        controller.handle(code: DictationKey.fn.code, flags: .function)
+        try await waitUntil { mic.emit != nil }
+        mic.emit?(Data(repeating: 1, count: 9600))
+        try await waitUntil { session?.transcript == "Working" }
+        mic.emit?(nil)
+        try await waitUntil { !controller.busy }
+        XCTAssertEqual(session?.failure, .microphone)
+        XCTAssertEqual(board.string(forType: .string), "Working")
+    }
+
+    func testOnlyUnsavedWordsOrAudioAreAskedAbout() async throws {
+        let server = try LoopbackGateway(dropFirst: false)
+        defer { server.stop() }
+        try await waitUntil { (server.port ?? 0) > 0 }
+        let settings = preferences()
+        settings.openAIBaseURL = "http://127.0.0.1:\(try XCTUnwrap(server.port))/test/v1"
+        let mic = SampleMic()
+        let session = TranscriptionSession(replay: true, delay: .medium, microphone: mic)
+        defer { session.clear() }
+        XCTAssertFalse(session.hasUnsavedWork)
+        session.start(settings: settings)
+        try await waitUntil { session.phase == .live }
+        mic.emit?(Data(repeating: 1, count: 9600))
+        try await waitUntil { session.transcript == "Working" }
+        XCTAssertTrue(session.hasUnsavedWork)
+        session.stop()
+        try await waitUntil { session.phase == .complete }
+        session.savedWords = session.transcript
+        XCTAssertTrue(session.hasUnsavedWork, "The replay audio only exists here")
+        session.savedAudio()
+        XCTAssertFalse(session.hasUnsavedWork)
+        session.clear()
+        XCTAssertNil(session.savedWords)
+    }
+
+    func testOnlyScrollingByHandStopsAndResumesFollowing() throws {
+        var reports: [Bool] = []
+        let view = ScrollView { Color.clear.frame(width: 200, height: 1000).background(ScrolledByHand { reports.append($0) }) }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        window.orderFrontRegardless()
+        defer { window.close() }
+        window.contentView?.layoutSubtreeIfNeeded()
+        func scrollView(_ view: NSView?) -> NSScrollView? {
+            (view as? NSScrollView) ?? view?.subviews.lazy.compactMap(scrollView).first
+        }
+        let scroll = try XCTUnwrap(scrollView(window.contentView))
+        func move(to y: CGFloat, byHand: Bool) {
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            if byHand { NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll) }
+        }
+        move(to: 700, byHand: false)
+        XCTAssertEqual(reports, [])
+        move(to: 200, byHand: true)
+        move(to: 700, byHand: true)
+        XCTAssertEqual(reports, [false, true])
+    }
+
     func testFindInTheTranscriptStepsThroughMatches() {
         let segments = ["Good morning", "The budget is fixed", "Nothing here", "Budgét again"].enumerated()
             .map { CaptionBuffer.Segment(id: $0.offset * 48_000, text: $0.element, final: true) }

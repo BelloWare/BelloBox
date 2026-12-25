@@ -252,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                            "BELLOBOX_E2E_RECORDING_OPTIONS", "BELLOBOX_E2E_RECORDING_REVIEW_FILE",
                            "BELLOBOX_E2E_RECORDING_HUD", "BELLOBOX_E2E_CONVERTING_GIF", "BELLOBOX_E2E_VIDEO_TO_GIF",
                            "BELLOBOX_E2E_WRITE_SYNTHETIC_ASSETS", "BELLOBOX_E2E_SCROLL_HUD_DEMO", "BELLOBOX_E2E_SCROLL_FRAMES_DIR",
-                           "BELLOBOX_E2E_OCR_IMAGE", "BELLOBOX_E2E_CAPTURE_OVERLAY_IMAGE", "BELLOBOX_E2E_CAPTURE_OVERLAY_SIMULATED_DISPLAYS"]
+                           "BELLOBOX_E2E_OCR_IMAGE", "BELLOBOX_E2E_TRANSCRIBE", "BELLOBOX_E2E_DICTATION", "BELLOBOX_E2E_CAPTURE_OVERLAY_IMAGE", "BELLOBOX_E2E_CAPTURE_OVERLAY_SIMULATED_DISPLAYS"]
         if previewKeys.contains(where: { ProcessInfo.processInfo.environment[$0] != nil }) { return }
         let launcherFixture = ProcessInfo.processInfo.environment["BELLOBOX_E2E_LAUNCHER_TEXT_FILE"]
             .flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
@@ -279,6 +279,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             showOnboarding()
         }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        overlay?.mayQuit() == false ? .terminateCancel : .terminateNow
     }
 
     /// Re-opening the app (e.g. double-clicking it in Finder) brings a window up.

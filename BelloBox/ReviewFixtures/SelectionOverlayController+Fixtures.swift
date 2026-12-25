@@ -6,6 +6,7 @@ import SwiftUI
 extension SelectionOverlayController {
     func runE2EHooksIfNeeded() {
         let env = ProcessInfo.processInfo.environment
+        if runTranscriptionFixture(env) { return }
         if let format = env["BELLOBOX_E2E_RECORDING_OPTIONS"], !format.isEmpty {
             let defaults = UserDefaults(suiteName: "BelloBox.DesignPreview")!
             defaults.removePersistentDomain(forName: "BelloBox.DesignPreview")

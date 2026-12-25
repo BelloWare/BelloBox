@@ -275,6 +275,7 @@ extension SelectionOverlayController {
 
     private func showRecordingReview(url: URL, recording: URL? = nil, warning: String?, gif: URL?) {
         let viewModel = RecordingReviewViewModel(fileURL: url, recordingURL: recording, recoveryWarning: warning, gifURL: gif, gifOptions: settings.gifExportOptions)
+        recordingReview = viewModel
         viewModel.onClose = { [weak self] in self?.hidePopup() }
         let view = RecordingReviewView(viewModel: viewModel)
         present(

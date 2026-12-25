@@ -44,6 +44,14 @@ final class TranscriptionSession: ObservableObject {
     var active: Bool { [.preparing, .live, .paused, .finishing].contains(phase) }
     var hasAudio: Bool { !active && !pcm.isEmpty }
     var canRetry: Bool { phase == .failed && replay && !buffer.turns.isEmpty }
+    /// Closing or quitting now would lose words or a replay that only exist here.
+    var hasUnsavedWork: Bool {
+        (active && elapsed > 0) || (!segments.isEmpty && savedWords != transcript) || (hasAudio && !audioIsSaved)
+    }
+    var savedWords: String?
+    private var audioIsSaved = false
+    func savedAudio() { audioIsSaved = hasAudio }
+    private(set) var startedAt = Date()
     var transcript: String { segments.map(\.text).joined(separator: "\n") }
 
     init(replay: Bool, delay: CaptionDelay, microphone: CaptionInput? = nil,
@@ -72,6 +80,7 @@ final class TranscriptionSession: ObservableObject {
         } catch { fail(error as? CaptionFailure ?? .endpoint); return }
         retries = 0
         phase = retry ? .finishing : .preparing
+        if !retry { startedAt = Date() }
         let token = UUID()
         run = token
         if retry {
@@ -276,6 +285,8 @@ final class TranscriptionSession: ObservableObject {
         retryURL = nil
         segments = []
         elapsed = 0
+        savedWords = nil
+        audioIsSaved = false
         position = 0
         notice = nil
         failure = nil

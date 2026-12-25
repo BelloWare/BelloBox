@@ -41,6 +41,9 @@ final class RecordingReviewViewModel: ObservableObject {
     private var discardRequested = false
     private var movieWasSaved = false
     /// The only copy is the temporary one, and it was not thrown away on purpose.
+    /// Neither the movie nor a GIF of it was saved anywhere.
+    var isUnsaved: Bool { hasUnsavedMovie && !gifWasSaved }
+    private var gifWasSaved = false
     var hasUnsavedMovie: Bool { !movieWasSaved && FileManager.default.fileExists(atPath: fileURL.path) }
     private var conversionTask: Task<GIFExportResult, Error>?
     private var infoTask: Task<Void, Never>?
@@ -165,7 +168,7 @@ final class RecordingReviewViewModel: ObservableObject {
                 copyTask.cancel()
             }
             statusMessage = "Saved to \(destination.lastPathComponent)."
-            if source == fileURL { movieWasSaved = true }
+            if source == fileURL { movieWasSaved = true } else { gifWasSaved = true }
         } catch {
             errorMessage = "Could not save \(label): \(error.localizedDescription)"
         }
@@ -340,6 +343,7 @@ final class RecordingReviewViewModel: ObservableObject {
             gifURL = result.url
             gifRevision += 1
             showsGIFPreview = true
+            gifWasSaved = true
             statusMessage = "GIF saved to \(result.url.lastPathComponent) · \(ByteCountFormatter.string(fromByteCount: result.fileSize, countStyle: .file))."
         } catch is CancellationError {
             guard self.generation == generation else { return }

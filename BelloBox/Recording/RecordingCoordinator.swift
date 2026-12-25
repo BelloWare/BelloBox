@@ -49,6 +49,14 @@ final class RecordingCoordinator: ObservableObject {
         self.transcodeGIF = transcodeGIF
     }
 
+    /// Something was filmed that isn't a finished movie yet.
+    var wouldLoseRecording: Bool {
+        switch state {
+        case .recording, .paused, .finishing, .convertingToGIF: return true
+        case .idle, .requestingPermissions, .choosingTarget, .countingDown, .reviewing, .failed: return false
+        }
+    }
+
     var isRecording: Bool {
         switch state {
         case .recording, .paused, .countingDown, .finishing, .convertingToGIF:

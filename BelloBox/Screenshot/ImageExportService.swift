@@ -101,7 +101,8 @@ enum ImageExportService {
         guard item.setDataProvider(ClipboardPicture(png, scale: scale), forTypes: [.png, .tiff]) else { throw ImageExportError.pasteboardFailed }
         pasteboard.clearContents()
         guard pasteboard.writeObjects([item]) else { throw ImageExportError.pasteboardFailed }
-        // A promise ends with this app; the finished PNG replaces it while the clipboard is still ours.
+        // On quitting, AppKit asks for what was promised and waits for it (checked with a copy
+        // followed at once by terminate). The finished PNG replaces the promise much earlier.
         let mine = pasteboard.changeCount
         png.whenDone { result in
             if pasteboard.changeCount == mine, let data = try? result.get() { item.setData(data, forType: .png) }

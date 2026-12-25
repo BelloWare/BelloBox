@@ -27,6 +27,28 @@ final class RecordingCoordinatorTests: XCTestCase {
         coordinator.cancel()
     }
 
+    func testQuittingAsksAboutARunningRecordingAndCanStopIt() async {
+        let engine = MockRecordingEngine(label: "Quit")
+        let overlay = SelectionOverlayController(settings: AppSettings(defaults: temporaryDefaults()))
+        overlay.recordingCoordinator = RecordingCoordinator(settings: AppSettings(defaults: temporaryDefaults()),
+            makeEngine: { _, _ in engine }, permissionProvider: { _ in .grantedForTests })
+        XCTAssertTrue(overlay.mayQuit { _ in XCTFail("Nothing to lose"); return .goBack })
+        var options = RecordingOptions.default
+        options.countdownSeconds = 0
+        await overlay.recordingCoordinator.start(target: .display(displayID: 1), options: options)
+        var asked: UnfinishedWork?
+        XCTAssertFalse(overlay.mayQuit { asked = $0; return .goBack })
+        XCTAssertEqual(asked?.kinds, [.recording])
+        guard case .recording = overlay.recordingCoordinator.state else { return XCTFail("Going back keeps recording") }
+        XCTAssertTrue(overlay.mayQuit { _ in .quit })
+        XCTAssertFalse(overlay.mayQuit { _ in .stopRecording })
+        XCTAssertEqual(overlay.recordingCoordinator.state, .finishing)
+        overlay.recordingCoordinator.cancel()
+        XCTAssertNil(overlay.unfinishedWork)
+        XCTAssertEqual(UnfinishedWork([.movie, .transcript])?.message,
+                       "Quitting now loses the movie you haven’t saved and the transcript you haven’t saved.")
+    }
+
     func testUnavailableInputMonitorDoesNotClaimTrackingIsEnabled() async {
         let engine = MockRecordingEngine(label: "Input test")
         engine.inputTrackingAvailable = false
