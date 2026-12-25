@@ -273,8 +273,25 @@ extension SelectionOverlayController {
         }
     }
 
+    /// Offers a recording that a crash or a power cut ended, once.
+    func offerInterruptedRecording() {
+        // Not in tests or review fixtures, and not while another copy may be recording.
+        guard NSClassFromString("XCTestCase") == nil, popupPanel == nil,
+              !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("BELLOBOX_E2E_") }),
+              let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count == 1 else { return }
+        let start = Date()
+        Task { [weak self] in
+            guard let url = await RecordingRecovery.recover(before: start) else { return }
+            let show = { [weak self] in
+                self?.showRecordingReview(url: url, warning: "Bello Box closed before this recording was finished. The last few seconds may be missing.", gif: nil) ?? ()
+            }
+            if let self, !self.recordingCoordinator.isRecording, self.popupPanel == nil { show() } else { ClosedTools.shared.add("Recording", reopen: show) }
+        }
+    }
+
     private func showRecordingReview(url: URL, recording: URL? = nil, warning: String?, gif: URL?) {
         let viewModel = RecordingReviewViewModel(fileURL: url, recordingURL: recording, recoveryWarning: warning, gifURL: gif, gifOptions: settings.gifExportOptions)
+        recordingReview = viewModel
         viewModel.onClose = { [weak self] in self?.hidePopup() }
         let view = RecordingReviewView(viewModel: viewModel)
         present(

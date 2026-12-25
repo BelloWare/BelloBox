@@ -10,8 +10,10 @@ final class SelectionOverlayController: NSObject {
     let accessibility = AccessibilityService()
     private let selectionRequest = SelectionRequest()
     private let client = AIClient()
-    private let transcription = TranscriptionWindowController()
-    private lazy var dictation = HoldDictation(settings: settings, accessibility: accessibility)
+    let transcription = TranscriptionWindowController()
+    /// The review on screen, if any: quitting asks about a movie nobody saved.
+    weak var recordingReview: RecordingReviewViewModel?
+    lazy var dictation = HoldDictation(settings: settings, accessibility: accessibility)
     func updateDictationShortcut() { dictation.configure() }
     private let monitor: SelectionMonitor
     let screenCaptureService = ScreenCaptureService()

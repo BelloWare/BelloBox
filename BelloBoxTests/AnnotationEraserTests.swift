@@ -516,6 +516,12 @@ final class AnnotationToolbarLayoutTests: XCTestCase {
             let view = NSHostingView(rootView: toolbar)
             XCTAssertLessThanOrEqual(view.fittingSize.width, AnnotationToolbarView.overlayToolbarWidth, "\(tool) overflows the overlay toolbar")
             XCTAssertLessThanOrEqual(view.fittingSize.height, 44, "\(tool) makes the toolbar taller than its slot")
+            // The smallest display a Mac shows is 1024 points wide.
+            let small = CaptureOverlayAccessoryLayout.frame(selection: CGRect(x: 300, y: 200, width: 200, height: 200),
+                bounds: CGRect(x: 0, y: 0, width: 1024, height: 640), preferredSize: CGSize(width: AnnotationToolbarView.overlayToolbarWidth, height: 44))
+            let narrow = NSHostingView(rootView: AnnotationToolbarView(viewModel: viewModel, showExportActions: true, narrow: true, onClose: {}, onScrollCapture: {})
+                .padding(.horizontal, 8).padding(.vertical, 6))
+            XCTAssertLessThanOrEqual(narrow.fittingSize.width, small.width, "\(tool) must keep Copy & Finish on a small display")
         }
         for tool in AnnotationTool.allCases {
             viewModel.activeTool = tool

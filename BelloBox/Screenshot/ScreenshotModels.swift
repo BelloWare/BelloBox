@@ -320,6 +320,8 @@ struct StitchResult: Equatable {
     var image: CGImage
     var placements: [FramePlacement]
     var warnings: [String]
+    /// Frames at the end that would have made the picture too tall.
+    var leftOut = 0
 
     static func == (lhs: StitchResult, rhs: StitchResult) -> Bool {
         lhs.image.width == rhs.image.width

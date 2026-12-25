@@ -249,41 +249,31 @@ final class ScrollCaptureEngine: ObservableObject {
                 }
             }
             try checkFinishing(token)
-            var frames = self.frames
+            let frames = self.frames
             let config = configuration.stitch
-            var droppedFrames = 0
-            while true {
-                let attempt = frames
-                let stitchTask = Task.detached(priority: .userInitiated) {
-                    try ImageStitcher.stitch(attempt, config: config)
-                }
-                do {
-                    var result = try await withTaskCancellationHandler {
-                        try await stitchTask.value
-                    } onCancel: {
-                        stitchTask.cancel()
-                    }
-                    try checkFinishing(token)
-                    // Notes about an incomplete capture come first so they are always
-                    // among the notes the editor shows without expanding.
-                    var incomplete: [String] = []
-                    if droppedFrames > 0 {
-                        incomplete.append("The last \(droppedFrames) frame\(droppedFrames == 1 ? " was" : "s were") left out to keep the screenshot within the maximum height.")
-                    }
-                    if let finalSampleWarning { incomplete.append(finalSampleWarning) }
-                    result.warnings = incomplete + result.warnings
-#if DEBUG
-                    debugLastPlacements = result.placements
-#endif
-                    finishToken = nil
-                    phase = .finished
-                    return Self.makeDocument(from: result, target: summary, frameCount: attempt.count)
-                } catch StitchError.outputTooTall where frames.count > 1 {
-                    try checkFinishing(token)
-                    frames.removeLast()
-                    droppedFrames += 1
-                }
+            let stitchTask = Task.detached(priority: .userInitiated) {
+                try ImageStitcher.stitch(frames, config: config, droppingToFit: true)
             }
+            var result = try await withTaskCancellationHandler {
+                try await stitchTask.value
+            } onCancel: {
+                stitchTask.cancel()
+            }
+            try checkFinishing(token)
+            // Notes about an incomplete capture come first so they are always
+            // among the notes the editor shows without expanding.
+            var incomplete: [String] = []
+            if result.leftOut > 0 {
+                incomplete.append("The last \(result.leftOut) frame\(result.leftOut == 1 ? " was" : "s were") left out to keep the screenshot within the maximum height.")
+            }
+            if let finalSampleWarning { incomplete.append(finalSampleWarning) }
+            result.warnings = incomplete + result.warnings
+#if DEBUG
+            debugLastPlacements = result.placements
+#endif
+            finishToken = nil
+            phase = .finished
+            return Self.makeDocument(from: result, target: summary, frameCount: frames.count - result.leftOut)
         } catch {
             if finishToken == token {
                 finishToken = nil

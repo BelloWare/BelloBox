@@ -14,7 +14,7 @@ final class RecordingOutputTransaction {
         self.destinationURL = RecordingFileStore.resolved(destinationURL)
         let directory = self.destinationURL.deletingLastPathComponent()
         let name = destinationURL.deletingPathExtension().lastPathComponent
-        captureURL = directory.appendingPathComponent("\(name)-capture-\(UUID().uuidString).mov")
+        captureURL = directory.appendingPathComponent("\(name)\(RecordingRecovery.marker)\(UUID().uuidString).mov")
         mixedURL = directory.appendingPathComponent("\(name)-mixed-\(UUID().uuidString).mov")
     }
 

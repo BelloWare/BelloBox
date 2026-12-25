@@ -38,13 +38,19 @@ struct CaptionDelayPicker: View {
 final class TranscriptionWindowController: NSObject, NSWindowDelegate {
     private(set) var window: NSWindow?
     private var session: TranscriptionSession?
+    /// Replaced by review fixtures, which must not open the microphone.
+    var makeSession: (_ replay: Bool, _ delay: CaptionDelay) -> TranscriptionSession = { TranscriptionSession(replay: $0, delay: $1) }
     var canStop: Bool {
         guard let session else { return false }
         return session.phase == .live || session.phase == .paused || session.phase == .preparing
     }
+    var hasUnsavedWork: Bool { session?.hasUnsavedWork == true }
     func stop() {
         guard canStop else { return }
         session?.stop()
+        bringForward()
+    }
+    func bringForward() {
         AppActivation.bringAppForward()
         window?.deminiaturize(nil)
         window?.makeKeyAndOrderFront(nil)
@@ -58,7 +64,7 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let session = TranscriptionSession(replay: replay ?? settings.captionReplay, delay: settings.captionDelay)
+        let session = makeSession(replay ?? settings.captionReplay, settings.captionDelay)
         self.session = session
         let minimum = NSSize(width: 630, height: 510)
         let view = TranscriptionView(session: session, settings: settings, onSettings: onSettings,
@@ -80,14 +86,16 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate {
         guard let session, let window else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [audio ? .wav : .plainText]
-        panel.nameFieldStringValue = audio ? "Recording.wav" : "Transcript.txt"
+        panel.nameFieldStringValue = (audio ? "Speech " : "Transcript ") + ImageExportService.stamp(session.startedAt) + (audio ? ".wav" : ".txt")
         WindowDialogPresenter.present(panel, for: window) { [weak session] response in
             guard response == .OK, let url = panel.url, let session,
                   let data = audio ? session.exportAudio() : Data(session.transcript.utf8) else { return }
+            let words = session.transcript
             Task {
                 do {
                     try await Task.detached { try data.write(to: url, options: .atomic) }.value
                     session.notice = "Saved \(url.lastPathComponent)"
+                    if audio { session.savedAudio() } else { session.savedWords = words }
                 } catch { session.notice = "Couldn’t save the file. Choose another location and try again." }
             }
         }
@@ -95,6 +103,10 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate {
 
     private func confirmDiscard(close: Bool, defaults: AppSettings? = nil) {
         guard let window, let session else { return }
+        if !close, !session.hasUnsavedWork {
+            renew(session, defaults)
+            return
+        }
         if session.phase == .live { session.pauseOrResume() }
         if session.playing { session.play() }
         let alert = NSAlert()
@@ -102,19 +114,22 @@ final class TranscriptionWindowController: NSObject, NSWindowDelegate {
         alert.informativeText = "Any unsaved transcript and replay audio will be lost."
         alert.addButton(withTitle: "Keep Session")
         alert.addButton(withTitle: "Discard").hasDestructiveAction = true
-        WindowDialogPresenter.present(alert, for: window) { [weak window, weak session] response in
+        WindowDialogPresenter.present(alert, for: window) { [weak self, weak window, weak session] response in
             guard response == .alertSecondButtonReturn else { return }
-            session?.clear()
-            if let defaults {
-                session?.replay = defaults.captionReplay
-                session?.delay = defaults.captionDelay
-            }
+            if let session { self?.renew(session, defaults) }
             if close { window?.close() }
         }
     }
 
+    private func renew(_ session: TranscriptionSession, _ defaults: AppSettings?) {
+        session.clear()
+        guard let defaults else { return }
+        session.replay = defaults.captionReplay
+        session.delay = defaults.captionDelay
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard let session, session.elapsed > 0 else { return true }
+        guard hasUnsavedWork else { return true }
         confirmDiscard(close: true)
         return false
     }
@@ -152,6 +167,30 @@ struct TranscriptFind: Equatable {
     }
 }
 
+/// Tells whether a scroll by hand left the end in view, from inside the scrolled
+/// content. Text that grows, or scrolling done by the app, reports nothing.
+struct ScrolledByHand: NSViewRepresentable {
+    var atEnd: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) { view.atEnd = atEnd }
+
+    final class Probe: NSView {
+        var atEnd: (Bool) -> Void = { _ in }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard window != nil, let scroll = enclosingScrollView else { return }
+            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSScrollView.didLiveScrollNotification, object: scroll)
+        }
+        @objc private func scrolled() {
+            guard let scroll = enclosingScrollView, let content = scroll.documentView else { return }
+            atEnd(content.bounds.maxY - scroll.documentVisibleRect.maxY < 28)
+        }
+    }
+}
+
 struct TranscriptionView: View {
     @ObservedObject var session: TranscriptionSession
     @ObservedObject var settings: AppSettings
@@ -159,11 +198,20 @@ struct TranscriptionView: View {
     let onNew: () -> Void
     let onSave: (Bool) -> Void
     @State private var find = TranscriptFind()
+    @State private var following = true
 
     private var setup: Bool { !session.active && session.elapsed == 0 && session.phase != .complete }
     private var host: String {
         if !setup { return session.destination }
         return URLComponents(string: settings.openAIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines))?.host ?? "Check gateway URL"
+    }
+    private var statusColor: Color {
+        switch session.phase {
+        case .live: return BoxTheme.danger
+        case .complete: return BoxTheme.success
+        case .failed: return BoxTheme.warning
+        default: return BoxTheme.secondaryText
+        }
     }
     private func time(_ seconds: Double) -> String {
         String(format: "%02d:%02d", Int(seconds) / 60, Int(seconds) % 60)
@@ -183,7 +231,7 @@ struct TranscriptionView: View {
             }
             // Before the first start there is no session to report on.
             if !setup || session.phase != .idle { HStack(spacing: 10) {
-                Circle().fill(session.phase == .live ? BoxTheme.danger : BoxTheme.accent).frame(width: 8, height: 8)
+                Circle().fill(statusColor).frame(width: 8, height: 8)
                 Text(session.phase.rawValue).fontWeight(.semibold)
                 Text(time(session.elapsed)).monospacedDigit()
                 if session.phase == .live {
@@ -193,7 +241,7 @@ struct TranscriptionView: View {
                 if session.reconnecting {
                     Text("Reconnecting…").foregroundStyle(BoxTheme.warning)
                 } else if !setup {
-                    Label(session.replay ? "In-memory replay" : "Replay off", systemImage: session.replay ? "waveform" : "waveform.slash")
+                    Label(session.replay ? "Keeping audio for replay" : "Not keeping audio", systemImage: session.replay ? "waveform" : "waveform.slash")
                 }
             }.padding(12).toolSurface() }
             if setup {
@@ -256,12 +304,17 @@ struct TranscriptionView: View {
                     ForEach(session.segments) { segment in
                         let start = Double(segment.id) / Double(CaptionAudio.bytesPerSecond)
                         HStack(alignment: .firstTextBaseline, spacing: 14) {
-                            Button { session.play(from: start) } label: {
-                                HStack(spacing: 4) {
-                                    if session.hasAudio { Image(systemName: "play.fill").font(.caption2) }
-                                    Text(time(start)).monospacedDigit()
-                                }
-                            }.buttonStyle(.plain).foregroundStyle(BoxTheme.accent).disabled(!session.hasAudio)
+                            if session.hasAudio {
+                                Button { session.play(from: start) } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "play.fill").font(.caption2)
+                                        Text(time(start)).monospacedDigit()
+                                    }
+                                }.buttonStyle(.plain).foregroundStyle(BoxTheme.accent)
+                                    .accessibilityLabel("Play from \(time(start))").help("Play from here")
+                            } else {
+                                Text(time(start)).monospacedDigit().foregroundStyle(BoxTheme.secondaryText)
+                            }
                             Text(highlighted(segment, isCurrent: segment.id == shown)).textSelection(.enabled).font(.system(size: 15))
                                 .foregroundStyle(segment.final ? BoxTheme.primaryText : BoxTheme.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -269,10 +322,13 @@ struct TranscriptionView: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(ScrolledByHand { following = $0 })
+                    .clearScrollerTrack()
             }
-            // New words keep the end in view, unless someone is looking for something.
-            .onChange(of: session.segments.last?.text) { _ in if find.matches(session.segments).isEmpty { reader.scrollTo("bottom", anchor: .bottom) } }
-            .onChange(of: find) { find in if let id = find.current(session.segments) { reader.scrollTo(id, anchor: .center) } }
+            .onChange(of: following) { if $0 { reader.scrollTo("bottom", anchor: .bottom) } }
+            // New words keep the end in view, unless someone reads or looks for something further up.
+            .onChange(of: session.segments.last?.text) { _ in if following, find.matches(session.segments).isEmpty { reader.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: find) { find in if let id = find.current(session.segments) { following = false; reader.scrollTo(id, anchor: .center) } }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).toolSurface(.output, cornerRadius: 12)
     }
 
@@ -330,6 +386,10 @@ struct TranscriptionView: View {
                 Button { find.isOpen = true } label: { Image(systemName: "magnifyingglass") }.buttonStyle(ToolIconButtonStyle())
                     .disabled(session.segments.isEmpty).keyboardShortcut("f", modifiers: .command)
                     .accessibilityLabel("Find in the transcript").help("Find in the transcript (⌘F)")
+                if session.active, !following {
+                    Button { find = TranscriptFind(); following = true } label: { Label("Latest", systemImage: "arrow.down") }
+                        .help("Go to the newest words and keep following them")
+                }
             } else {
                 Text("Microphone only").foregroundStyle(BoxTheme.secondaryText)
             }

@@ -60,9 +60,11 @@ enum DictationDelivery {
     enum Result: String {
         case empty = "No speech detected"
         case copied = "Copied to clipboard"
-        case moved = "Focus changed or unavailable · copied only"
+        case moved = "Copied · press ⌘V to paste"
         case requested = "Copied · paste requested"
         case failed = "Couldn’t write to the clipboard"
+        /// The connection or microphone failed after some words had arrived.
+        case salvaged = "Interrupted · copied what was heard"
     }
 
     static func deliver(_ text: String, paste: Bool, copy: (String) -> Bool,
@@ -217,7 +219,12 @@ final class HoldDictation {
     private func finish(_ session: TranscriptionSession) {
         let message: String
         if let error = session.failure {
-            message = error.message
+            let heard = session.segments.map(\.text).joined(separator: " ")
+            let kept = DictationDelivery.deliver(heard, paste: false, copy: { text in
+                board.clearContents()
+                return board.setString(text, forType: .string)
+            }, focused: { false }, send: {})
+            message = kept == .copied ? DictationDelivery.Result.salvaged.rawValue : error.message
         } else if session.phase == .complete {
             var revision = board.changeCount
             let result = DictationDelivery.deliver(session.segments.map(\.text).joined(separator: " "),
