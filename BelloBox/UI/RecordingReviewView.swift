@@ -6,11 +6,22 @@ import UniformTypeIdentifiers
 final class RecordingReviewViewModel: ObservableObject {
     typealias GIFTranscode = (URL, URL, GIFExportOptions, @escaping GIFTranscoder.Progress) async throws -> GIFExportResult
 
-    let fileURL: URL
+    typealias Trim = (URL, URL, CMTimeRange) async throws -> Void
+
+    /// The movie on show: the recording, or the part of it that was kept.
+    @Published private(set) var fileURL: URL
+    /// The recording as it was made.
+    let recordingURL: URL
     let recoveryWarning: String?
     let player: AVPlayer
     private let removeRecording: (URL) throws -> Void
     private let transcodeGIF: GIFTranscode
+    private let trimMovie: Trim
+    /// The native trimming controls (a filmstrip with two ends) belong to the player's view.
+    weak var playerView: AVPlayerView?
+    @Published private(set) var isChoosingTrim = false
+    @Published private(set) var isTrimming = false
+    private var trimTask: Task<Void, Error>?
     @Published var statusMessage: String?
     @Published var errorMessage: String?
     @Published var showDiscardConfirmation = false
@@ -38,10 +49,13 @@ final class RecordingReviewViewModel: ObservableObject {
     var onClose: () -> Void = {}
     weak var hostWindow: NSWindow?
 
-    init(fileURL: URL, recoveryWarning: String? = nil, gifURL: URL? = nil, gifOptions: GIFExportOptions = .default,
+    init(fileURL: URL, recordingURL: URL? = nil, recoveryWarning: String? = nil, gifURL: URL? = nil, gifOptions: GIFExportOptions = .default,
          removeRecording: @escaping (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) },
-         transcodeGIF: @escaping GIFTranscode = { try await GIFTranscoder.transcode(sourceURL: $0, to: $1, options: $2, progress: $3) }) {
+         transcodeGIF: @escaping GIFTranscode = { try await GIFTranscoder.transcode(sourceURL: $0, to: $1, options: $2, progress: $3) },
+         trimMovie: @escaping Trim = { try await RecordingTrimmer.trim($0, to: $1, range: $2) }) {
         self.fileURL = fileURL
+        self.recordingURL = recordingURL ?? fileURL
+        self.trimMovie = trimMovie
         self.recoveryWarning = recoveryWarning
         self.player = AVPlayer(url: fileURL)
         self.removeRecording = removeRecording
@@ -52,6 +66,7 @@ final class RecordingReviewViewModel: ObservableObject {
     }
 
     deinit {
+        trimTask?.cancel()
         conversionTask?.cancel()
         infoTask?.cancel()
     }
@@ -184,6 +199,92 @@ final class RecordingReviewViewModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([gifURL ?? fileURL, fileURL])
     }
 
+    // MARK: Trimming
+
+    var isTrimmed: Bool { fileURL != recordingURL }
+    /// Nothing else may touch the movie while it is being cut or converted.
+    var isBusy: Bool { isSaving || isConverting || isTrimming || isChoosingTrim }
+
+    func beginTrimming() {
+        guard !isBusy, let playerView, playerView.canBeginTrimming else { return }
+        showsGIFPreview = false
+        statusMessage = nil
+        errorMessage = nil
+        isChoosingTrim = true
+        let generation = generation
+        playerView.beginTrimming { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.generation == generation else { return }
+                self.isChoosingTrim = false
+                guard result == .okButton, let item = self.player.currentItem else { return }
+                let start = item.reversePlaybackEndTime.isNumeric ? item.reversePlaybackEndTime : .zero
+                let end = item.forwardPlaybackEndTime.isNumeric ? item.forwardPlaybackEndTime : item.duration
+                await self.keep(CMTimeRange(start: start, end: end))
+            }
+        }
+    }
+
+    /// Keeps one part of the movie as a new file. The recording stays until it is thrown away.
+    func keep(_ range: CMTimeRange) async {
+        guard !isTrimming, range.duration.seconds > 0 else { return }
+        if let duration = player.currentItem?.duration, duration.isNumeric, range.start.seconds < 0.01, range.end.seconds > duration.seconds - 0.01 { return }
+        isTrimming = true
+        defer { isTrimming = false }
+        player.pause()
+        let source = fileURL, generation = generation
+        let destination = freeTrimmedURL()
+        let task = Task { try await trimMovie(source, destination, range) }
+        trimTask = task
+        do {
+            try await task.value
+            guard self.generation == generation else { return forget(destination) }
+            show(destination)
+            statusMessage = "Trimmed."
+        } catch {
+            forget(destination)
+            guard self.generation == generation else { return }
+            showCurrentMovie()
+            if !(error is CancellationError) { errorMessage = "Could not trim the movie: \(error.localizedDescription)" }
+        }
+    }
+
+    /// "Recording … trimmed.mov", numbered only while an earlier cut is still there.
+    private func freeTrimmedURL() -> URL {
+        let folder = recordingURL.deletingLastPathComponent(), name = recordingURL.deletingPathExtension().lastPathComponent + " trimmed"
+        for number in 1... {
+            let url = folder.appendingPathComponent(number == 1 ? "\(name).mov" : "\(name) \(number).mov")
+            if !FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return folder.appendingPathComponent("\(name) \(UUID().uuidString).mov")
+    }
+
+    func restoreFullLength() {
+        guard isTrimmed, !isBusy else { return }
+        show(recordingURL)
+        statusMessage = "The whole recording is back."
+    }
+
+    private func show(_ url: URL) {
+        let previous = fileURL
+        fileURL = url
+        movieWasSaved = false
+        if previous != recordingURL { forget(previous) }
+        gifOptions.trimStart = 0
+        gifOptions.trimEnd = nil
+        sourceInfo = nil
+        infoTask?.cancel()
+        infoTask = nil
+        showCurrentMovie()
+        loadSourceInfo()
+    }
+
+    /// A fresh item also forgets the ends that were being chosen.
+    private func showCurrentMovie() { player.replaceCurrentItem(with: AVPlayerItem(url: fileURL)) }
+
+    private func forget(_ url: URL) {
+        if url != recordingURL { try? FileManager.default.removeItem(at: url) }
+    }
+
     // MARK: GIF export from the review
 
     func requestGIFExport() {
@@ -265,6 +366,8 @@ final class RecordingReviewViewModel: ObservableObject {
     /// Closing the review cancels an export in flight; whatever it reports later is ignored.
     func close() {
         generation += 1
+        trimTask?.cancel()
+        isChoosingTrim = false
         conversionTask?.cancel()
         conversionTask = nil
         infoTask?.cancel()
@@ -283,7 +386,8 @@ final class RecordingReviewViewModel: ObservableObject {
         player.pause()
         conversionTask?.cancel()
         do {
-            try removeRecording(fileURL)
+            try removeRecording(recordingURL)
+            forget(fileURL)
             if let gifURL { try? removeRecording(gifURL) }
             onClose()
         } catch {
@@ -292,7 +396,7 @@ final class RecordingReviewViewModel: ObservableObject {
     }
 
     func requestDiscard() {
-        guard !isSaving else { return }
+        guard !isBusy else { return }
         player.pause()
         discardRequested = true
         showDiscardConfirmation = true
@@ -386,17 +490,20 @@ struct RecordingReviewView: View {
                 .background(BoxTheme.well)
                 .accessibilityLabel("GIF preview")
         } else {
-            RecordingPlayerView(player: viewModel.player)
+            RecordingPlayerView(player: viewModel.player) { viewModel.playerView = $0 }
         }
     }
 
     private var statusRow: some View {
         ZStack(alignment: .leading) {
-            if viewModel.isSaving {
+            if viewModel.isSaving || viewModel.isTrimming {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Saving…").font(.callout)
+                    Text(viewModel.isTrimming ? "Trimming…" : "Saving…").font(.callout)
                 }
+            } else if viewModel.isChoosingTrim {
+                Text("Drag the ends of the filmstrip to the part you want to keep.")
+                    .font(.callout).foregroundStyle(BoxTheme.secondaryText)
             } else if let message = viewModel.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
@@ -430,6 +537,12 @@ struct RecordingReviewView: View {
             if let summary = viewModel.mediaSummary {
                 Text(summary).foregroundStyle(BoxTheme.secondaryText).monospacedDigit()
             }
+            if viewModel.isTrimmed {
+                Button("Restore Full Length", action: viewModel.restoreFullLength)
+                    .buttonStyle(ToolLinkButtonStyle())
+                    .disabled(viewModel.isBusy)
+                    .help("Go back to the whole recording")
+            }
             Spacer()
         }
         .font(.caption)
@@ -444,22 +557,29 @@ struct RecordingReviewView: View {
                 Button("Save GIF As…") { viewModel.saveGIFAs() }
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut("s", modifiers: .command).help("Save the GIF (⌘S)")
-                    .disabled(viewModel.isSaving || viewModel.isConverting)
+                    .disabled(viewModel.isBusy)
                 Button("Save Movie As…") { viewModel.saveAs() }
                     .buttonStyle(SecondaryButtonStyle())
                     .keyboardShortcut("s", modifiers: [.command, .shift]).help("Save the movie (⇧⌘S)")
-                    .disabled(viewModel.isSaving)
+                    .disabled(viewModel.isBusy)
             } else {
                 Button("Save As…") { viewModel.saveAs() }
-                    .buttonStyle(SecondaryButtonStyle())
+                    .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut("s", modifiers: .command).help("Save the movie (⌘S)")
-                    .disabled(viewModel.isSaving)
+                    .disabled(viewModel.isBusy)
             }
+            Button("Trim…") { viewModel.beginTrimming() }
+                .buttonStyle(SecondaryButtonStyle())
+                .keyboardShortcut("t", modifiers: .command)
+                .disabled(viewModel.isBusy || viewModel.showsGIFPreview)
+                .help(viewModel.showsGIFPreview ? "Show the movie to trim it" : "Keep only one part of the movie (⌘T)")
             Button(viewModel.hasGIF ? "Another GIF…" : "Make GIF…") { viewModel.requestGIFExport() }
                 .buttonStyle(SecondaryButtonStyle())
-                .disabled(viewModel.isConverting)
+                .disabled(viewModel.isBusy)
                 .help("Turn this movie into a silent GIF with your own clip, frame rate and longest edge")
             Spacer(minLength: 4)
+            FileDragHandle(label: "Drag the \(viewModel.showsGIFPreview ? "GIF" : "movie") into another app",
+                           file: { viewModel.showsGIFPreview ? viewModel.gifURL ?? viewModel.fileURL : viewModel.fileURL }, preview: { nil })
             if viewModel.hasGIF {
                 Menu {
                     Button("Copy GIF File") { viewModel.copyGIFFile() }.keyboardShortcut("c", modifiers: [.command, .shift])
@@ -474,11 +594,15 @@ struct RecordingReviewView: View {
                     .buttonStyle(SecondaryButtonStyle())
                     .keyboardShortcut("c", modifiers: [.command, .shift]).help("Copy the movie file (⇧⌘C)")
             }
-            Button("Show in Finder") { viewModel.revealInFinder() }
-                .buttonStyle(SecondaryButtonStyle())
-            Button("Move to Trash…", role: .destructive) { viewModel.requestDiscard() }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(viewModel.isSaving || viewModel.isConverting)
+            Button { viewModel.revealInFinder() } label: { Image(systemName: "folder") }
+                .buttonStyle(ToolIconButtonStyle())
+                .accessibilityLabel("Show in Finder")
+                .help("Show in Finder")
+            Button(role: .destructive) { viewModel.requestDiscard() } label: { Image(systemName: "trash") }
+                .buttonStyle(ToolIconButtonStyle())
+                .accessibilityLabel("Move to Trash")
+                .help("Move to Trash…")
+                .disabled(viewModel.isBusy)
         }
     }
 }
@@ -487,11 +611,13 @@ struct RecordingReviewView: View {
 /// controls are created, including when review is the first window opened.
 struct RecordingPlayerView: NSViewRepresentable {
     let player: AVPlayer
+    var onMake: (AVPlayerView) -> Void = { _ in }
 
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
         view.controlsStyle = .inline
         view.player = player
+        onMake(view)
         return view
     }
 

@@ -1,6 +1,23 @@
 import AppKit
 import Carbon
 
+/// Tells a press that can select text from a plain click. Only the former is worth asking
+/// the other app about; a click on a button would otherwise bring the toolbar back over
+/// text that was selected long ago.
+struct SelectionGesture {
+    private var pressed: (point: CGPoint, extends: Bool)?
+
+    /// A double or triple click selects a word or a line, and a ⇧-click extends a selection.
+    mutating func press(at point: CGPoint, clickCount: Int, shift: Bool) { pressed = (point, clickCount > 1 || shift) }
+
+    mutating func release(at point: CGPoint) -> Bool {
+        defer { pressed = nil }
+        // The press was not seen, so nothing is known about it.
+        guard let pressed else { return true }
+        return pressed.extends || hypot(point.x - pressed.point.x, point.y - pressed.point.y) >= 3
+    }
+}
+
 /// Watches for selection gestures system-wide (a left mouse-up that leaves text
 /// selected) and a manual global hotkey, then reports the captured selection.
 @MainActor
@@ -12,6 +29,7 @@ final class SelectionMonitor {
     private var hotkeyRefs: [UInt32: EventHotKeyRef] = [:]
     private var hotkeyHandlerRef: EventHandlerRef?
     private var debounce: DispatchWorkItem?
+    private var gesture = SelectionGesture()
     private var isRunning = false
 
     private let hotkeySignature: OSType = 0x42425848 // "BBXH"
@@ -105,12 +123,16 @@ final class SelectionMonitor {
     func start() {
         stop()
         isRunning = true
-        mouseDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+        mouseDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             self?.debounce?.cancel()
+            if event.type == .leftMouseDown {
+                self?.gesture.press(at: NSEvent.mouseLocation, clickCount: event.clickCount, shift: event.modifierFlags.contains(.shift))
+            }
             self?.onMouseDown?()
         }
         mouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] _ in
-            self?.scheduleSelectionRead()
+            guard let self, self.gesture.release(at: NSEvent.mouseLocation) else { return }
+            self.scheduleSelectionRead()
         }
         installHotkeysIfNeeded()
     }

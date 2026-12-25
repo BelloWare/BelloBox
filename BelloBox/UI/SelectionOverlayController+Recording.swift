@@ -271,8 +271,8 @@ extension SelectionOverlayController {
         }
     }
 
-    private func showRecordingReview(url: URL, warning: String?, gif: URL?) {
-        let viewModel = RecordingReviewViewModel(fileURL: url, recoveryWarning: warning, gifURL: gif, gifOptions: settings.gifExportOptions)
+    private func showRecordingReview(url: URL, recording: URL? = nil, warning: String?, gif: URL?) {
+        let viewModel = RecordingReviewViewModel(fileURL: url, recordingURL: recording, recoveryWarning: warning, gifURL: gif, gifOptions: settings.gifExportOptions)
         viewModel.onClose = { [weak self] in self?.hidePopup() }
         let view = RecordingReviewView(viewModel: viewModel)
         present(
@@ -288,7 +288,9 @@ extension SelectionOverlayController {
             onCopy: { if viewModel.hasGIF { viewModel.copyGIFFile() } else { viewModel.copyFile() } },
             // The movie is still in the temporary folder: closing by accident must not lose it.
             reopen: { [weak self] in
-                viewModel.hasUnsavedMovie ? { self?.showRecordingReview(url: url, warning: warning, gif: viewModel.gifURL) } : nil
+                viewModel.hasUnsavedMovie ? {
+                    self?.showRecordingReview(url: viewModel.fileURL, recording: viewModel.recordingURL, warning: warning, gif: viewModel.gifURL)
+                } : nil
             }
         )
     }
