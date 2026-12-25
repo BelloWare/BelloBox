@@ -24,7 +24,22 @@ final class CaptureDimmingView: NSView {
     private let borderLayer = CAShapeLayer()
     private let labelContainer = CALayer()
     private let labelLayer = CATextLayer()
+    private let loupeLayer = CALayer()
+    private let loupeImageLayer = CALayer()
+    private let loupePixelLayer = CALayer()
+    private let hintContainer = CALayer()
+    private let hintLayer = CATextLayer()
     private let contentsScale: CGFloat
+    /// Magnified image pixels per side of the loupe, and points per magnified pixel.
+    static let loupePixels: CGFloat = 21
+    static let loupePixelSize: CGFloat = 5
+    static let loupeSide = loupePixels * loupePixelSize
+
+    /// One quiet line about what can be done now, at the bottom of the display.
+    var hint: String? { didSet { if hint != oldValue { layoutHint() } } }
+    /// The pointer while an area is dragged out (this view's coordinates): the pixels around
+    /// it are shown enlarged next to it. Only a frozen display has pixels to show.
+    var loupePoint: CGPoint? { didSet { if loupePoint != oldValue { layoutLoupe() } } }
 
     /// The dim band frames in this view's coordinates (bottom-left origin).
     private(set) var dimBandFrames: [CGRect] = []
@@ -47,6 +62,7 @@ final class CaptureDimmingView: NSView {
         didSet {
             performWithoutAnimation {
                 snapshotLayer.contents = snapshotImage
+                loupeImageLayer.contents = snapshotImage
                 snapshotLayer.isHidden = snapshotImage == nil
             }
         }
@@ -92,6 +108,35 @@ final class CaptureDimmingView: NSView {
         labelContainer.addSublayer(labelLayer)
         root.addSublayer(labelContainer)
 
+        loupeLayer.isHidden = true
+        loupeLayer.bounds = CGRect(x: 0, y: 0, width: Self.loupeSide, height: Self.loupeSide)
+        loupeLayer.shadowOpacity = 0.35
+        loupeLayer.shadowRadius = 6
+        loupeLayer.shadowOffset = CGSize(width: 0, height: -2)
+        loupeLayer.shadowPath = CGPath(roundedRect: loupeLayer.bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
+        loupeImageLayer.frame = loupeLayer.bounds
+        loupeImageLayer.magnificationFilter = .nearest
+        loupeImageLayer.contentsGravity = .resize
+        loupeImageLayer.cornerRadius = 10
+        loupeImageLayer.masksToBounds = true
+        loupeImageLayer.borderWidth = 1.5
+        loupeImageLayer.borderColor = NSColor.white.withAlphaComponent(0.9).cgColor
+        loupePixelLayer.frame = CGRect(x: (Self.loupeSide - Self.loupePixelSize) / 2 - 1, y: (Self.loupeSide - Self.loupePixelSize) / 2 - 1,
+                                       width: Self.loupePixelSize + 2, height: Self.loupePixelSize + 2)
+        loupePixelLayer.borderWidth = 1
+        loupePixelLayer.borderColor = Self.selectionColor.cgColor
+        loupeLayer.addSublayer(loupeImageLayer)
+        loupeLayer.addSublayer(loupePixelLayer)
+        root.addSublayer(loupeLayer)
+
+        hintContainer.backgroundColor = NSColor.black.withAlphaComponent(0.6).cgColor
+        hintContainer.cornerRadius = 8
+        hintContainer.isHidden = true
+        hintLayer.contentsScale = self.contentsScale
+        hintLayer.alignmentMode = .center
+        hintContainer.addSublayer(hintLayer)
+        root.addSublayer(hintContainer)
+
         applyGeometry()
     }
 
@@ -106,6 +151,41 @@ final class CaptureDimmingView: NSView {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         applyGeometry()
+        layoutHint()
+    }
+
+    private func layoutHint() {
+        performWithoutAnimation {
+            guard let hint else { hintContainer.isHidden = true; return }
+            let text = NSAttributedString(string: hint, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white])
+            let size = text.size()
+            let width = min(ceil(size.width) + 24, bounds.width - 24), height: CGFloat = 28
+            hintContainer.isHidden = false
+            hintContainer.frame = CGRect(x: ((bounds.width - width) / 2).rounded(), y: 96, width: width, height: height)
+            hintLayer.string = text
+            hintLayer.frame = CGRect(x: 0, y: (height - ceil(size.height)) / 2, width: width, height: ceil(size.height))
+        }
+    }
+
+    private func layoutLoupe() {
+        performWithoutAnimation {
+            guard let loupePoint, let snapshotImage, bounds.width > 0, bounds.height > 0 else { loupeLayer.isHidden = true; return }
+            let pixels = CGSize(width: snapshotImage.width, height: snapshotImage.height)
+            // The pixel under the pointer, in the middle.
+            let x = (loupePoint.x * pixels.width / bounds.width).rounded(.down) - (Self.loupePixels - 1) / 2
+            let y = (loupePoint.y * pixels.height / bounds.height).rounded(.down) - (Self.loupePixels - 1) / 2
+            loupeImageLayer.contentsRect = CGRect(x: x / pixels.width, y: y / pixels.height, width: Self.loupePixels / pixels.width, height: Self.loupePixels / pixels.height)
+            loupeLayer.frame = Self.loupeFrame(for: loupePoint, in: bounds)
+            loupeLayer.isHidden = false
+        }
+    }
+
+    /// Below and to the right of the pointer, on the other side near an edge.
+    static func loupeFrame(for point: CGPoint, in bounds: CGRect) -> CGRect {
+        let gap: CGFloat = 18, side = loupeSide
+        let x = point.x + gap + side <= bounds.maxX - 4 ? point.x + gap : point.x - gap - side
+        let y = point.y - gap - side >= bounds.minY + 4 ? point.y - gap - side : point.y + gap
+        return CGRect(x: x, y: y, width: side, height: side)
     }
 
     /// Converts between the flipped overlay coordinates (top-left origin) and this view's

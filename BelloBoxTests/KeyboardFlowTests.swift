@@ -561,6 +561,7 @@ final class KeyboardFlowTests: XCTestCase {
             model.handleEditKey(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
                 context: nil, characters: "x", charactersIgnoringModifiers: "x", isARepeat: false, keyCode: code)))
         }
+        model.letGoOfSelection()
         XCTAssertFalse(try press(51), "With nothing picked, Delete is not ours")
         XCTAssertFalse(model.selectAnnotation(atVisiblePoint: CGPoint(x: 90, y: 70), tolerance: 4), "An outline is not picked through its middle")
         XCTAssertTrue(model.selectAnnotation(atVisiblePoint: CGPoint(x: 41, y: 70), tolerance: 4))

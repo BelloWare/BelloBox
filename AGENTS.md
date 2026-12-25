@@ -429,6 +429,10 @@ BelloBox/
 │   │   └── SelectionMonitor.swift       # global mouse-up + hotkey monitors
 │   └── UI/
 │       ├── SelectionOverlayController.swift  # orchestrates monitor → toolbar → AI/QR popup; restarts monitors on grant
+│       │                                     #   (+Screenshots, +Recording; DEBUG fixtures in ReviewFixtures/)
+│       ├── CaptureOverlayController.swift    # capture overlay session; CaptureOverlayView = events, CaptureOverlaySurfaces = SwiftUI
+│       ├── PinnedScreenshots.swift           # screenshots kept in front of other windows
+│       ├── FileDragHandle.swift              # drags a file out; DraggedFiles lives until quit
 │       ├── FloatingPanel.swift               # non-activating NSPanel subclasses + placement
 │       ├── FloatingButtonView.swift          # floating toolbar (AI, screenshot, recording, QR, text tools)
 │       ├── ActionPopupView.swift             # the AI popup (SwiftUI)
@@ -436,7 +440,7 @@ BelloBox/
 │       ├── QRCodePopupView.swift             # the QR popup + view model (editable text, copy/save)
 │       ├── TextToolsPopupView.swift          # the text-tools popup + view model (inline token-model picker)
 │       ├── ScreenshotCaptureChooserView.swift
-│       ├── ScreenshotPopupView.swift          # annotation/OCR editor
+│       ├── ScreenshotPopupView.swift          # annotation/OCR editor (model in ScreenshotPopupViewModel.swift)
 │       ├── AnnotationCanvasView.swift
 │       ├── OCRPanelView.swift
 │       ├── OCRTextRegionsOverlayView.swift
@@ -529,6 +533,15 @@ BelloBox/
   anything. A drag, or presses in a row, are one undo step. Keys arrive through
   `CopyingPanel.onEditKey`, after every field and control. In the capture overlay only a press that
   misses every drawing moves the selection.
+  The style controls edit `currentStyle` through `restyle(_:_:)`: the picked drawing, the next one and
+  the remembered style (`AnnotationMemory`, one key, colours and sizes only) change together. What was
+  just drawn stays marked, so its grab points (`AnnotationResize`) and controls work at once. Sizes are
+  chosen in points and drawn in pixels (`pointScale`); never compare them across displays without it.
+  A step's number is its place among the steps, never stored. Letters pick tools (`AnnotationTool.letter`);
+  a new tool needs a free letter and digit, and the old digits stay where they are.
+- **Picking an area.** `CaptureDrag` holds the rules for Space, ⇧ and ⌥; Return picks `LastCaptureArea`
+  (a rectangle and a display, nothing else). `CaptureSnapping` pulls a corner onto a visible window edge; ⌘ turns it off. With nothing picked in the editor, the arrows move the area.
+  The magnifier shows the frozen snapshot, so it does not exist while recording is being set up.
 - **Number keys.** ⌘1–⌘9 pick a mode (`ToolChoiceBar(numberedShortcuts:)`) or an AI action
   (`ToolNumberShortcut`); ⌘R retries an answer or generates again. Name a new shortcut in the
   control's `help`, and check it is free in that window.
@@ -583,6 +596,11 @@ tests and reviews must point the provider at a loopback address.
   This policy covers PNG, OCR, QR, movie/GIF, diagnostics, and
   screenshot/recording/snippet discard confirmations. LLM OCR approval and GIF
   options remain inside the editor's own surface.
+- Exports: `ImageExportService.copyToPasteboard` returns at once; `PNGEncoding` encodes once off the main
+  thread and the clipboard asks for it (TIFF only on demand). Never build an `NSImage` or a TIFF for a copy.
+  Pass the document's scale so the file carries its resolution. Files are named by `ImageExportService.stamp`.
+- Trimming: `RecordingReviewViewModel.recordingURL` is never changed; `fileURL` is what is on show. A cut
+  beginning must be re-encoded (`RecordingTrimmer.preset`): passthrough keeps the hidden pictures in the file.
 - Annotations: `ScreenshotAnnotation.erasures` are per-annotation brush strokes
   in document pixels; `AnnotationRenderer` draws an erased annotation into a
   transparency layer clipped to `paintedRect(for:)` and punches the strokes out

@@ -11,6 +11,7 @@ struct AnnotationCanvasView: View {
     @State private var isMovingSelection = false
     @State private var isErasing = false
     @State private var isMovingAnnotation = false
+    @State private var isResizing = false
     /// The current press only ended a label; it does not draw.
     @State private var finishedLabel = false
     @State private var dragStart: CGPoint?
@@ -51,6 +52,7 @@ struct AnnotationCanvasView: View {
                 eraserFootprint(viewport: viewport)
                 selectedOutline(viewport: viewport)
                 draggableTextAnnotationLayer(viewport: viewport)
+                resizeHandles(viewport: viewport, geometry: geometry)
                 inlineTextEditor(viewport: viewport)
             }
             .contentShape(Rectangle())
@@ -66,7 +68,8 @@ struct AnnotationCanvasView: View {
 
     /// The in-progress shape uses the same style and renderer as its committed form.
     private var draftAnnotations: [ScreenshotAnnotation] {
-        guard let start = dragStart, let end = dragCurrent else { return [] }
+        guard let start = dragStart, var end = dragCurrent else { return [] }
+        if NSEvent.modifierFlags.contains(.shift) { end = constrained(end, from: start) }
         let rect = CGRect(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x), height: abs(end.y - start.y))
         let kind: AnnotationKind
         let style: AnnotationStyle
@@ -82,7 +85,10 @@ struct AnnotationCanvasView: View {
             style = viewModel.style
         case .highlight:
             kind = .highlight(rect)
-            style = .highlight
+            style = viewModel.highlightStyle
+        case .step:
+            kind = .step(end)
+            style = viewModel.style
         case .blur:
             kind = .blur(rect)
             style = viewModel.maskStyle
@@ -111,9 +117,50 @@ struct AnnotationCanvasView: View {
         }
     }
 
+    /// ⇧ keeps boxes square and lines level, upright or diagonal.
+    private func constrained(_ point: CGPoint, from start: CGPoint) -> CGPoint {
+        let size = viewModel.visibleImageSize
+        let result: CGPoint
+        switch viewModel.activeTool {
+        case .arrow: result = AnnotationResize.snapped(point, from: start)
+        case .rectangle, .highlight, .blur, .crop: result = AnnotationResize.squared(point, from: start)
+        default: return point
+        }
+        guard result.x < 0 || result.y < 0 || result.x > size.width || result.y > size.height else { return result }
+        // Shorten the whole step at the edge of the picture, so the shape stays exact.
+        let dx = result.x - start.x, dy = result.y - start.y
+        let fit = min(1, dx > 0 ? (size.width - start.x) / dx : dx < 0 ? start.x / -dx : 1,
+                      dy > 0 ? (size.height - start.y) / dy : dy < 0 ? start.y / -dy : 1)
+        return CGPoint(x: start.x + dx * fit, y: start.y + dy * fit)
+    }
+
+    @ViewBuilder
+    private func resizeHandles(viewport: ImageViewport, geometry: GeometryProxy) -> some View {
+        if !isMovingAnnotation, dragStart == nil {
+            ForEach(viewModel.visibleAnnotationHandles, id: \.handle) { item in
+                DrawingHandleView(handle: item.handle)
+                    .position(viewport.imagePointToViewPoint(item.point))
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { value in
+                            if !isResizing {
+                                isResizing = true
+                                viewModel.beginMovingSelectedAnnotation()
+                            }
+                            let point = viewport.viewPointToImagePoint(Self.localPoint(value.location, origin: geometry.frame(in: .global).origin))
+                            viewModel.resizeSelectedAnnotation(item.handle, toVisiblePoint: point, constrained: NSEvent.modifierFlags.contains(.shift))
+                        }
+                        .onEnded { _ in
+                            isResizing = false
+                            viewModel.endMovingSelectedAnnotation()
+                        })
+            }
+        }
+    }
+
     @ViewBuilder
     private func selectedOutline(viewport: ImageViewport) -> some View {
-        if let frame = viewModel.visibleSelectedAnnotationFrame {
+        // Grab points already mark a box or an arrow; the frame is for what has none.
+        if viewModel.visibleAnnotationHandles.isEmpty, let frame = viewModel.visibleSelectedAnnotationFrame {
             let rect = viewport.imageRectToViewRect(frame).insetBy(dx: -3, dy: -3)
             RoundedRectangle(cornerRadius: 4)
                 .strokeBorder(BoxTheme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
@@ -133,9 +180,9 @@ struct AnnotationCanvasView: View {
                     .fill(Color.clear)
                     .overlay(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(BoxTheme.accent.opacity(committedTextDragID == annotation.id ? 0.95 : 0.42), lineWidth: 1.5)
+                            .stroke(BoxTheme.accent.opacity(committedTextDragID == annotation.id ? 0.95 : viewModel.activeTool == .text ? 0.42 : 0), lineWidth: 1.5)
                     )
-                    .frame(width: max(viewFrame.width, 44), height: max(viewFrame.height, 30))
+                    .frame(width: max(viewFrame.width, 24) + 6, height: max(viewFrame.height, 18) + 4)
                     .contentShape(Rectangle())
                     .onTapGesture(count: viewModel.activeTool == .text ? 1 : 2) { viewModel.editTextAnnotation(id: annotation.id) }
                     .gesture(committedTextDragGesture(annotation: annotation, viewport: viewport))
@@ -157,11 +204,11 @@ struct AnnotationCanvasView: View {
             .onChanged { value in
                 if committedTextDragID != annotation.id {
                     committedTextDragID = annotation.id
-                    committedTextDragStartOrigin = annotation.frame.origin
+                    committedTextDragStartOrigin = annotation.origin
                     viewModel.selectAnnotation(id: annotation.id)
                     viewModel.beginMovingTextAnnotation(id: annotation.id)
                 }
-                let start = committedTextDragStartOrigin ?? annotation.frame.origin
+                let start = committedTextDragStartOrigin ?? annotation.origin
                 let delta = viewport.viewTranslationToImageTranslation(value.translation)
                 viewModel.moveTextAnnotation(
                     id: annotation.id,
@@ -234,6 +281,7 @@ struct AnnotationCanvasView: View {
                     return
                 }
                 if dragStart == nil {
+                    if viewModel.activeTool != .select { viewModel.letGoOfSelection() }
                     dragStart = viewport.viewPointToImagePoint(Self.localPoint(value.startLocation, origin: origin))
                     freehandPoints = [dragStart ?? point]
                 }
@@ -282,10 +330,11 @@ struct AnnotationCanvasView: View {
     }
 
     private func commit(start: CGPoint, end: CGPoint) {
-        if viewModel.activeTool == .text {
+        if viewModel.activeTool == .text || viewModel.activeTool == .step {
             viewModel.handleCanvasTap(visiblePoint: end)
             return
         }
+        let end = NSEvent.modifierFlags.contains(.shift) ? constrained(end, from: start) : end
         let rect = CGRect(
             x: min(start.x, end.x),
             y: min(start.y, end.y),
@@ -315,8 +364,9 @@ struct AnnotationCanvasView: View {
 
     private func previewRect(viewport: ImageViewport) -> CGRect? {
         guard let dragStart, let dragCurrent else { return nil }
+        let end = NSEvent.modifierFlags.contains(.shift) ? constrained(dragCurrent, from: dragStart) : dragCurrent
         let a = viewport.imagePointToViewPoint(dragStart)
-        let b = viewport.imagePointToViewPoint(dragCurrent)
+        let b = viewport.imagePointToViewPoint(end)
         return CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
     }
 
@@ -330,8 +380,8 @@ struct AnnotationCanvasView: View {
     private func inlineTextEditor(viewport: ImageViewport) -> some View {
         if let frame = viewModel.visibleTextFrameForEditingAnnotation() {
             let viewFrame = viewport.imageRectToViewRect(frame)
-            let fieldWidth = max(viewFrame.width, 120)
-            let fieldHeight = max(viewFrame.height, 30)
+            let fieldWidth = max(viewFrame.width, 30)
+            let fieldHeight = max(viewFrame.height, 12)
             ZStack(alignment: .topLeading) {
                 InlineAnnotationTextField(
                     text: Binding(
@@ -339,9 +389,18 @@ struct AnnotationCanvasView: View {
                         set: { viewModel.updateEditingText($0) }
                     ),
                     fontSize: viewModel.style.fontSize * viewport.fittedImageRect.width / max(viewport.imageSize.width, 1),
+                    color: viewModel.style.labelPlate ? AnnotationRenderer.contrast(to: viewModel.style.strokeColor) : viewModel.style.strokeColor.nsColor,
                     onCommit: { viewModel.endTextEditing() }
                 )
                 .frame(width: fieldWidth, height: fieldHeight)
+                .background {
+                    let plate = AnnotationRenderer.platePadding(viewModel.style), scale = viewport.scale
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(viewModel.style.labelPlate ? Color(nsColor: viewModel.style.strokeColor.nsColor) : .clear)
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(BoxTheme.accent, lineWidth: 1))
+                        .padding(EdgeInsets(top: -max(2, plate.height * scale), leading: -max(4, plate.width * scale),
+                                            bottom: -max(2, plate.height * scale), trailing: -4))
+                }
 
                 Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
                     .font(.system(size: 11, weight: .bold))
@@ -350,7 +409,7 @@ struct AnnotationCanvasView: View {
                     .background(Circle().fill(BoxTheme.accentFill))
                     .overlay(Circle().strokeBorder(.white.opacity(0.45), lineWidth: 1))
                     .shadow(color: .black.opacity(0.28), radius: 5, y: 2)
-                    .offset(x: -10, y: -10)
+                    .offset(x: -26, y: -20)
                     .contentShape(Circle())
                     .gesture(editingTextDragGesture(frame: frame, viewport: viewport))
             }
@@ -512,17 +571,23 @@ struct SelectionMoveGestureHandler {
 private struct InlineAnnotationTextField: NSViewRepresentable {
     @Binding var text: String
     var fontSize: CGFloat
+    var color: NSColor
     var onCommit: () -> Void
 
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField(string: text)
         field.delegate = context.coordinator
-        field.isBordered = true
-        field.isBezeled = true
-        field.drawsBackground = true
-        field.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.92)
+        // The label is typed where and how it will be painted: same font, colour and wrapping.
+        field.cell = LabelFieldCell(textCell: text)
+        field.isEditable = true
+        field.isSelectable = true
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = false
         field.font = .systemFont(ofSize: max(1, fontSize), weight: .semibold)
-        field.focusRingType = .exterior
+        field.textColor = color
+        field.focusRingType = .none
+        field.setAccessibilityLabel("Label text")
         DispatchQueue.main.async {
             field.window?.makeFirstResponder(field)
             field.currentEditor()?.selectAll(nil)
@@ -531,7 +596,12 @@ private struct InlineAnnotationTextField: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSTextField, context: Context) {
-        nsView.font = .systemFont(ofSize: max(1, fontSize), weight: .semibold)
+        let font = NSFont.systemFont(ofSize: max(1, fontSize), weight: .semibold)
+        if nsView.font != font { nsView.font = font }
+        if nsView.textColor != color {
+            nsView.textColor = color
+            (nsView.currentEditor() as? NSTextView)?.insertionPointColor = color
+        }
         if nsView.stringValue != text {
             nsView.stringValue = text
         }
@@ -563,9 +633,60 @@ private struct InlineAnnotationTextField: NSViewRepresentable {
             // Return and Escape both leave the label with its words; ⌘Z takes it away.
             guard commandSelector == #selector(NSResponder.insertNewline(_:))
                 || commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+            // ⇧Return starts a new line, as ⌥Return does by itself.
+            if commandSelector == #selector(NSResponder.insertNewline(_:)), NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+                textView.insertNewlineIgnoringFieldEditor(nil)
+                return true
+            }
             text = control.stringValue
             onCommit()
             return true
+        }
+    }
+}
+
+/// Wraps like the finished label and starts at the very edge, so the words don't jump when
+/// typing ends.
+private final class LabelFieldCell: NSTextFieldCell {
+    override init(textCell string: String) {
+        super.init(textCell: string)
+        wraps = true
+        isScrollable = false
+        usesSingleLineMode = false
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// AppKit insets the text of a field by two points on each side.
+    override func drawingRect(forBounds rect: NSRect) -> NSRect { rect.insetBy(dx: -2, dy: 0) }
+
+    override func setUpFieldEditorAttributes(_ editor: NSText) -> NSText {
+        let editor = super.setUpFieldEditorAttributes(editor)
+        (editor as? NSTextView)?.insertionPointColor = textColor ?? .labelColor
+        return editor
+    }
+}
+
+private struct DrawingHandleView: View {
+    var handle: AnnotationHandle
+
+    var body: some View {
+        Circle()
+            .fill(Color.white)
+            .overlay(Circle().strokeBorder(BoxTheme.accent, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 0.5)
+            .frame(width: 9, height: 9)
+            .frame(width: 20, height: 20)
+            .contentShape(Rectangle())
+            .onHover { inside in (inside ? cursor : NSCursor.arrow).set() }
+            .accessibilityHidden(true)
+    }
+
+    private var cursor: NSCursor {
+        switch handle {
+        case .start, .end: return .crosshair
+        case let .edge(edge) where edge.isCorner: return .crosshair
+        case let .edge(edge): return edge.movesLeftEdge || edge.movesRightEdge ? .resizeLeftRight : .resizeUpDown
         }
     }
 }

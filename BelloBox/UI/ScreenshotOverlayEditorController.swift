@@ -132,7 +132,7 @@ private struct ScreenshotOverlayDimView: View {
 private struct ScreenshotOverlayEditorView: View {
     private static let toolbarHeight: CGFloat = 44
     private static let toolbarMinimumWidth: CGFloat = 700
-    private static let toolbarMaximumWidth: CGFloat = 980
+    private static let toolbarMaximumWidth: CGFloat = AnnotationToolbarView.overlayToolbarWidth
     private static let gap: CGFloat = 10
     private static let inset: CGFloat = 12
 
@@ -164,7 +164,7 @@ private struct ScreenshotOverlayEditorView: View {
                     .overlay(Rectangle().strokeBorder(BoxTheme.accent, lineWidth: 2))
                     .position(x: selected.midX, y: selected.midY)
 
-                editorToolbar
+                editorToolbar(narrow: toolbar.width < 1000)
                     .frame(width: toolbar.width, height: toolbar.height)
                     .position(x: toolbar.midX, y: toolbar.midY)
                     .gesture(toolbarDragGesture(current: toolbar, bounds: bounds))
@@ -191,7 +191,7 @@ private struct ScreenshotOverlayEditorView: View {
         }
     }
 
-    private var editorToolbar: some View {
+    private func editorToolbar(narrow: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "camera.viewfinder")
                 .font(.system(size: 13, weight: .bold))
@@ -199,7 +199,7 @@ private struct ScreenshotOverlayEditorView: View {
                 .frame(width: 28, height: 28)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BoxTheme.accentFill))
 
-            AnnotationToolbarView(viewModel: viewModel, showExportActions: true, onClose: viewModel.requestClose)
+            AnnotationToolbarView(viewModel: viewModel, showExportActions: true, narrow: narrow, onClose: viewModel.requestClose)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

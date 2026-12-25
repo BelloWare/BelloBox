@@ -9,6 +9,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
     case rectangle
     case highlight
     case text
+    case step
     case crop
     case blur
     case eraser
@@ -23,6 +24,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         case .rectangle: return "Rectangle"
         case .highlight: return "Highlight"
         case .text: return "Text"
+        case .step: return "Step"
         case .crop: return "Crop"
         case .blur: return "Mask"
         case .eraser: return "Eraser"
@@ -37,9 +39,42 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
         case .rectangle: return "rectangle"
         case .highlight: return "highlighter"
         case .text: return "textformat"
+        case .step: return "1.circle"
         case .crop: return "crop"
         case .blur: return "checkerboard.rectangle"
         case .eraser: return "eraser"
+        }
+    }
+
+    /// ⌥⌘ plus this digit. Step came later and took the free one, so the others kept theirs.
+    var digit: Character {
+        switch self {
+        case .select: return "1"
+        case .pen: return "2"
+        case .arrow: return "3"
+        case .rectangle: return "4"
+        case .highlight: return "5"
+        case .text: return "6"
+        case .crop: return "7"
+        case .blur: return "8"
+        case .eraser: return "9"
+        case .step: return "0"
+        }
+    }
+
+    /// The plain letter that picks the tool while nothing is being typed.
+    var letter: Character {
+        switch self {
+        case .select: return "v"
+        case .pen: return "p"
+        case .arrow: return "a"
+        case .rectangle: return "r"
+        case .highlight: return "h"
+        case .text: return "t"
+        case .step: return "n"
+        case .crop: return "c"
+        case .blur: return "m"
+        case .eraser: return "e"
         }
     }
 }
@@ -88,6 +123,22 @@ enum AnnotationKind: Equatable {
     case highlight(CGRect)
     case text(String, origin: CGPoint, maxWidth: CGFloat)
     case blur(CGRect)
+    /// A numbered circle. The number is its place among the steps, so taking one away
+    /// never leaves a gap.
+    case step(CGPoint)
+
+    /// The tool that draws this, whose style controls also change it afterwards.
+    var tool: AnnotationTool {
+        switch self {
+        case .freehand: return .pen
+        case .arrow: return .arrow
+        case .rectangle: return .rectangle
+        case .highlight: return .highlight
+        case .text: return .text
+        case .blur: return .blur
+        case .step: return .step
+        }
+    }
 
     var bounds: CGRect {
         switch self {
@@ -107,6 +158,8 @@ enum AnnotationKind: Equatable {
             return rect
         case let .text(_, origin, maxWidth):
             return CGRect(x: origin.x, y: origin.y, width: maxWidth, height: 48)
+        case let .step(center):
+            return CGRect(origin: center, size: .zero)
         }
     }
 
@@ -124,6 +177,8 @@ enum AnnotationKind: Equatable {
             return .text(text, origin: CGPoint(x: origin.x + dx, y: origin.y + dy), maxWidth: maxWidth)
         case let .blur(rect):
             return .blur(rect.offsetBy(dx: dx, dy: dy))
+        case let .step(center):
+            return .step(CGPoint(x: center.x + dx, y: center.y + dy))
         }
     }
 }
@@ -154,6 +209,28 @@ enum MaskPattern: String, CaseIterable, Identifiable, Equatable, Codable {
     }
 }
 
+/// What the rectangle tool draws.
+enum AnnotationShape: String, CaseIterable, Identifiable, Codable {
+    case box
+    case filled
+    case ellipse
+
+    var id: String { rawValue }
+    var label: String { self == .box ? "Rectangle" : self == .filled ? "Filled Rectangle" : "Ellipse" }
+    var symbol: String { self == .box ? "rectangle" : self == .filled ? "rectangle.fill" : "oval" }
+}
+
+/// Where an arrow has its heads.
+enum ArrowEnds: String, CaseIterable, Identifiable, Codable {
+    case end
+    case both
+    case none
+
+    var id: String { rawValue }
+    var label: String { self == .end ? "Arrow" : self == .both ? "Double Arrow" : "Line" }
+    var symbol: String { self == .end ? "arrow.right" : self == .both ? "arrow.left.and.right" : "minus" }
+}
+
 struct AnnotationStyle: Equatable {
     var strokeColor: CodableColor
     var fillColor: CodableColor?
@@ -162,6 +239,10 @@ struct AnnotationStyle: Equatable {
     var fontSize: CGFloat
     /// Pattern over a mask's fill; ignored by every other annotation kind.
     var maskPattern: MaskPattern = .stripes
+    var shape: AnnotationShape = .box
+    var arrowEnds: ArrowEnds = .end
+    /// The label's words sit on a plate in its colour, readable over a busy picture.
+    var labelPlate = false
 
     static let `default` = AnnotationStyle(
         strokeColor: CodableColor(red: 0.95, green: 0.42, blue: 0.08, alpha: 1),
@@ -171,13 +252,32 @@ struct AnnotationStyle: Equatable {
         fontSize: 18
     )
 
-    static let highlight = AnnotationStyle(
-        strokeColor: CodableColor(red: 1.0, green: 0.78, blue: 0.12, alpha: 1),
-        fillColor: CodableColor(red: 1.0, green: 0.85, blue: 0.12, alpha: 0.32),
-        lineWidth: 0,
-        opacity: 0.45,
-        fontSize: 18
-    )
+    static let highlightColor = CodableColor(red: 1.0, green: 0.85, blue: 0.12, alpha: 1)
+    static let highlight = highlight(highlightColor)
+
+    static func highlight(_ color: CodableColor) -> AnnotationStyle {
+        var opaque = color
+        opaque.alpha = 1
+        return AnnotationStyle(strokeColor: opaque, fillColor: opaque, lineWidth: 0, opacity: 0.4, fontSize: 18)
+    }
+
+    /// Colours one click away for lines, shapes, labels and steps.
+    static let strokePresets: [(name: String, color: CodableColor)] = [
+        ("Orange", AnnotationStyle.default.strokeColor),
+        ("Red", CodableColor(red: 0.90, green: 0.16, blue: 0.18, alpha: 1)),
+        ("Yellow", CodableColor(red: 1.0, green: 0.80, blue: 0.10, alpha: 1)),
+        ("Green", CodableColor(red: 0.13, green: 0.65, blue: 0.32, alpha: 1)),
+        ("Blue", CodableColor(red: 0.12, green: 0.46, blue: 0.95, alpha: 1)),
+        ("Black", CodableColor(red: 0.07, green: 0.07, blue: 0.07, alpha: 1)),
+        ("White", CodableColor(red: 1, green: 1, blue: 1, alpha: 1)),
+    ]
+
+    static let highlightPresets: [(name: String, color: CodableColor)] = [
+        ("Yellow", highlightColor),
+        ("Green", CodableColor(red: 0.35, green: 0.90, blue: 0.40, alpha: 1)),
+        ("Pink", CodableColor(red: 1.0, green: 0.45, blue: 0.70, alpha: 1)),
+        ("Blue", CodableColor(red: 0.35, green: 0.70, blue: 1.0, alpha: 1)),
+    ]
 
     /// Solid, fully opaque fill shared by the editor preview and the exported redaction.
     static let redactionFillColor = CodableColor(red: 0.16, green: 0.16, blue: 0.16, alpha: 1)
@@ -260,21 +360,30 @@ enum AnnotationGeometry {
             }
             return false
         case let .arrow(start, end):
-            let head = max(10, lineWidth * 3)
+            let head = AnnotationRenderer.arrowHeadLength(lineWidth) / 2
             return distance(fromSegment: start, end, toSegment: a, b) <= radius + lineWidth / 2
-                || distance(from: end, toSegment: a, b) <= radius + head
+                || annotation.style.arrowEnds != .none && distance(from: end, toSegment: a, b) <= radius + head
+                || annotation.style.arrowEnds == .both && distance(from: start, toSegment: a, b) <= radius + head
         case let .rectangle(rect):
             // The stroke straddles the edge, so a filled rectangle is hit within lineWidth/2 outside it too.
-            if annotation.style.fillColor != nil { return distance(fromSegment: a, b, toRect: rect) <= radius + lineWidth / 2 }
+            if annotation.style.fillColor != nil || annotation.style.shape == .filled { return distance(fromSegment: a, b, toRect: rect) <= radius + lineWidth / 2 }
             let rect = rect.standardized
-            let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+            var corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
                            CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)]
-            for index in 0..<4 where distance(fromSegment: corners[index], corners[(index + 1) % 4], toSegment: a, b) <= radius + lineWidth / 2 {
+            if annotation.style.shape == .ellipse {
+                corners = (0..<48).map { step in
+                    let angle = CGFloat(step) / 48 * 2 * .pi
+                    return CGPoint(x: rect.midX + rect.width / 2 * cos(angle), y: rect.midY + rect.height / 2 * sin(angle))
+                }
+            }
+            for index in corners.indices where distance(fromSegment: corners[index], corners[(index + 1) % corners.count], toSegment: a, b) <= radius + lineWidth / 2 {
                 return true
             }
             return false
         case let .highlight(rect), let .blur(rect):
             return distance(fromSegment: a, b, toRect: rect) <= radius
+        case let .step(center):
+            return distance(from: center, toSegment: a, b) <= radius + AnnotationRenderer.stepRadius(annotation.style)
         case .text:
             return distance(fromSegment: a, b, toRect: AnnotationRenderer.paintedRect(for: annotation)) <= radius
         }

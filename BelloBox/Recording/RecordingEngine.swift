@@ -830,12 +830,11 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     private static func defaultOutputURL() -> URL {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let name = "Bello Box Recording \(formatter.string(from: Date()))-\(UUID().uuidString.prefix(8)).mov"
-        return FileManager.default.temporaryDirectory
-            .appendingPathComponent("BelloBoxRecordings", isDirectory: true)
-            .appendingPathComponent(name)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("BelloBoxRecordings", isDirectory: true)
+        let name = "Recording \(ImageExportService.stamp(Date()))"
+        let url = folder.appendingPathComponent("\(name).mov")
+        // Two recordings in one second would otherwise replace each other.
+        return FileManager.default.fileExists(atPath: url.path) ? folder.appendingPathComponent("\(name) \(UUID().uuidString.prefix(4)).mov") : url
     }
 
     private func removeOutputFiles() {
