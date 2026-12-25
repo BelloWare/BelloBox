@@ -80,6 +80,7 @@ enum GeneratorKind: String, CaseIterable {
         case .random: return "Random"
         case .lorem: return "Text"
         case .records: return "Records"
+        case .timestamps: return "Times"
         default: return rawValue
         }
     }

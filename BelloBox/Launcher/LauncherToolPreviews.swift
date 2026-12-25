@@ -61,7 +61,8 @@ struct LauncherWorkbenchPreviewView: View {
         case .convert: return model.result?.table.map { "\($0.totalRows) rows · \($0.columns.count) columns" }
         case .snippets: return model.customFields.isEmpty ? "No {{fields}} to fill" : "\(model.customFields.count) field\(model.customFields.count == 1 ? "" : "s") to fill"
         case .http: return "Nothing is sent until you choose Send"
-        case .generate: return "The selection is not needed"
+        // Eight kinds leave no room beside the title.
+        case .generate: return nil
         default: return nil
         }
     }
@@ -511,7 +512,11 @@ struct LauncherDiffOutput: View {
             if row.kind == .removed, mode == .words { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             let prefix = mode == .words ? "" : (row.kind == .added ? "+ " : row.kind == .removed ? "− " : "  ")
             let separator = mode == .words ? (index == comparison.rows.count - 1 ? "" : " ") : "\n"
-            output.append(NSAttributedString(string: prefix + row.text, attributes: attributes))
+            let line = NSMutableAttributedString(string: prefix + row.text, attributes: attributes)
+            for range in row.highlights where color != nil {
+                line.addAttribute(.backgroundColor, value: (row.kind == .added ? NSColor.systemGreen : .systemRed).withAlphaComponent(0.42), range: NSRange(location: range.location + prefix.utf16.count, length: range.length))
+            }
+            output.append(line)
             output.append(NSAttributedString(string: separator, attributes: [.font: font]))
         }
         return output

@@ -16,6 +16,7 @@ struct WorkbenchResult {
     var warning = false
     /// Something about the input the result depends on, shown above it.
     var notice: String?
+    var signature: JWTSignature.Outcome?
 }
 
 @MainActor
@@ -222,15 +223,22 @@ final class UtilityWorkbenchModel: ObservableObject {
         return !input.isEmpty && !input.utf8.elementsEqual(startingInput.utf8)
     }
 
-    /// A closed tool shown again. The HMAC key is never kept.
+    /// A closed tool shown again. The key of an HMAC or a token is never kept.
     func prepareToKeep() {
-        if command.additionalTool == .hmac { secondInput = ""; task?.cancel(); busy = false }
+        if command.additionalTool == .hmac || command == .jwt { secondInput = ""; task?.cancel(); busy = false }
         message = nil
     }
     func copyOutput() {
         guard !output.isEmpty, !busy, error == nil else { return }
         NSPasteboard.general.clearContents()
         message = NSPasteboard.general.setString(output, forType: .string) ? "Copied." : "Could not copy."
+    }
+    /// The preview as it looks, for mail, notes and documents.
+    func copyFormatted() {
+        guard command == .markdown, !output.isEmpty, !busy, error == nil else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("<meta charset=\"utf-8\">" + output, forType: .html)
+        message = NSPasteboard.general.setString(input, forType: .string) ? "Copied with its formatting. Plain-text apps get the Markdown." : "Could not copy."
     }
     func pasteInput(second: Bool = false) {
         guard let text = NSPasteboard.general.string(forType: .string) else { message = "The clipboard has no text."; return }
@@ -310,8 +318,10 @@ final class UtilityWorkbenchModel: ObservableObject {
                 let result = try TextComparison.compare(input, second, mode: mode, ignoreWhitespace: ignore)
                 return WorkbenchResult(text: result.text, status: "\(result.added) added · \(result.removed) removed", comparison: result)
             case .jwt:
-                let token = try JWTInspector.read(input)
-                return WorkbenchResult(text: token.text, status: (token.expiry ?? "No expiry set") + " · signature not verified", warning: token.isExpired)
+                let token = try JWTInspector.read(input, key: second)
+                var verdict = "signature not verified", isWrong = false
+                if case .valid? = token.signature { verdict = "signature valid" } else if case .mismatch? = token.signature { verdict = "signature does not match"; isWrong = true }
+                return WorkbenchResult(text: token.text, status: (token.expiry ?? "No expiry set") + " · " + verdict, warning: token.isExpired || isWrong, signature: token.signature)
             case .regex:
                 guard !pattern.isEmpty else { return WorkbenchResult(text: "", status: "Enter a regular expression to see live matches.") }
                 let match = try RegexTester.inspect(text: input, pattern: pattern, replacement: replacement, caseInsensitive: insensitive, multiline: multiline)

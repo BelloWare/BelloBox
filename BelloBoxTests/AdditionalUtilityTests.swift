@@ -74,6 +74,19 @@ final class AdditionalUtilityTests: XCTestCase {
         XCTAssertTrue(result.text.contains("&lt;img src=x&gt;"))
         XCTAssertNotNil(result.visual)
     }
+    func testMarkdownKeepsListsTablesTasksAndNesting() throws {
+        let result = try run(.markdown, "---\ntitle: Post\n---\n1. one\n   - inner **b**\n2. two\n\n- [x] done\n- [ ] open\n\n| A | B |\n|---|--:|\n| 1 | 2 |\n|   | ~~4~~ |\n\n---\n<div>raw</div>\n\n[docs](docs/a.md) ![pic](javascript:evil)")
+        for part in ["<ol>\n<li>one\n<ul>\n<li>inner <strong>b</strong></li>\n</ul></li>\n<li>two</li>\n</ol>", "disabled checked> done", "disabled> open", "<th style=\"text-align: right\">B</th>",
+                     "<tr><td></td><td style=\"text-align: right\"><del>4</del></td></tr>", "<hr>\n&lt;div&gt;raw&lt;/div&gt;", "<a href=\"docs/a.md\"", "pic"] { XCTAssertTrue(result.text.contains(part), part + "\n" + result.text) }
+        XCTAssertFalse(result.text.contains("Post"), "The page's header is not part of it")
+        XCTAssertFalse(result.text.contains("javascript"))
+        guard case .markdown(let blocks)? = result.visual else { return XCTFail("Missing visual") }
+        XCTAssertEqual(blocks.compactMap(\.marker), ["1.", "•", "2.", "☑", "☐"])
+        XCTAssertEqual(blocks.map(\.depth).prefix(3), [1, 2, 1])
+        guard case .table(_, let rows)? = blocks.first(where: { if case .table = $0.kind { return true }; return false })?.kind else { return XCTFail("Missing table") }
+        XCTAssertEqual(rows.map { $0.map { String($0.characters) } }, [["A", "B"], ["1", "2"], ["", "4"]])
+        XCTAssertTrue(blocks.contains { String($0.text.characters) == "<div>raw</div>" })
+    }
     func testMarkdownTreatsCRLFAsOneBreakIncludingFencedCode() throws {
         let lf = "# Heading\n\n```swift\nlet a = 1\nlet b = 2\n```"
         XCTAssertEqual(try run(.markdown, lf).text, try run(.markdown, lf.replacingOccurrences(of: "\n", with: "\r\n")).text)

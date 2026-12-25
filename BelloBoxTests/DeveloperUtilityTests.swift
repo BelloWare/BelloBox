@@ -157,6 +157,15 @@ final class DeveloperUtilityTests: XCTestCase {
         XCTAssertFalse(try DeveloperTime.summary("2026-11-02 01:30:00", unit: .automatic, zone: zone).contains("twice"))
         XCTAssertTrue(try DeveloperTime.summary("2027-01-01T00:00:00Z", unit: .automatic, zone: TimeZone(secondsFromGMT: 0)!).contains("2026-W53-5 · day 1 of 365"))
     }
+    func testAChangedLineShowsWhatChangedInsideIt() throws {
+        func marks(_ a: String, _ b: String) throws -> [[String]] {
+            try TextComparison.compare(a, b, mode: .lines, ignoreWhitespace: false).rows.filter { $0.kind != .same }.map { row in row.highlights.map { (row.text as NSString).substring(with: $0) } }
+        }
+        XCTAssertEqual(try marks("a\n  let total = price * 2 // 👩🏽‍💻\nb", "a\n  let total = cost * 3 // 👩🏽‍💻\nb"), [["price", "2"], ["cost", "3"]])
+        XCTAssertEqual(try marks("host: 10.0.0.1", "host: 10.0.0.12"), [["1"], ["12"]])
+        XCTAssertEqual(try marks("one two three", "something else entirely"), [[], []], "Unrelated lines are simply replaced")
+        XCTAssertEqual(try marks("a\nb", "a\nb\nc"), [[]])
+    }
     func testCronLinesFromOtherPlaces() throws {
         for (text, expected, note) in [("*/5 * * * * /usr/bin/backup.sh --all", "*/5 * * * *", "Runs: /usr/bin/backup.sh --all"), ("0 0 12 * * ?", "0 12 * * *", "Quartz"),
                                        ("0 15 10 ? * 2-6", "15 10 * * 1-5", "Quartz"), ("cron(0 18 ? * MON-FRI *)", "0 18 * * MON-FRI", "AWS"), ("0 */5 * * * *", "*/5 * * * *", "seconds")] {

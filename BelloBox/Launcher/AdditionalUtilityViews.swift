@@ -6,6 +6,8 @@ import SwiftUI
 struct AdditionalUtilityEditor: View {
     @ObservedObject var model: UtilityWorkbenchModel
     let compact: Bool
+    /// The editor takes the height that is left (wide windows).
+    var fillsHeight = false
     var onEscape: () -> Void
     private var kind: AdditionalUtilityKind { model.command.additionalTool! }
     private func option(_ id: String) -> Binding<String> {
@@ -147,7 +149,7 @@ struct AdditionalUtilityEditor: View {
         LiteralTextEditor(text: text, label: label, monospaced: true, focusesWhenAttached: !compact && !secondary, fontSize: compact ? 11 : 13,
                           // A stray tab would silently change what gets signed.
                           tabMovesFocus: kind == .hmac)
-            .frame(height: compact ? 46 : fullEditorHeight).padding(compact ? 4 : 8)
+            .frame(minHeight: compact ? 46 : fullEditorHeight, maxHeight: compact ? 46 : fillsHeight ? .infinity : fullEditorHeight).padding(compact ? 4 : 8)
             .toolSurface(.input, cornerRadius: compact ? 7 : 10)
     }
     private var fullEditorHeight: CGFloat {
@@ -292,17 +294,50 @@ struct AdditionalUtilityVisualView: View {
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .toolSurface(.input, cornerRadius: 10)
     }
-    private func inline(_ text: String) -> Text {
-        Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
-    }
     @ViewBuilder private func markdownBlock(_ block: MarkdownBlock) -> some View {
-        switch block.kind {
-        case .heading(let level): inline(block.text).font(.system(size: CGFloat((compact ? 22 : 28) - (level - 1) * 2), weight: .semibold))
-        case .paragraph: inline(block.text).font(.system(size: compact ? 12 : 14)).textSelection(.enabled)
-        case .bullet: HStack(alignment: .top, spacing: 8) { Text("•").foregroundStyle(BoxTheme.accent); inline(block.text) }.font(.system(size: compact ? 12 : 14))
-        case .quote: HStack { Rectangle().fill(BoxTheme.accent).frame(width: 3); inline(block.text).foregroundStyle(BoxTheme.secondaryText) }.fixedSize(horizontal: false, vertical: true)
-        case .code: Text(block.text).font(.system(size: compact ? 11 : 12, design: .monospaced)).textSelection(.enabled).padding(8).frame(maxWidth: .infinity, alignment: .leading).toolSurface(.card, cornerRadius: 6)
-        case .rule: Divider()
+        let size: CGFloat = compact ? 12 : 14
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if block.depth > 0 {
+                Text(block.marker ?? "").foregroundStyle(block.marker == "•" ? BoxTheme.accent : BoxTheme.secondaryText)
+                    .monospacedDigit().frame(width: 24, alignment: .trailing)
+            }
+            switch block.kind {
+            case .heading(let level): Text(block.text).font(.system(size: max(size, CGFloat((compact ? 22 : 28) - (level - 1) * 4)), weight: .semibold)).accessibilityAddTraits(.isHeader)
+            case .paragraph: Text(block.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            case .code: Text(block.text).font(.system(size: size - 1.5, design: .monospaced)).textSelection(.enabled).padding(8).frame(maxWidth: .infinity, alignment: .leading).toolSurface(.card, cornerRadius: 6)
+            case .rule: Divider()
+            case .table(let columns, let rows): markdownTable(columns, rows)
+            }
         }
+        .font(.system(size: size))
+        .foregroundStyle(block.quotes > 0 ? BoxTheme.secondaryText : BoxTheme.primaryText)
+        .padding(.leading, CGFloat(max(0, block.depth - 1)) * 22)
+        .padding(.leading, CGFloat(block.quotes) * 13)
+        .overlay(alignment: .leading) {
+            HStack(spacing: 10) { ForEach(0..<block.quotes, id: \.self) { _ in Capsule().fill(BoxTheme.separator).frame(width: 3) } }
+        }
+    }
+    private func markdownTable(_ columns: [PresentationIntent.TableColumn.Alignment], _ rows: [[AttributedString]]) -> some View {
+        ScrollView(.horizontal) {
+            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { row, cells in
+                    GridRow {
+                        ForEach(columns.indices, id: \.self) { column in
+                            Text(cells.indices.contains(column) ? cells[column] : AttributedString()).fontWeight(row == 0 ? .semibold : .regular)
+                                .textSelection(.enabled).padding(.horizontal, 10).padding(.vertical, 6)
+                                .gridColumnAlignment(columns[column] == .right ? .trailing : columns[column] == .center ? .center : .leading)
+                        }
+                    }
+                    if row < rows.count - 1 { Divider() }
+                }
+            }.toolSurface(.card, cornerRadius: 6)
+        }.scrollBounceBehaviorIfAvailable()
+    }
+}
+
+private extension View {
+    /// A table that fits does not move under the pointer.
+    @ViewBuilder func scrollBounceBehaviorIfAvailable() -> some View {
+        if #available(macOS 13.3, *) { scrollBounceBehavior(.basedOnSize, axes: .horizontal) } else { self }
     }
 }

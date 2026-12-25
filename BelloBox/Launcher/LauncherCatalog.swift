@@ -57,7 +57,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         case .convert: return "Convert structured data and preview rows as a table"
         case .snippets: return "Save reusable text with fields you fill in"
         case .http: return "Import a cURL command, edit the request, then send"
-        case .generate: return "UUIDs, random strings, timestamps, and sample records"
+        case .generate: return "UUIDs, ULIDs, passwords, sample text, and records"
         case .transcribe: return "Turn microphone speech into text and replay the audio"
         case .ai: return "Rewrite, explain, summarize, or ask about text"
         case .screenshot: return "Capture an area, window, or screen and annotate"
