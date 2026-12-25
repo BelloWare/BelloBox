@@ -15,8 +15,8 @@ palette is closed; recent commands remember tool names only.
 Type what you want done, not only a tool's name: **base64**, **md5**, **snake case**
 or **sort lines** work on the selected text, and **base64 hello** on the text you
 type. **uuid 5**, **password 24**, **lorem** or **now** make a new value, and **0xff**
-or **255 in hex** convert a number. **Return** copies the result and **⌘Return**
-replaces the selection. A misspelled name still finds its tool, and pasting a
+or **255 in hex** convert a number. **Return** copies the result. **⌘Return**
+replaces the selection, or inserts the result at the cursor when nothing is selected. A misspelled name still finds its tool, and pasting a
 document into the empty search uses it as the input.
 
 Tool suggestions learn from what you open for similar text. Repeated choices
@@ -127,7 +127,7 @@ can use copy followed by **Use Clipboard**.
 | Tool | What it does |
 | --- | --- |
 | JSON Tools | Pretty-print, minify, validate, sort keys, and retain key order and large numbers exactly. Comments, trailing commas, single quotes and Python values are corrected, and the tool says what it changed. |
-| Compare Text & JSON | Line, word, or JSON-field differences, with the changed words marked inside a line; pin text for comparison with a later selection. |
+| Compare Text & JSON | Line, word, or JSON-field differences, with line numbers and the changed words marked inside a line, for texts up to 60,000 lines; hide what is equal, copy the difference as a patch, or pin text for comparison with a later selection. |
 | Inspect JWT | Decode headers and claims and explain expiry dates. Type a secret or paste a public key (PEM, certificate, JWK or JWK set) to check HS, RS, PS, ES and EdDSA signatures on the Mac; without a key the signature is **not** verified. The key is never saved. Encrypted JWE is not supported. |
 | Regex Tester | Live ICU matches, capture groups, highlighting, extraction, and replacement. |
 | URL & Query Editor | Edit scheme, host, port, path, fragment, and repeated query parameters without dropping flag parameters. |
@@ -145,11 +145,11 @@ can use copy followed by **Use Clipboard**.
 | Contrast Checker | Text/background sample and unrounded WCAG AA/AAA thresholds for normal and large text. |
 | CSS Gradient Builder | Two colors, angle, a live gradient, and copyable CSS. |
 | Markdown Preview | GitHub-style Markdown offline: nested, numbered and task lists, tables, quotes, code, strikethrough, and links; copy it formatted or as safe HTML. Raw HTML is escaped and images are not fetched. |
-| JSON Pointer | RFC 6901 paths, escaped keys, URI fragments, and exact numeric values. |
+| JSON Path | Find values with JSONPath (`$.users[?(@.active)].name`), a jq path (`.users[].name`), or a pointer (`/users/0/name`): wildcards, slices, filters, and any depth. A path that finds nothing says where it stopped. |
 | Flatten & Unflatten JSON | Reversible typed path entries that retain arrays, empty containers, and scalar types. |
 | JSON to Code | Infer TypeScript, Swift, Kotlin, Go, Python, or Rust types from all samples, named after their fields, including missing/null fields and mixed values. |
 | SQL INSERT Builder | JSON records to PostgreSQL or SQLite text; quoted identifiers/literals and missing fields as NULL. Never executes SQL. |
-| XML to JSON | Ordered element/attribute/children trees preserve mixed content and repeated children. DTDs/entities are rejected. |
+| XML to JSON | The object you would write by hand: repeated elements become lists, attributes get an `@`. An ordered tree keeps mixed content exactly. DTDs/entities are rejected. |
 | Unicode Inspector | Code-point names, UTF-8/UTF-16 bytes, grapheme counts, and NFC/NFD/NFKC/NFKD normalization. |
 | String Literal Escaper | JSON quote/unquote, Swift string literals, and POSIX shell arguments. Never executes generated text. |
 | Extract Links & Emails | Local detection, original text, and optional duplicate removal. |
@@ -170,8 +170,8 @@ values, typed JSON paths accept 20,000 values (8 KB per path), Unicode inspectio
 accepts 4,000 code points. A limit shows an
 error instead of silently dropping content. Generated types are a starting point,
 not schema validation: large integers become `Decimal` in Swift, and TypeScript uses
-JavaScript `number`, so check numeric ranges for your application. XML output is an ordered
-tree, not a lossy object mapping; comments and processing instructions are omitted.
+JavaScript `number`, so check numeric ranges for your application. In plain JSON made from XML the order of
+text between elements is lost (a note says so); choose Ordered tree to keep it. Comments and processing instructions are omitted.
 
 CSV requires unique column names in its first row. Values remain strings unless
 type inference is enabled; null/missing cells export as empty and nested values

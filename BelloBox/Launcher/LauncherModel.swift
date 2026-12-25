@@ -111,14 +111,35 @@ final class LauncherModel: ObservableObject {
         pasteboard.setString(text, forType: .string)
         onClose()
     }
-    /// ⌘Return puts the result where the text was selected.
-    var canReplaceSelection: Bool {
-        guard case .action(let result)? = selectedResult, result.canCopy, context.hasText else { return false }
-        return selection.pid != nil
+    /// The app the palette was opened over, for a result typed at its cursor.
+    /// Set by the host: only the process and its name, nothing from its windows.
+    var insertionTarget: (pid: pid_t, name: String)?
+    enum PasteAction: Equatable { case replaceSelection(pid_t), insert(pid_t, app: String) }
+    /// ⌘Return puts the result where the text was selected, or at the cursor
+    /// of the app underneath when nothing was selected there.
+    var pasteAction: PasteAction? {
+        switch selectedResult {
+        case .action(let result)?: guard result.canCopy else { return nil }
+        case .answer?: break
+        case .snippet(let snippet)?: guard isReady(snippet) else { return nil }
+        default: return nil
+        }
+        if context.hasText, let pid = selection.pid { return .replaceSelection(pid) }
+        return insertionTarget.map { .insert($0.pid, app: $0.name) }
     }
-    func replaceWithSelected() {
-        guard canReplaceSelection, case .action(let result)? = selectedResult, let text = output(of: result) else { return }
-        replaceSelection(with: result.action.tool == .json ? selection.fitted(text) : text)
+    func pasteSelected() {
+        guard let action = pasteAction else { return }
+        let text: String
+        switch selectedResult {
+        case .action(let result)?:
+            guard let output = output(of: result) else { return }
+            text = result.action.tool == .json && context.hasText ? selection.fitted(output) : output
+        case .answer(let answer)?: text = answer.text
+        case .snippet(let snippet)?: text = SnippetTemplate.render(snippet.template, selection: selection.text, values: [:])
+        default: return
+        }
+        onClose()
+        switch action { case .replaceSelection(let pid), .insert(let pid, _): pasteBack(text, pid) }
     }
     /// Test seam: pastes into the app the selection came from.
     var pasteBack: (String, pid_t) -> Void = { text, pid in

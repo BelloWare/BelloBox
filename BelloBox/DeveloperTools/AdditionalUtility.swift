@@ -18,7 +18,7 @@ enum AdditionalUtilityKind: String, CaseIterable, Identifiable {
         case .contrast: return "Contrast Checker"
         case .gradient: return "CSS Gradient Builder"
         case .markdown: return "Markdown Preview"
-        case .jsonPointer: return "JSON Pointer"
+        case .jsonPointer: return "JSON Path"
         case .jsonFlatten: return "Flatten & Unflatten JSON"
         case .jsonCode: return "JSON to Code"
         case .sqlInsert: return "SQL INSERT Builder"
@@ -44,11 +44,11 @@ enum AdditionalUtilityKind: String, CaseIterable, Identifiable {
         case .contrast: return "Check two colors against WCAG AA and AAA"
         case .gradient: return "Design a two-color linear gradient and copy its CSS"
         case .markdown: return "Preview Markdown, copy it formatted or as HTML"
-        case .jsonPointer: return "Read one JSON value by its pointer path"
+        case .jsonPointer: return "Find values with JSONPath, a jq path, or a pointer"
         case .jsonFlatten: return "Turn nested JSON into flat paths and back"
         case .jsonCode: return "Make TypeScript, Swift, Kotlin, Go, Python, or Rust types"
         case .sqlInsert: return "Turn JSON records into quoted SQL statements"
-        case .xmlJSON: return "Convert XML to JSON, keeping order and attributes"
+        case .xmlJSON: return "Turn XML into ordinary JSON, attributes included"
         case .unicode: return "Inspect code points, encodings, and normalization"
         case .stringEscape: return "Quote text for JSON, Swift, or the shell"
         case .extract: return "Collect the links or email addresses in a text"
@@ -127,7 +127,7 @@ enum AdditionalUtilityKind: String, CaseIterable, Identifiable {
         case .numberBase: return "9007199254740993"
         case .color, .contrast, .gradient: return "#B84D16"
         case .markdown: return "# Ship something useful\n\nA **small tool** can save a lot of time.\n\n- [x] Works offline\n- [ ] Keeps your draft\n\n| Tool | Shortcut |\n| --- | ---: |\n| Search | ⌃⌥⌘B |\n\n```swift\nlet greeting = \"Hello, Bello Box\"\n```"
-        case .jsonPointer: return "{\"users\":[{\"name\":\"Ada\",\"id\":9007199254740993}]}"
+        case .jsonPointer: return "{\"users\":[{\"name\":\"Ada\",\"id\":9007199254740993,\"active\":true},{\"name\":\"Lin\",\"id\":2,\"active\":false}]}"
         case .jsonFlatten: return "{\"user\":{\"name\":\"Ada\",\"roles\":[\"developer\"]},\"empty\":{},\"active\":true}"
         case .jsonCode: return "[{\"id\":1,\"name\":\"Ada\",\"active\":true},{\"id\":2,\"name\":\"Lin\",\"tags\":[\"swift\"]}]"
         case .sqlInsert: return "[{\"id\":1,\"name\":\"Ada\",\"active\":true},{\"id\":2,\"name\":\"O'Reilly\",\"active\":false}]"
@@ -158,6 +158,7 @@ enum AdditionalUtilityKind: String, CaseIterable, Identifiable {
         case .color: return [.init(id: "format", label: "Copy format", choices: ["All formats", "HEX", "RGB", "HSL"])]
         case .jsonFlatten: return [.init(id: "mode", label: "Operation", choices: ["Flatten", "Unflatten"])]
         case .jsonCode: return [.init(id: "language", label: "Language", choices: JSONCodeTool.languages)]
+        case .xmlJSON: return [.init(id: "form", label: "Result", choices: ["Plain JSON", "Ordered tree"])]
         case .sqlInsert: return [.init(id: "dialect", label: "Dialect", choices: ["PostgreSQL", "SQLite"])]
         case .unicode: return [.init(id: "mode", label: "Output", choices: ["Inspect", "NFC", "NFD", "NFKC", "NFKD"])]
         case .stringEscape: return [.init(id: "mode", label: "Format", choices: ["JSON quote", "JSON unquote", "Swift literal", "Shell quote"])]
@@ -173,7 +174,7 @@ enum AdditionalUtilityKind: String, CaseIterable, Identifiable {
         switch self {
         case .contrast: return [.init(id: "background", label: "Background", initial: "#FFFFFF")]
         case .gradient: return [.init(id: "end", label: "End color", initial: "#F6B76B"), .init(id: "angle", label: "Angle (°)", initial: "135")]
-        case .jsonPointer: return [.init(id: "pointer", label: "Pointer · empty = root", initial: "")]
+        case .jsonPointer: return [.init(id: "pointer", label: "Path · $.users[*].name, .users[].name or /users/0/name", initial: "")]
         case .jsonCode: return [.init(id: "name", label: "Root type", initial: "Root")]
         case .sqlInsert: return [.init(id: "table", label: "Table name", initial: "records")]
         default: return []

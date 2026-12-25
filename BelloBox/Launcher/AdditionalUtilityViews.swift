@@ -25,7 +25,7 @@ struct AdditionalUtilityEditor: View {
         switch kind {
         case .jsonLines: return model.utilityOptions["mode"] == "Array → Lines" ? "JSON array · one output record per item" : kind.inputLabel
         case .envFile: return model.utilityOptions["mode"] == "JSON → Env" ? "JSON object · string values only" : kind.inputLabel
-        case .plist: return model.utilityOptions["mode"] == "JSON → Plist" ? "Typed JSON · each node has type and value" : "XML property list · standard plist declaration is handled locally"
+        case .plist: return model.utilityOptions["mode"] == "JSON → Plist" ? "JSON · plain, or typed with type and value" : "XML property list · standard plist declaration is handled locally"
         case .cookies: return model.utilityOptions["mode"] == "Cookie" ? "Cookie request header · name=value; name=value" : "One Set-Cookie field per line"
         default: return kind.inputLabel
         }
@@ -143,7 +143,7 @@ struct AdditionalUtilityEditor: View {
         }
     }
     private func compactLabel(_ field: AdditionalUtilityKind.Field) -> String {
-        switch field.id { case "pointer": return "Pointer"; case "keys": return "Fields"; case "columns": return "Columns"; case "operand": return "B / shift"; default: return field.label }
+        switch field.id { case "pointer": return "Path"; case "keys": return "Fields"; case "columns": return "Columns"; case "operand": return "B / shift"; default: return field.label }
     }
     private func textEditor(_ text: Binding<String>, label: String, secondary: Bool = false) -> some View {
         LiteralTextEditor(text: text, label: label, monospaced: true, focusesWhenAttached: !compact && !secondary, fontSize: compact ? 11 : 13,

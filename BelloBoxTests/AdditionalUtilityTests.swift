@@ -153,7 +153,7 @@ final class AdditionalUtilityTests: XCTestCase {
         XCTAssertThrowsError(try run(.sqlInsert, #"{"text":"\u0000"}"#))
     }
     func testXMLPreservesMixedContentRepeatedChildrenAndRejectsEntities() throws {
-        let result = try run(.xmlJSON, #"<p id="1">Hello <b>Ada</b>!<b>Lin</b>&amp;</p>"#)
+        let result = try run(.xmlJSON, #"<p id="1">Hello <b>Ada</b>!<b>Lin</b>&amp;</p>"#, ["form": "Ordered tree"])
         let json = try DeveloperJSON.parse(result.text)
         XCTAssertEqual(try JSONPointerTool.resolve(json, pointer: "/children/0").scalarText, "Hello ")
         XCTAssertEqual(try JSONPointerTool.resolve(json, pointer: "/children/2").scalarText, "!")

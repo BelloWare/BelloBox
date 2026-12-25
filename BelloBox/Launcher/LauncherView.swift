@@ -119,6 +119,9 @@ struct LauncherView: View {
         }
     }
 
+    private func pasteLabel(_ action: LauncherModel.PasteAction) -> String {
+        switch action { case .replaceSelection: return "Replace"; case .insert(_, let app): return "Insert in \(app.prefix(24))" }
+    }
     private var openLabel: String {
         if case .application(let app) = model.selectedResult {
             return model.isRunning(app) ? "Bring to Front" : "Open App"
@@ -147,8 +150,9 @@ struct LauncherView: View {
                     .help("← → move 15 minutes, ⌥ moves an hour, ⇧ moves a day")
                 Divider().frame(height: 12).padding(.horizontal, 3)
             }
-            if model.canReplaceSelection {
-                Text("Replace").font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText).help("Replace the selected text with the result")
+            if let action = model.pasteAction {
+                Text(pasteLabel(action)).font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText).lineLimit(1)
+                    .help(pasteLabel(action) == "Replace" ? "Replace the selected text with the result" : "Type the result at the cursor")
                 keycap("⌘↵")
                 Divider().frame(height: 12).padding(.horizontal, 3)
             }

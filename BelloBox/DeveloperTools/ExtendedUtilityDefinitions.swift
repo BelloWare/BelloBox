@@ -47,18 +47,19 @@ extension AdditionalUtilityKind {
         case .plist:
             return .init(title: "Property List Converter", subtitle: "Convert plists and JSON, keeping dates and binary data", symbol: "list.bullet.indent", group: .data,
                 inputLabel: "XML plist or typed JSON", example: "<plist version=\"1.0\"><dict><key>Name</key><string>Bello Box</string><key>Enabled</key><true/><key>Created</key><date>2026-09-12T00:00:00Z</date></dict></plist>",
-                options: [.init(id: "mode", label: "Convert", choices: ["Plist → JSON", "JSON → Plist"])])
+                options: [.init(id: "mode", label: "Convert", choices: ["Plist → JSON", "JSON → Plist"]), .init(id: "values", label: "Values", choices: ["Plain", "Typed"])])
         case .sqlFormat:
             return .init(title: "SQL Formatter", subtitle: "Lay out SQL, keeping literals and comments as they are", symbol: "text.alignleft", group: .data,
                 inputLabel: "SQL · formats text; does not execute or validate queries", example: "select u.name, count(*) as total from users u left join orders o on o.user_id=u.id where u.active=true group by u.name order by total desc;",
                 options: [.init(id: "keywords", label: "Keywords", choices: ["Uppercase", "Preserve"]), .init(id: "dialect", label: "Dialect", choices: ["PostgreSQL", "SQLite", "MySQL"])])
         case .httpHeaders:
-            return .init(title: "HTTP Header Inspector", subtitle: "Read raw headers, with duplicate fields intact", symbol: "network.badge.shield.half.filled", group: .security,
-                inputLabel: "Header block · optional request/status line", example: "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: public, max-age=3600\r\nVary: Accept-Encoding\r\nSet-Cookie: theme=dark; Path=/; Secure\r\nSet-Cookie: locale=en; Path=/\r\n")
+            return .init(title: "HTTP Header Inspector", subtitle: "Read raw headers and what their values mean", symbol: "network.badge.shield.half.filled", group: .security,
+                inputLabel: "Header block · optional request/status line", example: "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: public, max-age=3600\r\nVary: Accept-Encoding\r\nSet-Cookie: theme=dark; Path=/; Secure\r\nSet-Cookie: locale=en; Path=/\r\n",
+                options: [.init(id: "output", label: "Show as", choices: ["List", "JSON"])])
         case .cookies:
-            return .init(title: "Cookie Inspector", subtitle: "Read Cookie or Set-Cookie fields one by one", symbol: "circle.hexagongrid", group: .security,
+            return .init(title: "Cookie Inspector", subtitle: "See what each cookie holds and where it is sent", symbol: "circle.hexagongrid", group: .security,
                 inputLabel: "Cookie header or one Set-Cookie per line", example: "session=example; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3600",
-                options: [.init(id: "mode", label: "Header", choices: ["Set-Cookie", "Cookie"])])
+                options: [.init(id: "mode", label: "Header", choices: ["Set-Cookie", "Cookie"]), .init(id: "output", label: "Show as", choices: ["List", "JSON"])])
         case .certificate:
             return .init(title: "Certificate Inspector", subtitle: "See when a certificate expires, its names, and issuer", symbol: "checkmark.shield", group: .security,
                 inputLabel: "PEM certificates · read on this Mac, trust not checked", example: CertificateTool.example)

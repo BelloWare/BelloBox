@@ -335,6 +335,12 @@ a key, is missing: it reads as guidance, never as a red error. Use `counted(_:_:
 for every count in user text. Editing `urlDraft` rebuilds the URL at once; there is no Build button, and
 `URLInspection.isTracking` lists what Remove Tracking drops. `RegexTester.commonPatterns` feeds the Patterns menu.
 Add tests inside a test class, not before a file's last brace: helper classes at the end never run.
+Compare lives in `TextComparison.swift` (rows, folding, patch) and `ComparisonRowsView`; up to 8,000 lines its rows are pinned by
+`ComparisonCorpusTests`. `JSONPathTool` reads JSONPath, jq paths and pointers. XML, plist, header and cookie results are plain by default and
+keep their exact form as a second choice (Ordered tree, Typed, JSON); `HTTPFieldNotes` explains values and must stay silent when unsure.
+⌘Return in the palette is `LauncherModel.pasteAction`: it replaces the selection, or inserts at the cursor of `insertionTarget`, the app the palette
+was opened over. An answer in Ask AI offers Text / Formatted when `MarkdownTool.isFormatted`; Copy and Replace always use the text.
+Home and Settings work down to 700 × 520, World Clock to 640 × 500, so they fit half a laptop screen; check new pages at that size.
 `DeveloperJSON.reformatted` keeps key order, numbers and escapes; JSON Tools sorts only on request. Parser errors
 give line, column, a hint and an excerpt with ▸ at the spot. `HTTPInspectionResult` is shown and copied one half at a
 time (`responsePart`); `HTTPRequestDraft.curlCommand()` must import back as the same draft.

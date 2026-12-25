@@ -63,17 +63,38 @@ final class LauncherTextActionTests: XCTestCase {
         let plain = model("some words")
         defer { plain.cancelAll() }
         plain.query = "uppercase"
-        XCTAssertFalse(plain.canReplaceSelection)
+        XCTAssertNil(plain.pasteAction)
         let model = model("some words", pid: 4_242)
         defer { model.cancelAll() }
         var pasted: (String, pid_t)?
         model.pasteBack = { pasted = ($0, $1) }
         model.query = "uppercase"
-        XCTAssertTrue(model.canReplaceSelection)
-        model.replaceWithSelected()
+        XCTAssertEqual(model.pasteAction, .replaceSelection(4_242))
+        model.pasteSelected()
         XCTAssertEqual(pasted?.0, "SOME WORDS")
         XCTAssertEqual(pasted?.1, 4_242)
         XCTAssertNil(board.string(forType: .string))
+    }
+
+    /// Nothing selected: a new value, an answer or a snippet goes to the cursor of the app underneath.
+    func testWithoutASelectionTheResultGoesToTheCursor() throws {
+        let model = model()
+        defer { model.cancelAll() }
+        var pasted: [String] = [], closed = 0
+        model.pasteBack = { pasted.append("\($1) \($0)") }
+        model.onClose = { closed += 1 }
+        model.query = "uuid"
+        XCTAssertNil(model.pasteAction, "No app underneath")
+        model.insertionTarget = (77, "Notes")
+        XCTAssertEqual(model.pasteAction, .insert(77, app: "Notes"))
+        let value = try XCTUnwrap(first(model)?.output)
+        model.pasteSelected()
+        model.query = "12*8.5"
+        model.pasteSelected()
+        XCTAssertEqual(pasted, ["77 " + value, "77 102"])
+        XCTAssertEqual(closed, 2)
+        model.query = "world clock"
+        XCTAssertNil(model.pasteAction, "A tool has nothing to insert")
     }
 
     func testAGeneratedValueStaysTheSameWhileThePaletteIsOpen() throws {

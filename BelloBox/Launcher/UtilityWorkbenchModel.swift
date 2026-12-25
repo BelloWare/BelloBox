@@ -37,6 +37,8 @@ final class UtilityWorkbenchModel: ObservableObject {
     @Published var jsonSortsKeys = false { didSet { schedule() } }
     @Published var comparisonMode = ComparisonMode.lines { didSet { schedule() } }
     @Published var ignoreWhitespace = false { didSet { schedule() } }
+    /// Shows and copies the changed places with a few lines around them.
+    @Published var onlyChanges = false { didSet { schedule() } }
     @Published var regexPattern = "" { didSet { schedule() } }
     @Published var replacement = "" { didSet { schedule() } }
     @Published var regexIgnoreCase = false { didSet { schedule() } }
@@ -139,7 +141,7 @@ final class UtilityWorkbenchModel: ObservableObject {
         guard let kind = command.additionalTool else { return }
         edit("Example") {
             utilityOptions = kind.defaults
-            if kind == .jsonPointer { utilityOptions["pointer"] = "/users/0/name" }
+            if kind == .jsonPointer { utilityOptions["pointer"] = "$.users[?(@.active)].name" }
             secondInput = kind.secondExample
             input = kind.example
         }
@@ -233,6 +235,15 @@ final class UtilityWorkbenchModel: ObservableObject {
         NSPasteboard.general.clearContents()
         message = NSPasteboard.general.setString(output, forType: .string) ? "Copied." : "Could not copy."
     }
+    func copyPatch() {
+        guard command == .compare else { return }
+        do {
+            let patch = try TextComparison.patch(input, secondInput)
+            guard !patch.isEmpty else { message = "The two texts are the same, so there is no patch."; return }
+            NSPasteboard.general.clearContents()
+            message = NSPasteboard.general.setString(patch, forType: .string) ? "Copied as a patch." : "Could not copy."
+        } catch { message = error.localizedDescription }
+    }
     /// The preview as it looks, for mail, notes and documents.
     func copyFormatted() {
         guard command == .markdown, !output.isEmpty, !busy, error == nil else { return }
@@ -299,7 +310,7 @@ final class UtilityWorkbenchModel: ObservableObject {
         }
     }
     private func makeOperation() -> @Sendable () throws -> WorkbenchResult {
-        let command = command, input = input, second = secondInput, jsonMode = jsonMode, sortsKeys = jsonSortsKeys, mode = comparisonMode, ignore = ignoreWhitespace
+        let command = command, input = input, second = secondInput, jsonMode = jsonMode, sortsKeys = jsonSortsKeys, mode = comparisonMode, ignore = ignoreWhitespace, onlyChanges = onlyChanges && comparisonMode != .words
         let pattern = regexPattern, replacement = replacement, insensitive = regexIgnoreCase, multiline = regexMultiline, regexOutput = regexOutput
         let unit = epochUnit, zoneID = zoneID, from = fromFormat, to = toFormat, infer = inferTypes, delimiter = delimiter
         let kind = generatorKind, count = generatorCount, length = generatorLength, format = generatorFormat
@@ -316,7 +327,7 @@ final class UtilityWorkbenchModel: ObservableObject {
                     return WorkbenchResult(text: "", status: "Paste or type the \(input.isEmpty ? "first" : "second") text to see what changed.")
                 }
                 let result = try TextComparison.compare(input, second, mode: mode, ignoreWhitespace: ignore)
-                return WorkbenchResult(text: result.text, status: "\(result.added) added · \(result.removed) removed", comparison: result)
+                return WorkbenchResult(text: onlyChanges ? result.changedText : result.text, status: result.added + result.removed == 0 ? "The two are the same" : "\(result.added) added · \(result.removed) removed", comparison: result)
             case .jwt:
                 let token = try JWTInspector.read(input, key: second)
                 var verdict = "signature not verified", isWrong = false

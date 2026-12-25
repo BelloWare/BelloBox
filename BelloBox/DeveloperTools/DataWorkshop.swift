@@ -54,7 +54,7 @@ enum DataWorkshop {
             return .init(text: result, status: "\(counted(count, "JSON record")) · one value per line")
         case .csvExplore: return try exploreCSV(input, options: options)
         case .envFile: return try environment(input, reverse: options["mode"] == "JSON → Env")
-        case .plist: return try PlistTool.convert(input, reverse: options["mode"] == "JSON → Plist")
+        case .plist: return try PlistTool.convert(input, reverse: options["mode"] == "JSON → Plist", isTyped: options["values"] == "Typed")
         case .textTable: return try textTable(input, options: options)
         default: throw UtilityError("Choose a data tool.")
         }

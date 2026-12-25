@@ -82,6 +82,7 @@ struct UtilityWorkbenchView: View {
             HStack {
                 ToolChoiceBar(selection: $model.comparisonMode, choices: ComparisonMode.allCases.map { ($0, $0.rawValue) }, label: "Compare", numberedShortcuts: true)
                 Toggle("Ignore whitespace", isOn: $model.ignoreWhitespace).disabled(model.comparisonMode != .lines)
+                Toggle("Only changes", isOn: $model.onlyChanges).disabled(model.comparisonMode == .words).help("Hide long stretches that are the same")
                 Button(action: model.swapTexts) { Label("Swap", systemImage: "arrow.left.arrow.right") }.buttonStyle(SecondaryButtonStyle())
                     .disabled(model.input.isEmpty && model.secondInput.isEmpty).help("Exchange the first and second text")
             }
@@ -298,15 +299,7 @@ struct UtilityWorkbenchView: View {
                     if model.comparisonMode == .words {
                         Text(wordDiff(comparison)).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                     } else {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(comparison.rows) { row in
-                                HStack(alignment: .top, spacing: 10) {
-                                    Text(row.kind == .added ? "+" : row.kind == .removed ? "−" : " ").frame(width: 14)
-                                    Text(highlighted(row)).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                                }.font(.system(size: 12, design: .monospaced)).padding(.horizontal, 10).padding(.vertical, 4)
-                                    .background(diffColor(row.kind).opacity(0.1))
-                            }
-                        }.background(RoundedRectangle(cornerRadius: 10).fill(.primary.opacity(0.025)))
+                        ComparisonRowsView(resultID: result.id, comparison: comparison, onlyChanges: model.onlyChanges).equatable()
                     }
                 } else {
                     // A native text view lays out only what is on screen. One SwiftUI
@@ -342,6 +335,11 @@ struct UtilityWorkbenchView: View {
             if model.command == .markdown {
                 Button("Copy Formatted", action: model.copyFormatted).buttonStyle(SecondaryButtonStyle())
                     .help("Copy the page as it looks, to paste into mail, notes or a document")
+                    .disabled(model.output.isEmpty || model.busy || model.error != nil)
+            }
+            if model.command == .compare, model.comparisonMode == .lines {
+                Button("Copy Patch", action: model.copyPatch).buttonStyle(SecondaryButtonStyle())
+                    .help("Copy the change as a unified diff for patch or git apply")
                     .disabled(model.output.isEmpty || model.busy || model.error != nil)
             }
             Button(action: model.copyOutput) { Label(model.command == .markdown ? "Copy HTML" : "Copy Result", systemImage: "doc.on.doc") }
@@ -483,20 +481,11 @@ struct UtilityWorkbenchView: View {
         }
         return text
     }
-    private func diffColor(_ kind: ComparisonRow.Kind) -> Color { kind == .added ? BoxTheme.success : kind == .removed ? BoxTheme.danger : .clear }
-    private func highlighted(_ row: ComparisonRow) -> AttributedString {
-        var line = AttributedString(row.text.isEmpty ? " " : row.text)
-        for range in row.highlights {
-            guard let bounds = Range(range, in: row.text), let part = Range(bounds, in: line) else { continue }
-            line[part].backgroundColor = diffColor(row.kind).opacity(0.28)
-        }
-        return line
-    }
     private func wordDiff(_ result: ComparisonResult) -> AttributedString {
         var output = AttributedString()
         for row in result.rows {
             var word = AttributedString(row.text + " ")
-            if row.kind != .same { word.backgroundColor = diffColor(row.kind).opacity(0.2) }
+            if row.kind != .same { word.backgroundColor = ComparisonRowsView.color(row.kind).opacity(0.2) }
             if row.kind == .removed { word.strikethroughStyle = .single }
             output += word
         }

@@ -155,6 +155,7 @@ extension DeveloperTime {
     }
     /// A length of time for reading, not for arithmetic: "23 days", "2 hours".
     static func roughly(_ seconds: TimeInterval) -> String {
+        if seconds == 86_400 || seconds == 3_600 || seconds == 60 { return seconds == 60 ? "1 minute" : seconds == 3_600 ? "1 hour" : "1 day" }
         for (unit, length) in [("day", 86_400.0), ("hour", 3_600), ("minute", 60)] where seconds >= length * 2 {
             return "\(Int(min(seconds / length, 1e9))) \(unit)s"
         }

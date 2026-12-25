@@ -33,6 +33,17 @@ enum MarkdownTool {
         return WorkbenchResult(text: html, status: "Raw HTML stays text · images are not loaded", visual: .markdown(blocks))
     }
 
+    /// Whether a text was written as Markdown, so that showing it formatted helps.
+    /// A lone dash or asterisk is ordinary writing.
+    static func isFormatted(_ text: String) -> Bool {
+        let head = String(text.prefix(40_000))
+        func count(_ pattern: String) -> Int {
+            (try? NSRegularExpression(pattern: pattern, options: .anchorsMatchLines))?.numberOfMatches(in: head, range: NSRange(head.startIndex..., in: head)) ?? 0
+        }
+        return count("^ {0,3}(#{1,6} \\S|```|~~~)") > 0 || count("\\*\\*[^\\s*][^*\n]*\\*\\*|`[^`\n]+`") > 0
+            || count("^\\|?[ :|-]*-{3,}[ :-]*\\|[ :|-]*$") > 0 || count("^\\s*([-*+]|\\d{1,3}[.)]) \\S") > 1
+    }
+
     /// The YAML header of a blog post or note describes the page; it is not part of it.
     private static func withoutFrontMatter(_ text: String) -> String {
         guard text.hasPrefix("---\n"), let end = text.range(of: "\n---\n", range: text.index(text.startIndex, offsetBy: 3)..<text.endIndex) else { return text }

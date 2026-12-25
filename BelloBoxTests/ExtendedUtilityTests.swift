@@ -134,8 +134,8 @@ final class ExtendedUtilityTests: XCTestCase {
     }
     func testPlistTypedRoundTripPreservesDatesDataScalarsAndReservedNames() throws {
         let input = "<plist version=\"1.0\"><dict><key>type</key><string>data</string><key>empty</key><array/><key>data</key><data>AAH/</data><key>date</key><date>2026-09-12T00:00:00Z</date><key>int</key><integer>18446744073709551615</integer><key>real</key><real>2.5</real><key>flag</key><false/></dict></plist>"
-        let json = try run(.plist, input).text, xml = try run(.plist, json, ["mode":"JSON → Plist"]).text
-        XCTAssertEqual(try run(.plist, xml).text, json)
+        let json = try run(.plist, input, ["values":"Typed"]).text, xml = try run(.plist, json, ["mode":"JSON → Plist"]).text
+        XCTAssertEqual(try run(.plist, xml, ["values":"Typed"]).text, json)
         let native = try PropertyListSerialization.propertyList(from: Data(xml.utf8), format: nil) as? [String: Any]
         XCTAssertEqual(native?["data"] as? Data, Data([0,1,255]))
         XCTAssertNotNil(native?["date"] as? Date)
@@ -162,7 +162,7 @@ final class ExtendedUtilityTests: XCTestCase {
     }
     func testHeadersPreserveDuplicatesPseudoFieldsAndOmitBody() throws {
         let input = "HTTP/1.1 200 OK\r\nSet-Cookie: a=1\r\nset-cookie: b=2\r\nContent-Type: text/plain\r\n\r\nnot a header"
-        let result = try run(.httpHeaders, input)
+        let result = try run(.httpHeaders, input, ["output":"JSON"])
         XCTAssertTrue(result.status.contains("1 repeated")); XCTAssertTrue(result.status.contains("body omitted")); XCTAssertFalse(result.text.contains("not a header"))
         guard case .object(let object) = try DeveloperJSON.parse(result.text), case .array(let headers) = object["headers"] else { return XCTFail("Missing headers") }
         XCTAssertEqual(headers.count, 3)
@@ -179,10 +179,10 @@ final class ExtendedUtilityTests: XCTestCase {
     }
     func testCookiePairsAndAttributesRemainLiteralAndOrdered() throws {
         let input = "Set-Cookie: id=a=b; Expires=Wed, 09 Jun 2027 10:18:14 GMT; Secure; HttpOnly; Path=/; Path=/api\nSet-Cookie: theme=dark; SameSite=Lax"
-        let result = try run(.cookies, input)
+        let result = try run(.cookies, input, ["output":"JSON"])
         guard case .array(let cookies) = try DeveloperJSON.parse(result.text), case .object(let first) = cookies[0], case .array(let attributes) = first["attributes"] else { return XCTFail("Missing cookies") }
         XCTAssertEqual(cookies.count, 2); XCTAssertEqual(attributes.count, 5); XCTAssertEqual(first["value"], .string("a=b"))
-        let request = try run(.cookies, "Cookie: a=1; a=2; b=x=y", ["mode":"Cookie"])
+        let request = try run(.cookies, "Cookie: a=1; a=2; b=x=y", ["mode":"Cookie","output":"JSON"])
         guard case .array(let pairs) = try DeveloperJSON.parse(request.text) else { return XCTFail("Missing request cookies") }
         XCTAssertEqual(pairs.count, 3)
         XCTAssertThrowsError(try run(.cookies, "a=1, b=2"))

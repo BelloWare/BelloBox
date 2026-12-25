@@ -4,16 +4,17 @@ import Foundation
 enum PlistTool {
     static let doctype = "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"
     static func typed(_ type: String, _ value: DeveloperJSON) -> DeveloperJSON { .object(["type": .string(type), "value": value]) }
-    static func convert(_ input: String, reverse: Bool) throws -> WorkbenchResult {
+    static func convert(_ input: String, reverse: Bool, isTyped: Bool) throws -> WorkbenchResult {
         if !reverse {
             let clean = input.replacingOccurrences(of: doctype, with: "")
             guard !clean.uppercased().contains("<!DOCTYPE"), !clean.uppercased().contains("<!ENTITY") else { throw UtilityError("Custom DTDs and entities are not accepted. The standard plist declaration is handled locally.") }
             let delegate = Reader(), parser = XMLParser(data: Data(clean.utf8))
             parser.shouldResolveExternalEntities = false; parser.delegate = delegate
             guard parser.parse(), let result = delegate.result else { throw delegate.failure ?? UtilityError("Invalid XML property list near line \(parser.lineNumber).") }
+            if !isTyped { return .init(text: plain(result).formatted(), status: "Dates become text and data becomes Base64 · Typed keeps every kind") }
             return .init(text: result.formatted(), status: "Typed JSON · dictionaries, dates, data, and numeric types preserved")
         }
-        let tree = try DeveloperJSON.parse(input)
+        let (parsed, note) = try DeveloperJSON.read(input), tree = looksTyped(parsed) ? parsed : try inferred(parsed)
         var budget = 50_000
         func xml(_ node: DeveloperJSON, depth: Int) throws -> String {
             try DataWorkshop.spend(&budget)
@@ -44,7 +45,31 @@ enum PlistTool {
             }
         }
         let body = try xml(tree, depth: 0)
-        return .init(text: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\(doctype)\n<plist version=\"1.0\">\n\(body)\n</plist>", status: "XML plist · typed JSON converted locally")
+        return .init(text: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\(doctype)\n<plist version=\"1.0\">\n\(body)\n</plist>", status: "XML plist · whole numbers are integers, others real", notice: note)
+    }
+    private static let kinds: Set<String> = ["dict", "array", "string", "bool", "integer", "real", "date", "data"]
+    private static func looksTyped(_ json: DeveloperJSON) -> Bool {
+        guard case .object(let fields) = json, Set(fields.keys) == ["type", "value"], case .string(let type)? = fields["type"] else { return false }
+        return kinds.contains(type)
+    }
+    private static func plain(_ node: DeveloperJSON) -> DeveloperJSON {
+        guard case .object(let fields) = node, let value = fields["value"] else { return node }
+        switch value {
+        case .object(let object): return .object(JSONObject(uniqueKeysWithValues: object.map { ($0, plain($1)) }))
+        case .array(let array): return .array(array.map(plain))
+        default: return value
+        }
+    }
+    /// Ordinary JSON with the plist kind each value would naturally have.
+    private static func inferred(_ json: DeveloperJSON) throws -> DeveloperJSON {
+        switch json {
+        case .object(let object): return typed("dict", .object(JSONObject(uniqueKeysWithValues: try object.map { ($0, try inferred($1)) })))
+        case .array(let array): return typed("array", .array(try array.map(inferred)))
+        case .string: return typed("string", json)
+        case .bool: return typed("bool", json)
+        case .number(let number): return typed(number.contains { ".eE".contains($0) } ? "real" : "integer", json)
+        case .null: throw UtilityError("A property list has no null. Remove the field or give it a value.")
+        }
     }
     static func escape(_ text: String) -> String {
         MarkdownTool.escapeHTML(text).replacingOccurrences(of: "\r", with: "&#13;")

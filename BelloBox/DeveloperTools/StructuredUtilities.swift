@@ -108,11 +108,11 @@ enum JSONPathEntries {
 
 enum StructuredUtility {
     static func run(_ kind: AdditionalUtilityKind, input: String, options: [String: String]) throws -> WorkbenchResult {
-        if kind == .xmlJSON { return WorkbenchResult(text: try OrderedXML.convert(input).formatted(), status: "Ordered XML tree · attributes and mixed content preserved") }
+        if kind == .xmlJSON { return try OrderedXML.run(input, isPlain: options["form"] != "Ordered tree") }
         let (json, note) = try DeveloperJSON.read(input)
         var result: WorkbenchResult
         switch kind {
-        case .jsonPointer: result = WorkbenchResult(text: try JSONPointerTool.resolve(json, pointer: options["pointer"] ?? "").formatted(), status: "Resolved JSON pointer · numbers preserved")
+        case .jsonPointer: result = try JSONPathTool.run(json, path: options["pointer"] ?? "")
         case .jsonFlatten:
             let flatten = options["mode"] == "Flatten"
             result = WorkbenchResult(text: try (flatten ? JSONPathEntries.flatten(json) : JSONPathEntries.unflatten(json)).formatted(), status: flatten ? "Typed paths · empty containers and array types preserved" : "Reconstructed JSON")
@@ -163,38 +163,4 @@ enum StructuredUtility {
         }
         return header + values.joined(separator: ",\n") + ";"
     }
-}
-
-/// XML is represented as an ordered tree, so repeated children, namespaces,
-/// attributes and text on either side of a child never silently disappear.
-private final class OrderedXML: NSObject, XMLParserDelegate {
-    private struct Element { let name: String, attributes: [String: String]; var children: [DeveloperJSON] = [] }
-    private var stack: [Element] = [], root: DeveloperJSON?, failure: String?, count = 0
-    static func convert(_ input: String) throws -> DeveloperJSON {
-        guard !input.localizedCaseInsensitiveContains("<!DOCTYPE"), !input.localizedCaseInsensitiveContains("<!ENTITY") else { throw UtilityError("DTD and entity declarations are not supported. Paste self-contained XML.") }
-        let delegate = OrderedXML(), parser = XMLParser(data: Data(input.utf8))
-        parser.shouldResolveExternalEntities = false
-        parser.externalEntityResolvingPolicy = .never
-        parser.delegate = delegate
-        guard parser.parse(), let result = delegate.root else { throw UtilityError(delegate.failure ?? "Invalid XML at line \(parser.lineNumber), column \(parser.columnNumber).") }
-        return result
-    }
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes: [String: String]) {
-        count += 1
-        guard stack.count < 64, count <= 20_000, !Task.isCancelled else { failure = "XML is limited to 64 levels and 20,000 elements."; parser.abortParsing(); return }
-        stack.append(Element(name: qName ?? elementName, attributes: attributes))
-    }
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        guard !stack.isEmpty else { return }
-        let i = stack.count - 1
-        if case .string(let previous) = stack[i].children.last { stack[i].children[stack[i].children.count - 1] = .string(previous + string) }
-        else { stack[i].children.append(.string(string)) }
-    }
-    func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) { self.parser(parser, foundCharacters: String(decoding: CDATABlock, as: UTF8.self)) }
-    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
-        guard let element = stack.popLast() else { return }
-        let value = DeveloperJSON.object(["name": .string(element.name), "attributes": .object(JSONObject(uniqueKeysWithValues: element.attributes.sorted { $0.key < $1.key }.map { ($0.key, .string($0.value)) })), "children": .array(element.children)])
-        if stack.isEmpty { root = value } else { stack[stack.count - 1].children.append(value) }
-    }
-    func parser(_ parser: XMLParser, resolveExternalEntityName name: String, systemID: String?) -> Data? { nil }
 }

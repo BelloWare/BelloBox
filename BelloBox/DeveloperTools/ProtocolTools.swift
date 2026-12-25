@@ -4,8 +4,8 @@ import CryptoKit
 enum ProtocolTools {
     static func run(_ kind: AdditionalUtilityKind, input: String, options: [String: String]) throws -> WorkbenchResult {
         switch kind {
-        case .httpHeaders: return try headers(input)
-        case .cookies: return try cookies(input, request: options["mode"] == "Cookie")
+        case .httpHeaders: return try headers(input, asJSON: options["output"] == "JSON")
+        case .cookies: return try cookies(input, request: options["mode"] == "Cookie", asJSON: options["output"] == "JSON")
         case .sshKey: return try ssh(input)
         case .uuidInspect: return try uuid(input)
         default: throw UtilityError("Choose an inspector.")
@@ -14,10 +14,10 @@ enum ProtocolTools {
     static func token(_ text: String) -> Bool {
         !text.isEmpty && text.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || "!#$%&'*+-.^_`|~".utf8.contains($0) }
     }
-    static func headers(_ input: String) throws -> WorkbenchResult {
+    static func headers(_ input: String, asJSON: Bool) throws -> WorkbenchResult {
         let lines = DataWorkshop.normalizedLines(input)
         guard lines.count <= 5_000 else { throw UtilityError("Inspect up to 5,000 header lines.") }
-        var startLine: String?, fields: [DeveloperJSON] = [], counts: [String: Int] = [:], body = false, ended = false
+        var startLine: String?, fields: [(name: String, value: String)] = [], counts: [String: Int] = [:], body = false, ended = false
         for (i, line) in lines.enumerated() {
             try Task.checkCancellation()
             if line.isEmpty { if !fields.isEmpty || startLine != nil { ended = true }; continue }
@@ -30,19 +30,19 @@ enum ProtocolTools {
             guard token(checkName) else { throw UtilityError("Invalid header name on line \(i + 1).") }
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             guard !value.unicodeScalars.contains(where: { $0.value < 32 && $0.value != 9 || $0.value == 127 }) else { throw UtilityError("Header values cannot contain control characters.") }
-            fields.append(.object(["name": .string(name), "value": .string(value)])); counts[name.lowercased(), default: 0] += 1
+            fields.append((name, value)); counts[name.lowercased(), default: 0] += 1
         }
         guard !fields.isEmpty || startLine != nil else { throw UtilityError("Paste a header block to inspect.") }
         var object = JSONObject()
         if let startLine { object["startLine"] = .string(startLine) }
-        object["headers"] = .array(fields)
+        object["headers"] = .array(fields.map { .object(["name": .string($0.name), "value": .string($0.value)]) })
         let duplicates = counts.values.filter { $0 > 1 }.count
-        return .init(text: DeveloperJSON.object(object).formatted(), status: "\(counted(fields.count, "field"))\(duplicates == 0 ? "" : " · \(counted(duplicates, "repeated name")) preserved")" + (body ? " · body omitted" : ""))
+        return .init(text: asJSON ? DeveloperJSON.object(object).formatted() : HTTPFieldNotes.headerList(startLine: startLine, fields: fields), status: "\(counted(fields.count, "field"))\(duplicates == 0 ? "" : " · \(counted(duplicates, "repeated name")) preserved")" + (body ? " · body omitted" : ""))
     }
-    static func cookies(_ input: String, request: Bool) throws -> WorkbenchResult {
+    static func cookies(_ input: String, request: Bool, asJSON: Bool) throws -> WorkbenchResult {
         let lines = DataWorkshop.normalizedLines(input).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         guard lines.count <= 1_000 else { throw UtilityError("Inspect up to 1,000 cookie lines.") }
-        var records: [DeveloperJSON] = []
+        var records: [DeveloperJSON] = [], listed: [(name: String, value: String, attributes: [(name: String, value: String)]?)] = []
         func pair(_ text: String) throws -> (String, String) {
             guard let equals = text.firstIndex(of: "=") else { throw UtilityError("A cookie needs name=value.") }
             let name = text[..<equals].trimmingCharacters(in: .whitespaces), value = text[text.index(after: equals)...].trimmingCharacters(in: .whitespaces)
@@ -54,7 +54,7 @@ enum ProtocolTools {
             let prefix = request ? "cookie:" : "set-cookie:", line = raw.lowercased().hasPrefix(prefix) ? String(raw.dropFirst(prefix.count)) : raw
             let pieces = line.split(separator: ";", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
             if request {
-                for piece in pieces where !piece.isEmpty { let (name, value) = try pair(piece); records.append(.object(["name": .string(name), "value": .string(value)])) }
+                for piece in pieces where !piece.isEmpty { let (name, value) = try pair(piece); records.append(.object(["name": .string(name), "value": .string(value)])); listed.append((name, value, nil)) }
             } else {
                 guard let first = pieces.first else { continue }
                 let (name, value) = try pair(first)
@@ -68,10 +68,11 @@ enum ProtocolTools {
                     attributes.append(.object(["name": .string(name), "value": value]))
                 }
                 records.append(.object(["name": .string(name), "value": .string(value), "attributes": .array(attributes)]))
+                listed.append((name, value, HTTPFieldNotes.attributes(of: line)))
             }
             guard records.count <= 5_000 else { throw UtilityError("Use up to 5,000 cookies.") }
         }
-        return .init(text: DeveloperJSON.array(records).formatted(), status: "\(counted(records.count, "cookie")) · literal values and duplicates preserved · browser storage untouched")
+        return .init(text: asJSON ? DeveloperJSON.array(records).formatted() : HTTPFieldNotes.cookieList(listed), status: "\(counted(records.count, "cookie")) · in the order given")
     }
     struct SSHReader {
         let bytes: [UInt8]

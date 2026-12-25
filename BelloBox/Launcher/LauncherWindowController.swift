@@ -71,6 +71,10 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
 #endif
         let model = LauncherModel(selection: selection, snippets: snippets, settings: settings,
                                   worldClockPreferences: worldClockPreferences)
+        // The palette never activates Bello Box, so this is still the app being worked in.
+        if AccessibilityService.isTrusted, let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            model.insertionTarget = (app.processIdentifier, app.localizedName ?? "the app")
+        }
         model.hostWindow = { [weak self] in self?.panel }
         model.onClose = { [weak self] in self?.close() }
         model.onReopenClosed = { [weak self] in self?.onReopenClosed() }
@@ -236,8 +240,8 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
             model.useClipboard(text)
             return true
         }
-        if modifiers == .command, [36, 76].contains(event.keyCode), model.canReplaceSelection {
-            model.replaceWithSelected()
+        if modifiers == .command, [36, 76].contains(event.keyCode), model.pasteAction != nil {
+            model.pasteSelected()
             return true
         }
         guard modifiers.isEmpty else { return false }
