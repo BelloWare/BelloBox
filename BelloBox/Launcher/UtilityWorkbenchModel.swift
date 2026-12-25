@@ -80,6 +80,7 @@ final class UtilityWorkbenchModel: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var sending = false
     private var task: Task<Void, Never>?
+    private var patchTask: Task<Void, Never>?
     private var runID = UUID()
     private var startingInput = ""
     private let snippetUUID = UUID().uuidString.lowercased()
@@ -214,7 +215,7 @@ final class UtilityWorkbenchModel: ObservableObject {
         if command == .http, self.request != request { self.request = request }
     }
     func cancel() {
-        task?.cancel(); runID = UUID(); busy = false; sending = false
+        task?.cancel(); patchTask?.cancel(); runID = UUID(); busy = false; sending = false
         message = "Cancelled."
     }
 
@@ -237,12 +238,18 @@ final class UtilityWorkbenchModel: ObservableObject {
     }
     func copyPatch() {
         guard command == .compare else { return }
-        do {
-            let patch = try TextComparison.patch(input, secondInput)
-            guard !patch.isEmpty else { message = "The two texts are the same, so there is no patch."; return }
-            NSPasteboard.general.clearContents()
-            message = NSPasteboard.general.setString(patch, forType: .string) ? "Copied as a patch." : "Could not copy."
-        } catch { message = error.localizedDescription }
+        let (first, second) = (input, secondInput)
+        patchTask?.cancel()
+        patchTask = Task { [weak self] in
+            let worker = Task.detached(priority: .userInitiated) { try TextComparison.patch(first, second) }
+            do {
+                let patch = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+                guard let self, !Task.isCancelled else { return }
+                guard !patch.isEmpty else { self.message = "The two texts are the same, so there is no patch."; return }
+                NSPasteboard.general.clearContents()
+                self.message = NSPasteboard.general.setString(patch, forType: .string) ? "Copied as a patch." : "Could not copy."
+            } catch { if !Task.isCancelled { self?.message = error.localizedDescription } }
+        }
     }
     /// The preview as it looks, for mail, notes and documents.
     func copyFormatted() {
@@ -327,7 +334,7 @@ final class UtilityWorkbenchModel: ObservableObject {
                     return WorkbenchResult(text: "", status: "Paste or type the \(input.isEmpty ? "first" : "second") text to see what changed.")
                 }
                 let result = try TextComparison.compare(input, second, mode: mode, ignoreWhitespace: ignore)
-                return WorkbenchResult(text: onlyChanges ? result.changedText : result.text, status: result.added + result.removed == 0 ? "The two are the same" : "\(result.added) added · \(result.removed) removed", comparison: result)
+                return WorkbenchResult(text: onlyChanges ? result.changedText : result.text, status: result.added + result.removed == 0 ? (result.notice == nil ? "The two are the same" : "No visible difference") : "\(result.added) added · \(result.removed) removed", comparison: result, notice: result.notice)
             case .jwt:
                 let token = try JWTInspector.read(input, key: second)
                 var verdict = "signature not verified", isWrong = false

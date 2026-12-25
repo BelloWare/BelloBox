@@ -36,7 +36,9 @@ struct ActionPopupView: View {
     /// The choice holds for the next answers too, until Bello Box quits.
     private static var lastShowsFormatted = false
     @State private var showsFormatted = Self.lastShowsFormatted
-    @State private var formattedAnswer: UtilityVisual?
+    @State private var formatted: (text: String, visual: UtilityVisual)?
+    /// Only for the answer on screen, never the one before it.
+    private var formattedAnswer: UtilityVisual? { formatted?.text == viewModel.resultText ? formatted?.visual : nil }
 
     private let columns = [GridItem(.adaptive(minimum: 180), spacing: 10)]
 
@@ -240,8 +242,11 @@ struct ActionPopupView: View {
             .toolSurface(.input, cornerRadius: 10)
             .onChange(of: showsFormatted) { Self.lastShowsFormatted = $0 }
             .task(id: viewModel.isStreaming ? "" : viewModel.resultText) {
-                let answer = viewModel.isStreaming ? "" : viewModel.resultText
-                formattedAnswer = MarkdownTool.isFormatted(answer) ? (try? MarkdownTool.render(answer))?.visual : nil
+                guard !viewModel.isStreaming, !viewModel.resultText.isEmpty else { return }
+                let answer = viewModel.resultText
+                let worker = Task.detached(priority: .userInitiated) { MarkdownTool.isFormatted(answer) ? (try? MarkdownTool.render(answer))?.visual : nil }
+                let visual = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+                if !Task.isCancelled { formatted = visual.map { (answer, $0) } }
             }
 
             HStack(spacing: 8) {

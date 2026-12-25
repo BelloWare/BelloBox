@@ -339,6 +339,8 @@ Add tests inside a test class, not before a file's last brace: helper classes at
 Compare lives in `TextComparison.swift` (rows, folding, patch) and `ComparisonRowsView`; up to 8,000 lines its rows are pinned by
 `ComparisonCorpusTests`. `JSONPathTool` reads JSONPath, jq paths and pointers. XML, plist, header and cookie results are plain by default and
 keep their exact form as a second choice (Ordered tree, Typed, JSON); `HTTPFieldNotes` explains values and must stay silent when unsure.
+`DeveloperJSON.reformatted` only moves spaces: ask `DeveloperJSON.parse` first, always. Text people paste can be one huge line, so recognize it by walking it once:
+no pattern with a repeat inside a repeat, and nothing that reads to the end again from every place. A correction that would lose a value is no correction.
 ⌘Return in the palette is `LauncherModel.pasteAction`: it replaces the selection, or inserts at the cursor of `insertionTarget`, the app the palette
 was opened over. An answer in Ask AI offers Text / Formatted when `MarkdownTool.isFormatted`; Copy and Replace always use the text.
 Home and Settings work down to 700 × 520, World Clock to 640 × 500, so they fit half a laptop screen; check new pages at that size.

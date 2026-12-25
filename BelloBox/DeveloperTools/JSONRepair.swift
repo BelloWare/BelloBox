@@ -75,14 +75,25 @@ struct JSONRepair {
         var current: Unicode.Scalar? { i < chars.count ? chars[i] : nil }
         func peek(_ offset: Int) -> Unicode.Scalar? { i + offset < chars.count ? chars[i + offset] : nil }
 
+        enum Expected { case anything, item, value }
+        /// The end of a color such as #fff that stands where a value belongs, or nil for a comment.
+        private func colorEnd(_ expected: Expected) -> Int? {
+            guard expected != .anything, current == "#" else { return nil }
+            var end = i + 1
+            while end < chars.count, end - i <= 9, chars[end].properties.isASCIIHexDigit { end += 1 }
+            guard [4, 5, 7, 9].contains(end - i) else { return nil }
+            if end == chars.count { return end }
+            return ",]}".unicodeScalars.contains(chars[end]) || expected == .value && chars[end].properties.isWhitespace ? end : nil
+        }
+
         /// Whitespace and comments. Returns whether a line break was passed.
         @discardableResult
-        mutating func space() -> Bool {
+        mutating func space(before next: Expected = .anything) -> Bool {
             var brokeLine = false
             while let c = current {
                 if c == "\n" || c == "\r" { brokeLine = true; i += 1 }
                 else if c.properties.isWhitespace || c == "\u{FEFF}" || c == "\u{200B}" { i += 1 }
-                else if c == "/" && peek(1) == "/" || c == "#" {
+                else if c == "/" && peek(1) == "/" || c == "#" && colorEnd(next) == nil {
                     while let c = current, c != "\n", c != "\r" { i += 1 }
                     comments += 1
                 } else if c == "/" && peek(1) == "*" {
@@ -111,6 +122,7 @@ struct JSONRepair {
 
         mutating func value(depth: Int) throws -> String {
             guard depth < 60, !Task.isCancelled else { throw Unreadable() }
+            if let end = colorEnd(.value) { defer { i = end }; words += 1; return DeveloperJSON.quoted(text(i..<end)) }
             space()
             guard let c = current else { throw Unreadable() }
             switch c {
@@ -139,6 +151,7 @@ struct JSONRepair {
                 if c == "]" { throw Unreadable() }
                 if c == "," { if hasComma { trailing += 1 }; hasComma = true; i += 1; continue }
                 if c == ".", peek(1) == ".", peek(2) == "." { i += 3; ellipses += 1; continue }
+                let isGuessed = !hasComma
                 if !hasComma { guard brokeLine || parts.count > 0 else { throw Unreadable() }; missing += 1 }
                 let name: String
                 // Python's u'name' and b'name'.
@@ -152,10 +165,17 @@ struct JSONRepair {
                 }
                 space()
                 // A name the text ends after is left out; there is no value to keep.
+                // After a comma that was missing, the text more likely lacks a quote: say nothing then.
+                guard current != nil || !isGuessed else { throw Unreadable() }
                 guard let colon = current else { try unfinished(parts, depth); break }
                 guard colon == ":" || colon == "=" else { throw Unreadable() }
                 i += colon == "=" && peek(1) == ">" ? 2 : 1
-                space()
+                let remarks = comments
+                space(before: .value)
+                if current == nil {
+                    // A remark that swallowed the value would lose it without a word.
+                    guard comments == remarks, !isGuessed else { throw Unreadable() }
+                }
                 if current == nil { closed += 1; parts.append(name + ":null"); break }
                 parts.append(name + ":" + (try value(depth: depth + 1)))
                 hasComma = false
@@ -167,7 +187,7 @@ struct JSONRepair {
             i += 1
             var parts: [String] = [], hasComma = true
             while true {
-                space()
+                space(before: .item)
                 guard let c = current else { try unfinished(parts, depth); break }
                 if c == close { if hasComma, !parts.isEmpty { trailing += 1 }; i += 1; break }
                 if c == "}" { throw Unreadable() }

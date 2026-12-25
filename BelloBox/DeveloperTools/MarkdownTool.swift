@@ -36,12 +36,43 @@ enum MarkdownTool {
     /// Whether a text was written as Markdown, so that showing it formatted helps.
     /// A lone dash or asterisk is ordinary writing.
     static func isFormatted(_ text: String) -> Bool {
-        let head = String(text.prefix(40_000))
-        func count(_ pattern: String) -> Int {
-            (try? NSRegularExpression(pattern: pattern, options: .anchorsMatchLines))?.numberOfMatches(in: head, range: NSRange(head.startIndex..., in: head)) ?? 0
+        var items = 0
+        // One walk over each line, never a search that starts again: an answer can be a single huge line.
+        for line in text.prefix(40_000).split(whereSeparator: \.isNewline) {
+            let body = line.drop { $0 == " " || $0 == "\t" }
+            let marks = body.prefix { $0 == "#" }.count
+            if line.count - body.count <= 3, body.hasPrefix("```") || body.hasPrefix("~~~")
+                || (1...6).contains(marks) && body.dropFirst(marks).first == " " && body.contains(where: { $0 != "#" && $0 != " " }) { return true }
+            if body.contains("|"), body.contains("--"), body.allSatisfy({ " \t:|-".contains($0) }) { return true }
+            if isListItem(body) { items += 1; if items > 1 { return true } }
+            if hasInlineMarks(body) { return true }
         }
-        return count("^ {0,3}(#{1,6} \\S|```|~~~)") > 0 || count("\\*\\*[^\\s*][^*\n]*\\*\\*|`[^`\n]+`") > 0
-            || count("^\\|?[ :|-]*-{3,}[ :-]*\\|[ :|-]*$") > 0 || count("^\\s*([-*+]|\\d{1,3}[.)]) \\S") > 1
+        return false
+    }
+    private static func isListItem(_ body: Substring) -> Bool {
+        var rest = body
+        let digits = body.prefix(4).prefix { $0.isASCII && $0.isNumber }.count
+        if let first = body.first, "-*+".contains(first) { rest = body.dropFirst() }
+        else if (1...3).contains(digits), let sign = body.dropFirst(digits).first, ".)".contains(sign) { rest = body.dropFirst(digits + 1) }
+        else { return false }
+        return rest.first == " " && rest.dropFirst().first.map { !$0.isWhitespace } ?? false
+    }
+    /// `code` or **bold** closed on the same line.
+    private static func hasInlineMarks(_ line: Substring) -> Bool {
+        var ticks: Int?, stars: Int?, place = 0, previous: Character = " "
+        for character in line {
+            if character == "`" {
+                if let open = ticks, place > open + 1 { return true }
+                ticks = place
+            } else if character == "*" {
+                if previous == "*" {
+                    if let open = stars, place - 2 > open { return true }
+                    stars = place
+                }
+            } else if stars == place - 1, character.isWhitespace { stars = nil }
+            previous = character; place += 1
+        }
+        return false
     }
 
     /// The YAML header of a blog post or note describes the page; it is not part of it.

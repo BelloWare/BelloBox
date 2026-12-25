@@ -239,13 +239,15 @@ enum TextDecoder {
     /// "48 69", "0x48 0x69", "\x48\x69", "48:69" and plain "4869".
     static func hexData(_ s: String) -> Data? {
         let cleaned = s.replacingOccurrences(of: #"\\x|0[xX]|[\s:,]"#, with: "", options: .regularExpression)
-        guard cleaned.utf8.count % 2 == 0, !cleaned.isEmpty else { return nil }
-        var bytes: [UInt8] = [], index = cleaned.startIndex
-        while index < cleaned.endIndex {
-            let next = cleaned.index(index, offsetBy: 2)
-            guard let byte = UInt8(cleaned[index..<next], radix: 16), cleaned[index] != "+", cleaned[index] != "-" else { return nil }
-            bytes.append(byte)
-            index = next
+        let digits = Array(cleaned.utf8)
+        guard digits.count % 2 == 0, !digits.isEmpty else { return nil }
+        func value(_ digit: UInt8) -> UInt8? {
+            switch digit { case 48...57: return digit - 48; case 65...70: return digit - 55; case 97...102: return digit - 87; default: return nil }
+        }
+        var bytes: [UInt8] = []
+        for index in stride(from: 0, to: digits.count, by: 2) {
+            guard let high = value(digits[index]), let low = value(digits[index + 1]) else { return nil }
+            bytes.append(high << 4 | low)
         }
         return Data(bytes)
     }

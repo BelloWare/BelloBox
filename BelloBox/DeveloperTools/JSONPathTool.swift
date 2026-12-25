@@ -107,7 +107,7 @@ enum JSONPathTool {
             let a = try values(left).first, b = try values(right).first
             func isEqual() -> Bool {
                 guard let a, let b else { return a == nil && b == nil }
-                if case .number(let x) = a, case .number(let y) = b { return x == y || Double(x) == Double(y) }
+                if case .number(let x) = a, case .number(let y) = b { return x == y || order(x, y) == .equal }
                 return a == b
             }
             switch sign {
@@ -115,7 +115,7 @@ enum JSONPathTool {
             case "!=": return !isEqual()
             default:
                 let order: ComparisonResultOrder
-                if case .number(let x)? = a, case .number(let y)? = b, let x = Double(x), let y = Double(y) { order = x < y ? .less : x > y ? .greater : .equal }
+                if case .number(let x)? = a, case .number(let y)? = b, let known = Self.order(x, y) { order = known }
                 else if case .string(let x)? = a, case .string(let y)? = b { order = x < y ? .less : x > y ? .greater : .equal }
                 else { return false }
                 switch sign { case "<": return order == .less; case ">": return order == .greater; case "<=": return order != .greater; default: return order != .less }
@@ -123,6 +123,15 @@ enum JSONPathTool {
         }
     }
     private enum ComparisonResultOrder { case less, equal, greater }
+    /// By every digit: a Double takes two long IDs next to each other for the same.
+    private static func order(_ x: String, _ y: String) -> ComparisonResultOrder? {
+        if let x = try? JSONExactNumber(x), let y = try? JSONExactNumber(y) {
+            let result = x.compare(y)
+            return result < 0 ? .less : result > 0 ? .greater : .equal
+        }
+        guard let x = Double(x), let y = Double(y) else { return nil }
+        return x < y ? .less : x > y ? .greater : .equal
+    }
 
     private static func label(_ key: String) -> String {
         key.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil ? "." + key : "[" + DeveloperJSON.quoted(key) + "]"
@@ -156,7 +165,7 @@ enum JSONPathTool {
 
     fileprivate struct Reader {
         private let chars: [Character]
-        private var index = 0, depth = 0
+        private var index = 0, depth = 0, conditions = 0
         init(_ text: String) { chars = Array(text.prefix(8_192)) }
 
         private var next: Character? { index < chars.count ? chars[index] : nil }
@@ -238,7 +247,7 @@ enum JSONPathTool {
             let start = index
             if next == "-" { index += 1 }
             while let c = next, c.isASCII, c.isNumber { index += 1 }
-            guard let value = Int(String(chars[start..<index])), abs(value) < 1_000_000_000 else { index = start; return nil }
+            guard let value = Int(String(chars[start..<index])), value.magnitude < 1_000_000_000 else { index = start; return nil }
             return value
         }
         private mutating func string() throws -> String {
@@ -264,7 +273,13 @@ enum JSONPathTool {
         }
         private mutating func single() throws -> Condition {
             space()
-            if next == "!", index + 1 >= chars.count || chars[index + 1] != "=" { index += 1; return .not(try single()) }
+            conditions += 1
+            guard conditions <= 500 else { throw UtilityError("The filter has too many conditions.") }
+            if next == "!", index + 1 >= chars.count || chars[index + 1] != "=" {
+                index += 1; depth += 1; defer { depth -= 1 }
+                guard depth <= 32 else { throw UtilityError("The filter is nested too deeply.") }
+                return .not(try single())
+            }
             if take("(") { let inner = try either(); space(); guard take(")") else { throw next == nil ? UtilityError(incomplete: "Close the filter with ).") : problem("Add )") }; return inner }
             let left = try operand(); space()
             for sign in ["==", "!=", "<=", ">=", "<", ">"] where take(sign) { space(); return .compare(left, sign, try operand()) }
@@ -281,7 +296,7 @@ enum JSONPathTool {
             while let c = next, c.isASCII, c.isNumber || "+-.eE".contains(c) { index += 1 }
             let text = String(chars[start..<index])
             guard Double(text) != nil else { index = start; throw next == nil ? UtilityError(incomplete: "Finish the filter, for example [?(@.price < 10)].") : problem("Use @.name, a number or quoted text") }
-            return .literal(.number(text))
+            return .literal(.number(text.hasPrefix("+") ? String(text.dropFirst()) : text))
         }
     }
 }

@@ -91,7 +91,7 @@ enum CurlImporter {
                     guard !value.contains("\n"), !value.contains("\r") else { throw UtilityError("A header cannot contain a newline.") }
                     // "Name:" removes a default header and "Name;" sends an empty one.
                     if value.hasSuffix(";"), !value.contains(":") { headerLines.append(value.dropLast() + ":") }
-                    else if value.hasSuffix(":") { continue }
+                    else if let colon = value.firstIndex(of: ":"), value[value.index(after: colon)...].allSatisfy(\.isWhitespace) { continue }
                     else { headerLines.append(value) }
                 case "-A", "--user-agent": headerLines.append("User-Agent: " + value)
                 case "-e", "--referer": headerLines.append("Referer: " + value)

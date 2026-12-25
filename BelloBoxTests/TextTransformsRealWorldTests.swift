@@ -47,6 +47,42 @@ final class TextTransformsRealWorldTests: XCTestCase {
     }
 
     /// Layout may only move spaces and line breaks, and doing it twice changes nothing more.
+    func testHexOfTextThatIsNotHexIsRefused() {
+        for text in ["👍🏽", "é", "éé", "0é", "e\u{301}0"] { XCTAssertNil(TextDecoder.decode(text, as: .hex)?.output, text) }
+        XCTAssertEqual(TextDecoder.decode("63 61 66 C3 A9", as: .hex)?.output, "café")
+    }
+
+    func testPrettyAsksTheParserBeforeItCallsAnythingJSON() throws {
+        for text in [#"{"a":1}}"#, "[1]]", "}}}]", "{]}"] { _ = PrettyPrinter.prettyPrint(text) }
+        for text in [#"{a: 'x  y', b: 2,}"#, "{\"a\":1, // note\n\"b\":2}", #"[self  doThing:x  with:"a"]; foo();"#] {
+            let result = PrettyPrinter.prettyPrint(text)
+            XCTAssertNotEqual(result?.language, "JSON", text)
+        }
+        XCTAssertTrue(try XCTUnwrap(PrettyPrinter.prettyPrint(#"{a: 'x  y', b: 2,}"#)).output.contains("x  y"))
+        XCTAssertTrue(try XCTUnwrap(PrettyPrinter.prettyPrint(#"[self  doThing:x  with:"a"]; foo();"#)).output.contains("self doThing"))
+        XCTAssertEqual(PrettyPrinter.prettyPrint(#"{"b":1.50,"a":[]}"#)?.output, "{\n  \"b\": 1.50,\n  \"a\": []\n}")
+    }
+
+    func testPrettyStaysQuickOnAwkwardCode() {
+        let calls = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ".map { "(\($0))" }.joined()
+        for (name, text) in [("minified", "!function(){var x={default:n" + calls + "=1}}();"), ("gradients", "a{background:" + String(repeating: "linear-gradient(rgba(0,0,0,.5),var(--x)),", count: 20) + "url(x)"),
+                             ("prose", String(repeating: "if you go\n", count: 30_000)), ("colons", "a{b:c;}" + String(repeating: "x:", count: 30_000)), ("braces", String(repeating: "f{", count: 30_000)),
+                             ("semicolons", "f(" + String(repeating: ";", count: 30_000)), ("lists", String(repeating: "[", count: 30_000)), ("objects", String(repeating: "{", count: 30_000)),
+                             ("templates", "x={" + String(repeating: "`${", count: 30_000)), ("quotes", "f{" + String(repeating: "\"\"\" ", count: 30_001)), ("slashes", "f{" + String(repeating: "=/ ", count: 30_000)), ("regexes", "f{" + String(repeating: "=/[", count: 30_000))] {
+            let start = Date()
+            _ = PrettyPrinter.prettyPrint(text)
+            XCTAssertLessThan(Date().timeIntervalSince(start), 6, name) // unoptimized; far less in the app
+        }
+    }
+
+    func testPrettyCopiesRegexesTextBlocksAndTemplates() throws {
+        for (code, kept) in [(#"s=s.replace(/  /g, " ");f();"#, "/  /g"), (#"if(/[{}]/.test(a)){b();}"#, "/[{}]/.test"), (#"x=a?/[/;]  b/i:0;f();"#, "/[/;]  b/i"), ("func a(){let s=\"\"\"\n    one\n      two;  {\n    \"\"\"}", "\n    one\n      two;  {\n    \"\"\""),
+                             ("x=`a${b?`c  {d`:\"\"}  e`;f();", "`a${b?`c  {d`:\"\"}  e`"), ("return /a  b/.test(c);", "/a  b/"), ("x=a / b;y=c  /  d;", "a / b")] {
+            let output = try XCTUnwrap(PrettyPrinter.prettyPrint(code)).output
+            XCTAssertTrue(output.contains(kept), "\(code)\n\(output)")
+        }
+    }
+
     func testPrettyCodeKeepsEveryCharacter() throws {
         for code in ["const a = 1 // first\nconst b = {x:1,y:[1,2,3],z:{}}\nfor(let i=0;i<3;i++){if(a){f()}else{g(a,b)}}",
                      "a:hover,a:focus{color:red;background:url(http://x.y/a.png)}@media (max-width:600px){.a{margin:0 auto}}",

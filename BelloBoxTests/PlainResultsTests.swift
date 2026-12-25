@@ -48,6 +48,56 @@ final class PlainResultsTests: XCTestCase {
         XCTAssertEqual(try TextComparison.patch("same\n", "same\n"), "")
     }
 
+    func testAPatchKeepsWindowsLineEndings() throws {
+        let patch = try TextComparison.patch("a\r\nb\r\nc\r\n", "a\r\nB\r\nc\r\n")
+        XCTAssertEqual(Array(patch.utf8), Array("--- a\n+++ b\n@@ -1,3 +1,3 @@\n a\r\n-b\r\n+B\r\n c\r\n".utf8))
+        XCTAssertEqual(try TextComparison.compare("a\r\nb", "a\nb", mode: .lines, ignoreWhitespace: false).notice?.contains("only the first text has Windows line breaks"), true)
+    }
+
+    func testTheTwoWaysToWriteAnAccentArePointedOut() throws {
+        let result = try TextComparison.compare("a caf\u{E9}", "a cafe\u{301}", mode: .lines, ignoreWhitespace: false)
+        XCTAssertEqual([result.added, result.removed], [0, 0])
+        XCTAssertEqual(result.notice?.contains("different Unicode characters"), true)
+        XCTAssertNil(try TextComparison.compare("a\nb", "b\na", mode: .lines, ignoreWhitespace: false).notice)
+        XCTAssertTrue(try TextComparison.patch("caf\u{E9}\n", "cafe\u{301}\n").contains("@@ -1,1 +1,1 @@"), "A patch is about bytes")
+    }
+
+    func testAHopelessComparisonGivesUpAndStaysCorrect() async throws {
+        var seed: UInt64 = 7
+        func lines() -> [Int] { (0..<6_000).map { _ in seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Int(seed >> 40) % 3 } }
+        let a = lines(), b = lines()
+        let (removed, inserted, isShortest) = try MyersDifference.changes(from: a, to: b, limit: 200_000, by: ==)
+        XCTAssertFalse(isShortest)
+        XCTAssertEqual(zip(a, removed).filter { !$1 }.map(\.0), zip(b, inserted).filter { !$1 }.map(\.0))
+        let task = Task.detached { try MyersDifference.changes(from: a, to: b, limit: .max, by: ==).isShortest }
+        task.cancel()
+        do { _ = try await task.value; XCTFail("Cancelled work must stop") } catch { XCTAssertTrue(error is CancellationError) }
+    }
+
+    @MainActor func testCopyPatchWorksInTheBackground() async throws {
+        let model = UtilityWorkbenchModel(command: .compare, selection: TextSelection(text: "a\nb\n", anchorRect: nil, appName: nil, bundleID: nil, pid: nil), snippets: SnippetStore())
+        defer { model.cancel() }
+        model.secondInput = "a\nc\n"
+        model.copyPatch()
+        for _ in 0..<200 where model.message == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n")
+    }
+
+    func testCorrectionNeverSwallowsAColor() throws {
+        XCTAssertEqual(try compact(XCTUnwrap(JSONRepair.make("{color: #fff, b: 1, c: [#000000, #abcd], d: #ff00ff\n}")).json), ##"{"color":"#fff","b":1,"c":["#000000","#abcd"],"d":"#ff00ff"}"##)
+        XCTAssertNil(JSONRepair.make("{color: #tag, b: 1}"), "The value would be lost")
+        XCTAssertNil(JSONRepair.make(#"{"a": "unterminated, "b": 1}"#), "b would be lost")
+        XCTAssertNil(JSONRepair.make(#"{"a": "unterminated, "c": 1}"#), "c would be lost")
+        XCTAssertNotNil(JSONRepair.make(#"{"a": 1, "b"#), "A copy that was cut off")
+        XCTAssertEqual(try compact(XCTUnwrap(JSONRepair.make("{a: # note\n 1, # add\n b: [ # bad\n 2]}")).json), #"{"a":1,"b":[2]}"#)
+    }
+
+    func testOnlyAnEmptyHeaderIsRemovedFromACurlCommand() throws {
+        let draft = try CurlImporter.parse("curl https://example.com -H 'X-Foo: abc:' -H 'Accept:' -H 'X-Bar: '")
+        XCTAssertTrue(draft.headers.contains("X-Foo: abc:"))
+        XCTAssertFalse(draft.headers.contains("Accept") || draft.headers.contains("X-Bar"))
+    }
+
     // MARK: JSON paths
 
     private let shop = #"{"store":{"book":[{"title":"A","price":8.95,"tags":["x"]},{"title":"B","price":12,"isbn":"1"},{"title":"C","price":22.5,"isbn":"2"}],"bike":{"price":19.95,"max speed":30}},"limit":10}"#
@@ -95,6 +145,38 @@ final class PlainResultsTests: XCTestCase {
         XCTAssertEqual(try run(.cookies, "Cookie: a=1; b=x=y", ["mode": "Cookie"]), "a = 1\nb = x=y")
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertEqual(HTTPFieldNotes.cookieNotes([("expires", "Wed, 09 Jun 2021 10:18:14 GMT")], now: now).first?.hasPrefix("Deleted: it expired"), true)
+    }
+
+    func testPathsWithExtremeNumbersAndNestingGiveAnAnswer() throws {
+        for path in ["$[-9223372036854775808]", "$[::-9223372036854775808]", "$[-9223372036854775808:]", "$[99999999999]", "$[?" + String(repeating: "!", count: 3_000) + "@.a]", "$[?" + Array(repeating: "@", count: 2_000).joined(separator: "||") + "]"] {
+            XCTAssertThrowsError(try run(.jsonPointer, "[1,2,3]", ["pointer": path]), String(path.prefix(40)))
+        }
+        XCTAssertEqual(try compact(run(.jsonPointer, #"[{"a":1},{"b":1}]"#, ["pointer": "$[?!!@.a]"])), #"[{"a":1}]"#)
+    }
+
+    func testAliasesThatExpandWithoutEndAreRefused() {
+        var yaml = "a0: &a0 [x,x,x,x,x,x,x,x,x]\n"
+        for level in 1...9 { yaml += "a\(level): &a\(level) [" + Array(repeating: "*a\(level - 1)", count: 9).joined(separator: ",") + "]\n" }
+        let start = Date()
+        XCTAssertThrowsError(try DataConversion.convert(yaml, from: .yaml, to: .json))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+    }
+
+    func testFiltersCompareNumbersByEveryDigit() throws {
+        let ids = #"[{"id":9007199254740992},{"id":9007199254740993},{"id":1.50}]"#
+        for (filter, expected) in [("@.id==9007199254740993", #"[{"id":9007199254740993}]"#), ("@.id>9007199254740992", #"[{"id":9007199254740993}]"#),
+                                   ("@.id<=9007199254740992 && @.id!=1.5", #"[{"id":9007199254740992}]"#), ("@.id==15e-1", #"[{"id":1.50}]"#)] {
+            XCTAssertEqual(try compact(run(.jsonPointer, ids, ["pointer": "$[?(\(filter))]"])), expected, filter)
+        }
+    }
+
+    func testRecognizingMarkdownStaysQuickOnAwkwardText() {
+        let start = Date()
+        for text in ["-", "- ", "|-", "-|x", "`", "**a", "*", " ", "\n", " \n", "1.", "#", "| --- ", "~", "**a `"] { _ = MarkdownTool.isFormatted(String(repeating: text, count: 40_000)) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+        XCTAssertFalse(MarkdownTool.isFormatted(String(repeating: "-", count: 5_000)))
+        for text in ["5 ** 2 ** 3", "a ** b", "#hashtag", "it's `", "``", "** not bold **", "1.5 liters\n2.5 liters", "-1\n-2"] { XCTAssertFalse(MarkdownTool.isFormatted(text), text) }
+        for text in ["see **this one**.", "| a |\n|:--|--:|\n", "   # Title"] { XCTAssertTrue(MarkdownTool.isFormatted(text), text) }
     }
 
     func testOnlyAnswersWrittenAsMarkdownOfferAFormattedView() {

@@ -81,7 +81,7 @@ indirect enum DeveloperJSON: Equatable {
             }
             if [9, 10, 13, 32].contains(byte) { continue }
             let closes = byte == 93 || byte == 125
-            if closes { depth -= 1 }
+            if closes { depth = max(0, depth - 1) }
             // An empty collection stays on one line.
             if closes != justOpened { if closes || justOpened { newLine() } }
             justOpened = false

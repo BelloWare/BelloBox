@@ -130,9 +130,12 @@ enum DataConversion {
     }
 
     private static func json(_ root: Node) throws -> DeveloperJSON {
-        var anchors: [String: Node] = [:], visited = 0
+        var anchors: [String: Node] = [:], visited = 0, collected = 0
         func collect(_ node: Node, depth: Int) throws {
             guard depth < 64 else { throw UtilityError("YAML nesting exceeds 64 levels.") }
+            // Aliases arrive expanded, and a few lines of them can stand for billions of values.
+            collected += 1
+            guard collected <= 20_000 else { throw UtilityError("YAML exceeds the nesting or expanded-node limit. Check for recursive or heavily repeated aliases.") }
             if let anchor = node.anchor { anchors[anchor.rawValue] = node }
             switch node {
             case .mapping(let pairs): for pair in pairs { try collect(pair.value, depth: depth + 1) }

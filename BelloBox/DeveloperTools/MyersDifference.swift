@@ -27,21 +27,41 @@
 enum MyersDifference {
     /// Offsets in `old` that are removed and offsets in `new` that are inserted.
     static func changes<T>(from old: [T], to new: [T], by equal: (T, T) -> Bool) -> (removed: [Bool], inserted: [Bool]) {
+        let (removed, inserted, _) = solve(old, new, equal, limit: .max) { false }
+        return (removed, inserted)
+    }
+
+    /// The same for long texts: it can be cancelled, and gives up on the shortest answer
+    /// after `limit` steps. What it had not reached by then counts as changed.
+    static func changes<T>(from old: [T], to new: [T], limit: Int, by equal: (T, T) -> Bool) throws -> (removed: [Bool], inserted: [Bool], isShortest: Bool) {
+        let result = solve(old, new, equal, limit: limit) { Task.isCancelled }
+        try Task.checkCancellation()
+        return result
+    }
+
+    private static func solve<T>(_ old: [T], _ new: [T], _ equal: (T, T) -> Bool, limit: Int, isCancelled: () -> Bool) -> (removed: [Bool], inserted: [Bool], isShortest: Bool) {
         var removed = [Bool](repeating: false, count: old.count)
         var inserted = [Bool](repeating: false, count: new.count)
         let box = Rect(left: 0, top: 0, right: old.count, bottom: new.count).shrunk(old, new, equal)
-        var search = Search(size: box.size)
+        var search = Search(size: box.size, remaining: limit), isShortest = true
         var stack: [Rect] = []
         var current = box
         while true {
-            let (edit, snake) = search.middleSnake(in: current, old, new, equal)
+            guard let (edit, snake) = search.middleSnake(in: current, old, new, equal, isCancelled: isCancelled) else {
+                for offset in current.left..<current.right { removed[offset] = true }
+                for offset in current.top..<current.bottom { inserted[offset] = true }
+                isShortest = false
+                guard let next = stack.popLast() else { return (removed, inserted, isShortest) }
+                current = next
+                continue
+            }
             switch edit {
             case .remove(let offset): removed[offset] = true
             case .insert(let offset): inserted[offset] = true
             case nil: break
             }
             guard let snake else {
-                guard let next = stack.popLast() else { return (removed, inserted) }
+                guard let next = stack.popLast() else { return (removed, inserted, isShortest) }
                 current = next
                 continue
             }
@@ -80,8 +100,10 @@ enum MyersDifference {
         var forward: [Int]
         var backward: [Int]
         let offset: Int
+        var remaining: Int
 
-        init(size: Int) {
+        init(size: Int, remaining: Int) {
+            self.remaining = remaining
             // One spare slot on each side: depth 0 writes k = 1 even when size is 0.
             offset = size + 1
             forward = [Int](repeating: 0, count: size * 2 + 3)
@@ -98,7 +120,7 @@ enum MyersDifference {
             set { backward[offset + c] = newValue }
         }
 
-        mutating func middleSnake<T>(in box: Rect, _ old: [T], _ new: [T], _ equal: (T, T) -> Bool) -> (Edit?, Rect?) {
+        mutating func middleSnake<T>(in box: Rect, _ old: [T], _ new: [T], _ equal: (T, T) -> Bool, isCancelled: () -> Bool) -> (Edit?, Rect?)? {
             guard box.size > 1 else {
                 if box.size == 0 { return (nil, nil) }
                 return box.width == 1 ? (.remove(box.left), nil) : (.insert(box.top), nil)
@@ -106,6 +128,8 @@ enum MyersDifference {
             self[forward: 1] = box.left
             self[backward: 1] = box.bottom
             for depth in 0...box.max {
+                remaining -= 2 * depth + 2
+                if remaining < 0 || depth % 128 == 127 && isCancelled() { remaining = -1; return nil }
                 if box.isOdd {
                     if let result = forwardSearch(in: box, depth: depth, old, new, equal) { return result }
                     _ = backwardSearch(in: box, depth: depth, old, new, equal)

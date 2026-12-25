@@ -14,6 +14,8 @@ struct ComparisonRow: Identifiable, Equatable {
 }
 struct ComparisonResult {
     let rows: [ComparisonRow]
+    /// Something the rows alone do not show.
+    var notice: String?
     var added: Int { rows.filter { $0.kind == .added }.count }
     var removed: Int { rows.filter { $0.kind == .removed }.count }
     var text: String { rows.map(\.marked).joined(separator: "\n") }
@@ -72,36 +74,49 @@ enum TextComparison {
         guard a.count + b.count <= 60_000 else { throw UtilityError("Compare up to 60,000 lines, words, or JSON fields, counting both texts. Narrow the selection first.") }
         // Our copy of Swift 6.3.3's diff, not the OS runtime's `difference(from:)`,
         // whose choice among equally short alignments varies with macOS.
-        let (removals, insertions) = try differences(a, b)
-        var rows: [ComparisonRow] = [], i = 0, j = 0
+        let (removals, insertions, isShortest) = try differences(a, b)
+        var rows: [ComparisonRow] = [], i = 0, j = 0, hasTwins = false
         func append(_ text: String, _ kind: ComparisonRow.Kind) { 
             rows.append(.init(id: rows.count, kind: kind, text: text, oldLine: mode == .lines && kind != .added ? i + 1 : nil, newLine: mode == .lines && kind != .removed ? j + 1 : nil))
         }
         while i < a.count || j < b.count {
             if i < a.count && removals[i] { append(a[i], .removed); i += 1 }
             else if j < b.count && insertions[j] { append(b[j], .added); j += 1 }
-            else if i < a.count && j < b.count { append(a[i], .same); i += 1; j += 1 }
+            else if i < a.count && j < b.count { hasTwins = hasTwins || !a[i].utf8.elementsEqual(b[j].utf8); append(a[i], .same); i += 1; j += 1 }
             else { break }
         }
         if mode == .lines { try highlightChanges(in: &rows) }
-        return ComparisonResult(rows: rows)
+        var notices: [String] = []
+        if !isShortest { notices.append("The two differ too much to find every equal line, so some are shown as changed.") }
+        if hasTwins { notices.append("Some text shown as equal is written with different Unicode characters, such as é in one or in two parts.") }
+        if mode == .lines, left.utf8.contains(13) != right.utf8.contains(13) { notices.append("The line endings differ: only the \(left.utf8.contains(13) ? "first" : "second") text has Windows line breaks (CRLF).") }
+        return ComparisonResult(rows: rows, notice: notices.isEmpty ? nil : notices.joined(separator: " "))
+    }
+
+    /// Text compared byte by byte, for a patch: String takes the two ways to write é for the same.
+    private struct Exact: Hashable {
+        let text: String
+        static func == (a: Self, b: Self) -> Bool { a.text.utf8.elementsEqual(b.text.utf8) }
+        func hash(into hasher: inout Hasher) { var text = text; text.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) } }
     }
 
     /// Each distinct text becomes a number first: comparing lines is then as cheap as comparing two integers.
-    private static func differences(_ a: [String], _ b: [String]) throws -> (removed: [Bool], inserted: [Bool]) {
-        var numbers: [String: Int] = [:]
-        func numbered(_ texts: [String]) -> [Int] { texts.map { text in if let number = numbers[text] { return number }; numbers[text] = numbers.count; return numbers.count - 1 } }
+    private static func differences<Text: Hashable>(_ a: [Text], _ b: [Text]) throws -> (removed: [Bool], inserted: [Bool], isShortest: Bool) {
+        var numbers: [Text: Int] = [:]
+        func numbered(_ texts: [Text]) -> [Int] { texts.map { text in if let number = numbers[text] { return number }; numbers[text] = numbers.count; return numbers.count - 1 } }
+        // Enough for any two texts of 8,000 lines together, and about a second of work.
+        let limit = 150_000_000
         let left = numbered(a), right = numbered(b)
-        guard left.count + right.count > 8_000 else { return MyersDifference.changes(from: left, to: right, by: ==) }
+        guard left.count + right.count > 8_000 else { return try MyersDifference.changes(from: left, to: right, limit: limit, by: ==) }
         // In long texts, lines the other side does not have are changes without searching for them.
         let inLeft = Set(left), inRight = Set(right)
         let keptLeft = left.indices.filter { inRight.contains(left[$0]) }, keptRight = right.indices.filter { inLeft.contains(right[$0]) }
-        let (removed, inserted) = MyersDifference.changes(from: keptLeft.map { left[$0] }, to: keptRight.map { right[$0] }, by: ==)
+        let (removed, inserted, isShortest) = try MyersDifference.changes(from: keptLeft.map { left[$0] }, to: keptRight.map { right[$0] }, limit: limit, by: ==)
         try Task.checkCancellation()
         var removals = [Bool](repeating: true, count: left.count), insertions = [Bool](repeating: true, count: right.count)
         for (index, isRemoved) in zip(keptLeft, removed) { removals[index] = isRemoved }
         for (index, isInserted) in zip(keptRight, inserted) { insertions[index] = isInserted }
-        return (removals, insertions)
+        return (removals, insertions, isShortest)
     }
 
     /// The change from the first text to the second as a unified diff, which `patch` and `git apply` accept.
@@ -111,13 +126,14 @@ enum TextComparison {
         let open = "\u{0}"
         func lines(_ text: String) -> [String] {
             if text.isEmpty { return [] }
-            var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+            // By bytes: a Windows line keeps its CR, or the patch would not apply to the file.
+            var lines = text.utf8.split(separator: 10, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
             if lines.last == "" { lines.removeLast() } else { lines[lines.count - 1] += open }
             return lines
         }
         let a = lines(left), b = lines(right)
         guard a.count + b.count <= 60_000 else { throw UtilityError("Make a patch from up to 60,000 lines, counting both texts.") }
-        let (removals, insertions) = try differences(a, b)
+        let (removals, insertions, _) = try differences(a.map(Exact.init), b.map(Exact.init))
         var edits: [(sign: Character, text: String, old: Int, new: Int)] = [], i = 0, j = 0
         while i < a.count || j < b.count {
             if i < a.count, removals[i] { edits.append(("-", a[i], i, j)); i += 1 }
