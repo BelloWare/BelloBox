@@ -270,11 +270,11 @@ struct OnboardingView: View {
     private var providerStep: some View {
         VStack(alignment: .leading, spacing: 14) {
             stepHeader("Connect your AI", systemImage: "antenna.radiowaves.left.and.right")
-            Text("Bring your own AI: pick a format, add your details, optionally Load the model list, then run a quick hello to confirm it works. You can Skip and set this up later in Settings.")
+            Text("Pick who answers, add your key and a model, then test it. Every other tool works without an AI, and you can add one later in Settings.")
                 .foregroundStyle(BoxTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
-            ProviderConfigView(settings: settings)
+            ProviderConfigView(settings: settings, collapsesBehavior: true)
         }
     }
 
@@ -291,12 +291,12 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 12) {
                 bullet("menubar.arrow.up.rectangle", "Find Bello Box in the menu bar", "The Bello Box icon opens Settings and this guide anytime.")
                 if settings.globalHotkeyEnabled {
-                    bullet("keyboard", "Summon with a hotkey", "\(settings.globalHotkey.displayString) shows the Bello Box command palette for whatever you have selected.")
+                    bullet("keyboard", "Press \(settings.globalHotkey.displayString) in any app", "Type what you want done, a sum, a date, or an app’s name. With text selected, tools that fit it come first.")
                 }
                 if settings.floatingButtonEnabled {
-                    bullet("cursorarrow.rays", "Use the toolbar", "Select text with the mouse and a small Bello Box toolbar appears beside it.")
+                    bullet("cursorarrow.rays", "Use the toolbar", "Select text with the mouse and it appears beside your selection.")
                 }
-                bullet("camera.viewfinder", "Capture screenshots and recordings", "Screen Recording is requested lazily if you did not grant it yet. OCR only runs from the screenshot editor when you ask for it.")
+                bullet("camera.viewfinder", "Capture screenshots and recordings", "macOS asks for Screen Recording the first time, if you have not allowed it yet.")
             }
             .padding(.top, 4)
 
@@ -346,11 +346,11 @@ struct OnboardingView: View {
     private var doneSummary: String {
         switch (settings.floatingButtonEnabled, settings.globalHotkeyEnabled) {
         case (true, true):
-            return "Select text in any app and use the Bello Box button that appears — or press \(settings.globalHotkey.displayString) to summon the command palette on the current selection."
+            return "Select text in any app and click a tool in the small toolbar that appears, or press \(settings.globalHotkey.displayString) to search every tool."
         case (true, false):
-            return "Select text in any app, then use the Bello Box button that appears next to your selection."
+            return "Select text in any app, then click a tool in the small toolbar that appears beside it."
         case (false, true):
-            return "Select text in any app, then press \(settings.globalHotkey.displayString) to summon the Bello Box command palette."
+            return "Select text in any app, then press \(settings.globalHotkey.displayString) to see the tools that fit it."
         case (false, false):
             return "Open Bello Box from the menu bar when you need it. You can turn on the toolbar or the shortcut in Settings anytime."
         }

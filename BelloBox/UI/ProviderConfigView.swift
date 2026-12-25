@@ -6,6 +6,9 @@ import SwiftUI
 /// "say hi" connection test. Handles OpenAI, Anthropic, and Codex app-server.
 struct ProviderConfigView: View {
     @ObservedObject var settings: AppSettings
+    /// Setup folds what most people never change.
+    var collapsesBehavior = false
+    @State private var showsBehavior = false
     @Environment(\.undoManager) private var undoManager
 
     @State private var models: [String] = []
@@ -50,7 +53,13 @@ struct ProviderConfigView: View {
 
             modelRow
             testRow
-            AIGenerationSettingsView(settings: settings)
+            if collapsesBehavior {
+                DisclosureGroup("Model options", isExpanded: $showsBehavior) {
+                    AIGenerationSettingsView(settings: settings).padding(.top, 8)
+                }.font(.system(size: 12, weight: .medium))
+            } else {
+                AIGenerationSettingsView(settings: settings)
+            }
             if settings.providerKind == .codexCLI { codexPolicyRows }
             Text(settings.providerKind.isHTTP
                  ? "Used by Ask AI, World Clock copilot, and AI screenshot text recognition."

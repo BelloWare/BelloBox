@@ -3,6 +3,22 @@ import XCTest
 @testable import BelloBox
 
 final class WorldClockTests: XCTestCase {
+    func testBestTimeSuitsMostPeopleAndIsStillAhead() throws {
+        func zone(_ name: String) throws -> TimeZone { try XCTUnwrap(TimeZone(identifier: name)) }
+        func date(_ text: String) throws -> Date { try XCTUnwrap(ISO8601DateFormatter().date(from: text)) }
+        let berlin = try zone("Europe/Berlin"), newYork = try zone("America/New_York"), singapore = try zone("Asia/Singapore")
+        let day = WorldClockTimeline(containing: try date("2026-06-10T10:00:00Z"), anchorTimeZone: berlin)
+        let early = try date("2026-06-01T00:00:00Z")
+        // 15:00 in Berlin is 9:00 in New York: the first hour in which both work.
+        XCTAssertEqual(WorldClockViewModel.bestTime(on: day, zones: [berlin, newYork], after: early), try date("2026-06-10T13:00:00Z"))
+        XCTAssertEqual(WorldClockViewModel.bestTime(on: day, zones: [berlin, newYork], after: try date("2026-06-10T13:10:00Z")), try date("2026-06-10T13:30:00Z"))
+        // Nobody at night: 8:00 in New York, 14:00 in Berlin, 20:00 in Singapore.
+        XCTAssertEqual(WorldClockViewModel.bestTime(on: day, zones: [berlin, newYork, singapore], after: early), try date("2026-06-10T11:00:00Z"))
+        XCTAssertNil(WorldClockViewModel.bestTime(on: day, zones: [], after: early))
+        // A day that is over can still be planned from, as a pattern.
+        XCTAssertNotNil(WorldClockViewModel.bestTime(on: day, zones: [berlin], after: try date("2026-07-01T00:00:00Z")))
+    }
+
     func testMeetingQualityUsesDocumentedLocalTimeBoundaries() throws {
         let singapore = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
 

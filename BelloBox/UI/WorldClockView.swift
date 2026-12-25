@@ -99,6 +99,10 @@ struct WorldClockView: View {
                 .environment(\.timeZone, viewModel.anchorTimeZone).fixedSize()
                 .accessibilityIdentifier("worldClockExactTime")
                 Spacer(minLength: 8)
+                Button("Best Time") { viewModel.goToBestTime() }.buttonStyle(SecondaryButtonStyle())
+                    .help("Go to the hour of this day that suits your locations best (⌘B)")
+                    .keyboardShortcut("b", modifiers: .command)
+                    .accessibilityIdentifier("worldClockBestTime")
                 QualityBadge(quality: viewModel.selectedMeetingQuality)
                     .help("Combined availability across all locations; based on local hours")
             }

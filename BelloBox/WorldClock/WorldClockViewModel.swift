@@ -236,6 +236,30 @@ final class WorldClockViewModel: ObservableObject {
         if !before.isFollowingNow { recordUndo("Now", before) }
     }
 
+    /// Moves to the hour of the shown day that suits most people best: nobody
+    /// at night if possible, then as many as possible in working hours. Hours
+    /// that have passed do not count, and an evening looks at the next day.
+    func goToBestTime(now: Date = Date()) {
+        let before = plan
+        var day = timeline
+        if now >= day.start, day.end.timeIntervalSince(now) < 3_600 { day = day.moving(byDays: 1, preservingLocalTimeOf: selectedInstant).timeline }
+        guard let best = Self.bestTime(on: day, zones: zoneIDs.map(Self.validTimeZone), after: now) else { return }
+        focus(on: best)
+        recordUndo("Best Time", before)
+    }
+
+    nonisolated static func bestTime(on day: WorldClockTimeline, zones: [TimeZone], after now: Date) -> Date? {
+        guard !zones.isEmpty else { return nil }
+        var best: (date: Date, worst: Int, sum: Int)?
+        for date in stride(from: day.start, to: day.end, by: 30 * 60) where day.end <= now || date >= now {
+            // A meeting takes about an hour, so its last quarter counts as well.
+            let people = zones.map { min(MeetingTimeQuality.at(date, in: $0), MeetingTimeQuality.at(date.addingTimeInterval(45 * 60), in: $0)).rawValue }
+            let worst = people.min() ?? 0, sum = people.reduce(0, +)
+            if best.map({ (worst, sum) > ($0.worst, $0.sum) }) ?? true { best = (date, worst, sum) }
+        }
+        return best?.date
+    }
+
     func refreshCurrentTime(_ now: Date) {
         guard isFollowingNow else { return }
         if now < timeline.start || now >= timeline.end {
