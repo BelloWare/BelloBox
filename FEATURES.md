@@ -50,6 +50,10 @@ result. **Return** copies it.
 - **Times elsewhere:** `time in tokyo`, `6pm new york` (their 6 pm on your
   clock), `9am in london` (your 9 am on theirs), `15:00 london to new york`
 - **Colors:** `#ff6600`, `rgb(255 102 0)`, `hsl(24 100% 50%)`
+- **Number bases:** `0xff`, `255 in hex`, `0b1010 to decimal`
+- **Text:** `base64`, `md5`, `snake case` or `sort lines` on the selected text, or
+  `base64 hello` on the text you type
+- **New values:** `uuid 5`, `uuid v7`, `ulid`, `password 24`, `lorem`, `now`, `today`
 - **Unix timestamps:** `1700000000` or its 13-digit millisecond form
 
 Answers are worked out on this Mac. A date on its own, version numbers and

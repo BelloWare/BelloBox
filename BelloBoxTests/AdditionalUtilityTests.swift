@@ -47,6 +47,13 @@ final class AdditionalUtilityTests: XCTestCase {
         XCTAssertTrue(try run(.numberBase, "-000").text.contains("Decimal  0"))
         XCTAssertEqual(try run(.numberBase, "255", ["outputBase": "16"]).text, "ff")
         XCTAssertThrowsError(try run(.numberBase, "0b12", ["base": "2"]))
+        for (input, base, decimal) in [("0xFF", "10", "255"), ("0b1111_0000", "10", "240"), ("0o17", "16", "15"), ("0b1", "16", "177"), ("1_000_000", "10", "1000000"), ("1111 0000", "2", "240"), ("1,024", "10", "1024")] {
+            XCTAssertEqual(try? run(.numberBase, input, ["base": base, "outputBase": "10"]).text, decimal, input)
+        }
+        for (query, answer) in [("0xff", "255"), ("255 in hex", "0xff"), ("0b1010 to decimal", "10"), ("-0x10", "-16"), ("1,000 to binary", "0b1111101000"), ("0xffffffffffffffff", "18446744073709551615")] {
+            XCTAssertEqual(LauncherQuickAnswer.make(query)?.text, answer, query)
+        }
+        for query in ["255", "0", "5 to 6", "0xyz", "12 in", "2 in hexagon"] { XCTAssertFalse(LauncherQuickAnswer.make(query)?.text.hasPrefix("0x") == true, query) }
         XCTAssertThrowsError(try run(.numberBase, String(repeating: "1", count: 257)))
     }
     func testColorFormatsAndUnroundedContrast() throws {

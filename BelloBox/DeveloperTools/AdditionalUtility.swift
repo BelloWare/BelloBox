@@ -104,7 +104,7 @@ enum AdditionalUtilityKind: String, CaseIterable, Identifiable {
         switch self {
         case .calculator: return "Expression · radians · e.g. sqrt(144) + 2^3"
         case .units: return "Value · 5 or 5 km"
-        case .numberBase: return "Integer · optional sign and matching 0x / 0b / 0o prefix"
+        case .numberBase: return "Integer · 0x, 0b and 0o set the base"
         case .color, .contrast, .gradient: return self == .contrast ? "Text color" : self == .gradient ? "Start color" : "Color · HEX, rgb(), or hsl()"
         case .jsonPointer, .jsonCode, .sqlInsert: return "JSON input"
         case .jsonFlatten: return "JSON or typed path entries"
