@@ -296,8 +296,8 @@ final class CaptureOverlayView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard !interactionLocked else { return }
         let point = localPoint(for: event)
-        let point = areaPoint(for: event)
-        drag?.drag(to: point)
+        let corner = areaPoint(for: event)
+        drag?.drag(to: corner)
         updateModifiers(event.modifierFlags)
         let picked = drag?.rect ?? CGRect(origin: point, size: .zero)
         guard let displayID = ScreenCoordinateSpace.displayID(for: screen),
