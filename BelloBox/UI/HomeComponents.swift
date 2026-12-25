@@ -52,7 +52,7 @@ struct HomeStartTile: View {
             VStack(alignment: .leading, spacing: 14) {
                 ToolBadge(symbol: command.symbol, size: 40)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(command.shortTitle).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    Text(command.shortTitle).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     Text(detail).font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText).lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -120,11 +120,19 @@ struct HomeGroupBar: View {
     @Binding var selection: AdditionalUtilityKind.Group?
 
     var body: some View {
-        HStack(spacing: 6) {
-            chip("All", group: nil)
-            ForEach([AdditionalUtilityKind.Group.data, .text, .math, .design, .security], id: \.self) { chip($0.rawValue, group: $0) }
+        // Two short rows in a narrow window; names are never cut off.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { chips([nil, .data, .text, .math, .design, .security]) }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) { chips([nil, .data, .text]) }
+                HStack(spacing: 6) { chips([.math, .design, .security]) }
+            }
         }
         .accessibilityElement(children: .contain).accessibilityLabel("Tool group")
+    }
+
+    private func chips(_ groups: [AdditionalUtilityKind.Group?]) -> some View {
+        ForEach(groups, id: \.self) { chip($0?.rawValue ?? "All", group: $0) }
     }
 
     private func chip(_ title: String, group: AdditionalUtilityKind.Group?) -> some View {

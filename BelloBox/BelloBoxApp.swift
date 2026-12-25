@@ -22,6 +22,7 @@ struct BelloBoxApp: App {
                 Button("Check for Updates…") { appDelegate.checkForUpdates() }
             }
             CommandGroup(after: .newItem) {
+                Button("Search Apps and Tools…") { appDelegate.overlay?.openLauncher() }
                 Button(reopenTitle) { appDelegate.overlay?.reopenLastTool() }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
                     .disabled(closedTools.latest == nil)
@@ -47,39 +48,25 @@ struct BelloBoxApp: App {
 
         Divider()
 
-        Button("Ask Bello Box About Selection") {
-            appDelegate.overlay?.triggerOnCurrentSelection()
-        }
-        Button("Capture Screenshot…") {
-            appDelegate.overlay?.triggerScreenshotCapture()
-        }
-        Button("Copy Text from Screen…") {
-            appDelegate.overlay?.triggerScreenText(snapshotDelay: 0.2)
-        }
-        Button("Capture Scrolling Screenshot…") {
-            appDelegate.overlay?.triggerScrollingScreenshotCapture()
-        }
+        Button("Ask AI About Selection") { appDelegate.overlay?.triggerOnCurrentSelection() }
+        Button("Text Tools on Selection") { appDelegate.overlay?.triggerTextToolsOnCurrentSelection() }
+        Button("QR Code from Selection") { appDelegate.overlay?.triggerQROnCurrentSelection() }
+
+        Divider()
+
+        Button("Capture Screenshot…") { appDelegate.overlay?.triggerScreenshotCapture() }
+        Button("Capture Scrolling Screenshot…") { appDelegate.overlay?.triggerScrollingScreenshotCapture() }
+        Button("Copy Text from Screen…") { appDelegate.overlay?.triggerScreenText(snapshotDelay: 0.2) }
+
+        Divider()
+
+        Button("Record Screen…") { appDelegate.overlay?.triggerRecording() }
+        Button("Stop Recording") { appDelegate.overlay?.stopRecording() }
+            .disabled(!(appDelegate.overlay?.isRecording ?? false))
+        Button("Convert Video to GIF…") { appDelegate.overlay?.openVideoToGIF() }
         Button("Live Transcribe…") { appDelegate.overlay?.openLauncher(command: .transcribe) }
         Button("Stop Transcribing") { appDelegate.overlay?.stopTranscription() }
             .disabled(!(appDelegate.overlay?.canStopTranscription ?? false))
-        Button("Record Screen…") {
-            appDelegate.overlay?.triggerRecording()
-        }
-        Button("Stop Recording") {
-            appDelegate.overlay?.stopRecording()
-        }
-        .disabled(!(appDelegate.overlay?.isRecording ?? false))
-        Button("Convert Video to GIF…") {
-            appDelegate.overlay?.openVideoToGIF()
-        }
-        Button("Generate QR Code from Selection") {
-            appDelegate.overlay?.triggerQROnCurrentSelection()
-        }
-        Button("Text Tools on Selection") {
-            appDelegate.overlay?.triggerTextToolsOnCurrentSelection()
-        }
-        Text(settings.isConfigured ? "Provider: \(settings.providerKind.displayName)" : "Not configured — open Settings")
-            .font(.caption)
 
         Divider()
 
@@ -87,6 +74,11 @@ struct BelloBoxApp: App {
 
         Button("Set Up Bello Box…") { appDelegate.showOnboarding() }
 
+        if settings.isConfigured {
+            Text("AI: \(settings.providerKind.displayName)")
+        } else {
+            Button("Connect an AI…") { appDelegate.showSettings(category: .ai) }
+        }
         Button("Settings…") { appDelegate.showSettings() }
             .keyboardShortcut(",", modifiers: .command)
 

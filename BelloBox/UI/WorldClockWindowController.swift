@@ -27,11 +27,11 @@ final class WorldClockWindowController: NSObject, NSWindowDelegate {
         let viewModel = WorldClockViewModel(settings: settings, seedDate: handoff?.instant, preferences: preferences)
         if let handoff { viewModel.adopt(handoff) }
         let rootView = WorldClockView(viewModel: viewModel, onOpenSettings: onOpenSettings)
-        let hosting = NSHostingController(rootView: ToolViewport(minimumSize: NSSize(width: 780, height: 640)) { rootView }
+        let hosting = NSHostingController(rootView: ToolViewport(minimumSize: NSSize(width: 640, height: 500)) { rootView }
             .workspaceBackground().windowSurfacePreferences(settings))
         let panel = WorldClockPanel(contentViewController: hosting)
         panel.delegate = self
-        AppWindowChrome.size(panel, content: NSSize(width: 920, height: 740), minimum: NSSize(width: 780, height: 640))
+        AppWindowChrome.size(panel, content: NSSize(width: 920, height: 740), minimum: NSSize(width: 640, height: 500))
         panel.setFrameAutosaveName("BelloBoxWorldClockWindow")
         AppWindowChrome.place(panel, on: Self.hasSavedFrame ? panel.screen : nil, centered: !Self.hasSavedFrame)
 

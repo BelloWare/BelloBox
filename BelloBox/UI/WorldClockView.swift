@@ -24,7 +24,7 @@ struct WorldClockView: View {
             Divider()
             footer
         }
-        .frame(minWidth: 780, minHeight: 640)
+        .frame(minWidth: 640, minHeight: 500)
         .workspaceBackground().buttonStyle(SecondaryButtonStyle()).tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
         .onReceive(timer) { viewModel.refreshCurrentTime($0) }
         .sheet(isPresented: $showingZonePicker) {
@@ -227,7 +227,7 @@ private struct WorldClockZoneRow: View {
                 Text(zone.zoneText).font(.system(size: 11)).foregroundStyle(BoxTheme.secondaryText)
             }
             Spacer(minLength: 6)
-            QualityBadge(quality: zone.quality).frame(width: 86)
+            QualityBadge(quality: zone.quality).frame(width: 96)
             VStack(alignment: .trailing, spacing: 4) {
                 Text(zone.timeText).font(.system(size: 26, weight: .medium, design: .rounded)).monospacedDigit()
                 HStack(spacing: 5) {

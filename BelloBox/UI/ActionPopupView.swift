@@ -33,6 +33,10 @@ struct ActionPopupView: View {
 
     @State private var showsSelection = true
     @State private var promptExtraHeight: CGFloat = 0
+    /// The choice holds for the next answers too, until Bello Box quits.
+    private static var lastShowsFormatted = false
+    @State private var showsFormatted = Self.lastShowsFormatted
+    @State private var formattedAnswer: UtilityVisual?
 
     private let columns = [GridItem(.adaptive(minimum: 180), spacing: 10)]
 
@@ -191,6 +195,10 @@ struct ActionPopupView: View {
                     if viewModel.answers.count > 1 { answerSwitcher }
                 }
                 Spacer()
+                if formattedAnswer != nil, !viewModel.isStreaming {
+                    ToolChoiceBar(selection: $showsFormatted, choices: [(false, "Text"), (true, "Formatted")], label: "Show answer as", compact: true)
+                        .fixedSize().help("Copy and Replace always use the text as it was written")
+                }
                 if viewModel.isStreaming {
                     Button("Stop") { viewModel.cancel() }.buttonStyle(SecondaryButtonStyle()).help("Stop writing (esc)")
                 } else if viewModel.canRetry {
@@ -220,14 +228,21 @@ struct ActionPopupView: View {
                     if viewModel.errorMessage == nil || !viewModel.resultText.isEmpty {
                         if viewModel.resultText.isEmpty, viewModel.wasStopped {
                             Text("Stopped before anything was written.").font(.callout).foregroundStyle(BoxTheme.secondaryText)
+                        } else if showsFormatted, !viewModel.isStreaming, let formattedAnswer {
+                            AdditionalUtilityVisualView(visual: formattedAnswer, compact: false)
                         } else {
                             LauncherOutputText(text: viewModel.resultText, label: "Result", monospaced: false, fontSize: 13, growsInPlace: viewModel.isStreaming)
                         }
                     }
                 }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(6)
+            .padding(showsFormatted && formattedAnswer != nil && !viewModel.isStreaming ? 0 : 6)
             .toolSurface(.input, cornerRadius: 10)
+            .onChange(of: showsFormatted) { Self.lastShowsFormatted = $0 }
+            .task(id: viewModel.isStreaming ? "" : viewModel.resultText) {
+                let answer = viewModel.isStreaming ? "" : viewModel.resultText
+                formattedAnswer = MarkdownTool.isFormatted(answer) ? (try? MarkdownTool.render(answer))?.visual : nil
+            }
 
             HStack(spacing: 8) {
                 if let message = viewModel.copyMessage {
@@ -289,11 +304,11 @@ struct ActionPopupView: View {
     private var footerHintText: String {
         switch (settings.floatingButtonEnabled, settings.globalHotkeyEnabled) {
         case (true, true):
-            return "Tip: select text anywhere, then click the Bello Box button — or press \(settings.globalHotkey.displayString)."
+            return "Tip: select text anywhere, then click Ask AI in the toolbar, or press \(settings.globalHotkey.displayString) to search every tool."
         case (true, false):
-            return "Tip: select text anywhere, then click the Bello Box button."
+            return "Tip: select text anywhere, then click Ask AI in the toolbar beside it."
         case (false, true):
-            return "Tip: select text anywhere, then press \(settings.globalHotkey.displayString) to open the Bello Box board."
+            return "Tip: select text anywhere, then press \(settings.globalHotkey.displayString) to search every tool."
         case (false, false):
             return "Tip: turn on the selection toolbar or the global shortcut in Settings to open Bello Box faster."
         }

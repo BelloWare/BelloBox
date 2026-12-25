@@ -432,7 +432,7 @@ struct ToolChoiceBar<Value: Hashable>: View {
                 let (value, title) = choice
                 let selected = selection == value
                 Button { selection = value } label: {
-                    Text(title).font(.system(size: compact ? 10 : 12, weight: selected ? .semibold : .medium)).lineLimit(1)
+                    Text(title).font(.system(size: compact ? 10 : 12, weight: selected ? .semibold : .medium)).lineLimit(1).minimumScaleFactor(0.85)
                         .foregroundStyle(selected ? BoxTheme.accent : BoxTheme.secondaryText)
                         .padding(.horizontal, compact ? 8 : 10).frame(height: compact ? 20 : 26)
                         .frame(maxWidth: compact ? nil : .infinity)

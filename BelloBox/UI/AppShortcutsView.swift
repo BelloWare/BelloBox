@@ -24,8 +24,8 @@ struct AppShortcutsView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     Text("Application").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Hotkey").frame(width: 148)
-                    Text("Enabled").frame(width: 64)
+                    Text("Hotkey").frame(width: 124)
+                    Text("Enabled").frame(width: 56)
                     Color.clear.frame(width: 24, height: 1)
                 }
                 .font(.system(size: 11, weight: .semibold)).foregroundStyle(BoxTheme.secondaryText)
@@ -193,10 +193,10 @@ private struct AppShortcutRow: View {
                     activeRecorderID: settings.activeShortcutRecorderID,
                     setActiveRecorderID: { settings.activeShortcutRecorderID = $0 },
                     inlineAppName: app.name, validate: conflict
-                ).frame(width: 148)
+                ).frame(width: 124)
                 Toggle("Enable \(app.name)", isOn: Binding(
                     get: { app.enabled && app.hotkey != nil }, set: toggle
-                )).labelsHidden().toggleStyle(.checkbox).disabled(app.hotkey == nil).frame(width: 64)
+                )).labelsHidden().toggleStyle(.checkbox).disabled(app.hotkey == nil).frame(width: 56)
                 Button {
                     issue = nil
                     settings.replace(\.appShortcuts, with: settings.appShortcuts.filter { $0.id != app.id }, name: "Clear Hotkey", undo: undoManager)

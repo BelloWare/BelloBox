@@ -82,7 +82,7 @@ struct MainView: View {
         }
         .workspaceBackground().buttonStyle(SecondaryButtonStyle()).tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
         .windowSurfacePreferences(settings)
-        .frame(minWidth: 900, minHeight: 640)
+        .frame(minWidth: 700, minHeight: 520)
         .onReceive(timer) { _ in
             let now = AccessibilityService.isTrusted
             if now != trusted { trusted = now }
@@ -157,7 +157,7 @@ struct MainView: View {
     }
 
     private func toolGrid(_ commands: [LauncherCommand], enterOpens: LauncherCommand? = nil) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 10)], spacing: 10) {
             ForEach(commands) { command in
                 HomeToolCard(command: command, favorite: shelf.isFavorite(command),
                              enterHint: command == enterOpens,

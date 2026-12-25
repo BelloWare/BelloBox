@@ -244,7 +244,7 @@ extension MeetingTimeQuality {
     var shortLabel: String {
         switch self {
         case .working: return "Working"
-        case .extended: return "Fringe"
+        case .extended: return "Early/late"
         case .poor: return "Night"
         }
     }

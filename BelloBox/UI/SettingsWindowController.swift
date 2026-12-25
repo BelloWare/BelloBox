@@ -20,13 +20,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         let navigation = WindowNavigation<SettingsCategory>(category)
         self.navigation = navigation
-        let hosting = NSHostingController(rootView: ToolViewport(minimumSize: NSSize(width: 900, height: 680)) {
+        let hosting = NSHostingController(rootView: ToolViewport(minimumSize: NSSize(width: 700, height: 520)) {
             SettingsView(settings: settings, navigation: navigation)
         }.workspaceBackground().windowSurfacePreferences(settings))
         let window = NSWindow(contentViewController: hosting)
         AppWindowChrome.apply(to: window, title: "Bello Box Settings")
         window.delegate = self
-        AppWindowChrome.size(window, content: NSSize(width: 900, height: 720), minimum: NSSize(width: 900, height: 680))
+        AppWindowChrome.size(window, content: NSSize(width: 900, height: 720), minimum: NSSize(width: 700, height: 520))
         AppWindowChrome.place(window, centered: true)
         self.window = window
 

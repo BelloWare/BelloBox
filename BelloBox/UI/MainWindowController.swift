@@ -52,13 +52,13 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             navigation: navigation,
             keyboard: keyboard
         )
-        let hosting = NSHostingController(rootView: ToolViewport(minimumSize: NSSize(width: 900, height: 640)) { view }
+        let hosting = NSHostingController(rootView: ToolViewport(minimumSize: NSSize(width: 700, height: 520)) { view }
             .workspaceBackground().windowSurfacePreferences(settings))
         let window = HomeWindow(contentViewController: hosting)
         window.keyboard = keyboard
         AppWindowChrome.apply(to: window, title: "Bello Box")
         window.delegate = self
-        AppWindowChrome.size(window, content: NSSize(width: 1000, height: 760), minimum: NSSize(width: 900, height: 640))
+        AppWindowChrome.size(window, content: NSSize(width: 1000, height: 760), minimum: NSSize(width: 700, height: 520))
         AppWindowChrome.place(window, centered: true)
         self.window = window
 
