@@ -46,7 +46,7 @@ enum AdditionalUtilityKind: String, CaseIterable, Identifiable {
         case .markdown: return "Preview Markdown and export safe HTML"
         case .jsonPointer: return "Read one JSON value by its pointer path"
         case .jsonFlatten: return "Turn nested JSON into flat paths and back"
-        case .jsonCode: return "Make TypeScript or Swift models from JSON"
+        case .jsonCode: return "Make TypeScript, Swift, Kotlin, Go, Python, or Rust types"
         case .sqlInsert: return "Turn JSON records into quoted SQL statements"
         case .xmlJSON: return "Convert XML to JSON, keeping order and attributes"
         case .unicode: return "Inspect code points, encodings, and normalization"
@@ -157,7 +157,7 @@ enum AdditionalUtilityKind: String, CaseIterable, Identifiable {
         case .numberBase: return [.init(id: "base", label: "Input base", choices: ["10", "2", "8", "16"]), .init(id: "outputBase", label: "Output", choices: ["All bases", "10", "16", "2", "8"])]
         case .color: return [.init(id: "format", label: "Copy format", choices: ["All formats", "HEX", "RGB", "HSL"])]
         case .jsonFlatten: return [.init(id: "mode", label: "Operation", choices: ["Flatten", "Unflatten"])]
-        case .jsonCode: return [.init(id: "language", label: "Language", choices: ["TypeScript", "Swift"])]
+        case .jsonCode: return [.init(id: "language", label: "Language", choices: JSONCodeTool.languages)]
         case .sqlInsert: return [.init(id: "dialect", label: "Dialect", choices: ["PostgreSQL", "SQLite"])]
         case .unicode: return [.init(id: "mode", label: "Output", choices: ["Inspect", "NFC", "NFD", "NFKC", "NFKD"])]
         case .stringEscape: return [.init(id: "mode", label: "Format", choices: ["JSON quote", "JSON unquote", "Swift literal", "Shell quote"])]

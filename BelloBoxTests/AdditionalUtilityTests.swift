@@ -99,11 +99,11 @@ final class AdditionalUtilityTests: XCTestCase {
     func testInferredModelsCoverEverySampleAndGenerateValidSwift() throws {
         let input = #"[{"id":1,"first-name":"Ada","class":true,"empty":{},"mixed":[1,"x"],"self":1},{"id":2,"newField":null}]"#
         let ts = try run(.jsonCode, input).text
-        XCTAssertTrue(ts.contains("\"first-name\"?: string | null"))
-        XCTAssertTrue(ts.contains("\"newField\"?: unknown | null"))
-        XCTAssertTrue(ts.contains("\"mixed\"?: Array<unknown> | null"))
+        XCTAssertTrue(ts.contains("\"first-name\"?: string;"))
+        XCTAssertTrue(ts.contains("newField?: null;"))
+        XCTAssertTrue(ts.contains("mixed?: unknown[];"))
         let swift = try run(.jsonCode, input, ["language": "Swift"]).text
-        XCTAssertTrue(swift.contains("Decimal"))
+        XCTAssertTrue(swift.contains("let firstName: String?"))
         XCTAssertTrue(swift.contains("JSONValue"))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("BelloBox-Typecheck-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
