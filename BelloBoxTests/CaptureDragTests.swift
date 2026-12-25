@@ -93,4 +93,29 @@ final class CaptureDragTests: XCTestCase {
         for _ in 0..<60 { try press(125, .shift) }
         XCTAssertEqual(model.document.cropRect, CGRect(x: 100, y: 220, width: 100, height: 80))
     }
+
+    @MainActor
+    func testReturnPicksTheLastAreaOnceHoweverLongItIsHeld() throws {
+        let suite = "CaptureDragTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        let screen = try XCTUnwrap(NSScreen.main), displayID = try XCTUnwrap(ScreenCoordinateSpace.displayID(for: screen))
+        settings.lastCaptureArea = LastCaptureArea(rect: CGRect(x: 100, y: 120, width: 200, height: 100), displayID: displayID)
+        let controller = CaptureOverlayController(screenCaptureService: ScreenCaptureService(), settings: settings, macOCRService: MacVisionOCRService())
+        defer { controller.cancel() }
+        let snapshot = DisplaySnapshot(displayID: displayID, screenFrame: screen.frame, scale: 1,
+                                       image: ScreenshotTestHelpers.image(width: Int(screen.frame.width), height: Int(screen.frame.height)))
+        controller.beginScreenshotForTesting(snapshots: [snapshot], onError: { XCTFail($0) })
+        let window = try XCTUnwrap(controller.debugOverlayWindows.first)
+        func press(repeated: Bool) throws -> Bool {
+            controller.handleKeyEvent(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: repeated, keyCode: 36)))
+        }
+        XCTAssertTrue(try press(repeated: false))
+        let model = try XCTUnwrap(controller.debugActiveScreenshotViewModel)
+        XCTAssertEqual(model.document.cropRect, CGRect(x: 100, y: 120, width: 200, height: 100))
+        XCTAssertTrue(try press(repeated: true), "A held key must not finish the screenshot")
+        XCTAssertFalse(try press(repeated: false), "The next press belongs to the editor")
+    }
 }

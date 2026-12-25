@@ -165,7 +165,10 @@ final class ScreenCaptureService {
             }
         }
         if options.delayAfterHidingOverlays > 0 {
+            // The list of displays is asked for while our panels go away, not after.
+            let content = Task { _ = try? await shareableContent() }
             try await Task.sleep(nanoseconds: UInt64(options.delayAfterHidingOverlays * 1_000_000_000))
+            await content.value
         }
 
         var snapshots: [DisplaySnapshot] = []

@@ -386,6 +386,9 @@ final class CaptureOverlayController {
     }
 
     func handleKeyEvent(_ event: NSEvent) -> Bool {
+        // Return that picked the last area must not go on to press the editor's main button.
+        if event.keyCode == 36 || event.keyCode == 76, event.type == .keyDown, event.isARepeat, !hasOwnDialog,
+           windows.contains(where: { $0 === event.window }) { return true }
         if handlePickingKey(event) { return true }
         guard event.type == .keyDown, event.keyCode == 53, !hasOwnDialog, !event.belongsToInputMethod else { return false }
         if let window = event.window ?? NSApp.keyWindow,
