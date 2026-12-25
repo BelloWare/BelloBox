@@ -60,7 +60,7 @@ enum DictationDelivery {
     enum Result: String {
         case empty = "No speech detected"
         case copied = "Copied to clipboard"
-        case moved = "Focus changed or unavailable · copied only"
+        case moved = "Copied · press ⌘V to paste"
         case requested = "Copied · paste requested"
         case failed = "Couldn’t write to the clipboard"
         /// The connection or microphone failed after some words had arrived.
