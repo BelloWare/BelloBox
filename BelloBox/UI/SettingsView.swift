@@ -35,7 +35,6 @@ struct SettingsView: View {
                 ScrollView { pageContent.clearScrollerTrack() }.id(selectedCategory)
             }
         }
-        .frame(minWidth: 700, minHeight: 520)
         .settingsRows().textFieldStyle(ToolTextFieldStyle())
         .workspaceBackground().buttonStyle(SecondaryButtonStyle()).tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
         .windowSurfacePreferences(settings)

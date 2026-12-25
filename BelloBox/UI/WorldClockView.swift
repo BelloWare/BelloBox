@@ -18,13 +18,12 @@ struct WorldClockView: View {
                     timelineSection
                     locationsSection
                 }
-                .padding(16)
+                .padding(16).clearScrollerTrack()
             }
             .accessibilityIdentifier("worldClockLocationList")
             Divider()
             footer
         }
-        .frame(minWidth: 640, minHeight: 500)
         .workspaceBackground().buttonStyle(SecondaryButtonStyle()).tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
         .onReceive(timer) { viewModel.refreshCurrentTime($0) }
         .sheet(isPresented: $showingZonePicker) {

@@ -289,7 +289,8 @@ It opens at `ActionPopupView.idleSize` and grows to `preferredSize` on the first
 Other unanchored tool popups center too; recording HUDs keep pointer-relative
 placement. `ScreenPlacement.popupFrame` fits both size and position.
 `ToolViewport` preserves usable layout dimensions and enables scrolling only
-on overflowing axes; adaptive AI, QR, text and screenshot views absorb height
+on overflowing axes, and a scroll bar on one axis never calls up the other (the tool gets that much
+narrower, so a hosted view must not repeat its minimum size in a frame); adaptive AI, QR, text and screenshot views absorb height
 changes. Workspace controllers fit their full native frame (title bar included)
 and recover off-screen windows on reopen. Popup minimize/restore retains the
 first responder and honors Reduce Motion. `PopupChromeButton` is shared by

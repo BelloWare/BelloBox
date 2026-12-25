@@ -3,10 +3,18 @@ import XCTest
 
 final class ScreenPlacementTests: XCTestCase {
     func testLegacyScrollbarsDoNotClipTheOtherEdgeOfATool() {
+        // Too low by a little: one bar, and the tool makes room for it.
+        let low = ToolViewportLayout(minimum: CGSize(width: 500, height: 500),
+                                     available: CGSize(width: 500, height: 480), scrollerWidth: 15)
+        XCTAssertEqual(low.axes, .vertical)
+        XCTAssertEqual(low.contentSize, CGSize(width: 485, height: 500))
+        let narrow = ToolViewportLayout(minimum: CGSize(width: 500, height: 500),
+                                        available: CGSize(width: 480, height: 500), scrollerWidth: 15)
+        XCTAssertEqual(narrow.axes, .horizontal)
+        XCTAssertEqual(narrow.contentSize, CGSize(width: 500, height: 485))
         let both = ToolViewportLayout(minimum: CGSize(width: 500, height: 500),
-                                      available: CGSize(width: 500, height: 480), scrollerWidth: 15)
-        XCTAssertTrue(both.axes.contains(.horizontal))
-        XCTAssertTrue(both.axes.contains(.vertical))
+                                      available: CGSize(width: 480, height: 480), scrollerWidth: 15)
+        XCTAssertEqual(both.axes, [.horizontal, .vertical])
         XCTAssertEqual(both.contentSize, CGSize(width: 500, height: 500))
         let vertical = ToolViewportLayout(minimum: CGSize(width: 480, height: 500),
                                           available: CGSize(width: 500, height: 480), scrollerWidth: 15)

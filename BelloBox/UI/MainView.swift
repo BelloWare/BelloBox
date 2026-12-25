@@ -82,7 +82,6 @@ struct MainView: View {
         }
         .workspaceBackground().buttonStyle(SecondaryButtonStyle()).tint(BoxTheme.accent).accentColor(BoxTheme.accentFill)
         .windowSurfacePreferences(settings)
-        .frame(minWidth: 700, minHeight: 520)
         .onReceive(timer) { _ in
             let now = AccessibilityService.isTrusted
             if now != trusted { trusted = now }

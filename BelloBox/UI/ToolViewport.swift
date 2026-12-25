@@ -36,15 +36,14 @@ struct ToolViewportLayout {
     let axes: Axis.Set
 
     init(minimum: CGSize, available: CGSize, scrollerWidth: CGFloat) {
-        var horizontal = false
-        var vertical = false
-        // A legacy scroller can make the other axis overflow as well.
-        for _ in 0..<3 {
-            horizontal = minimum.width > available.width - (vertical ? scrollerWidth : 0)
-            vertical = minimum.height > available.height - (horizontal ? scrollerWidth : 0)
-        }
+        // A scroll bar that takes space on one axis must not call up the other one:
+        // a window a few points too low would get two bars and lose its footer.
+        // The tool is laid out that much narrower instead. So a view hosted here
+        // must not repeat its minimum in a frame of its own.
+        let horizontal = minimum.width > available.width
+        let vertical = minimum.height > available.height
         axes = [horizontal ? .horizontal : [], vertical ? .vertical : []]
-        contentSize = CGSize(width: max(minimum.width, available.width - (vertical ? scrollerWidth : 0)),
-                             height: max(minimum.height, available.height - (horizontal ? scrollerWidth : 0)))
+        let free = CGSize(width: available.width - (vertical ? scrollerWidth : 0), height: available.height - (horizontal ? scrollerWidth : 0))
+        contentSize = CGSize(width: horizontal ? minimum.width : free.width, height: vertical ? minimum.height : free.height)
     }
 }
