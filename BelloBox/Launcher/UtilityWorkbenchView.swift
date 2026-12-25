@@ -31,17 +31,25 @@ struct UtilityWorkbenchView: View {
             }.padding(14)
             Divider()
             GeometryReader { geometry in ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if model.command.additionalTool != nil {
-                        AdditionalUtilityEditor(model: model, compact: false, onEscape: {})
-                    } else {
-                        controls
-                        inputArea
+                // One layout that changes keeps the editors, their cursor and undo.
+                let isWide = usesColumns(at: geometry.size.width)
+                let layout = isWide ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                layout {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if model.command.additionalTool != nil {
+                            AdditionalUtilityEditor(model: model, compact: false, fillsHeight: isWide, onEscape: {})
+                        } else {
+                            controls
+                            inputArea(fillsHeight: isWide)
+                        }
+                        // A long list of parameters must not push the rebuilt URL out of sight.
+                        if model.command == .url { resultArea() }
+                        extraControls
+                    }.frame(maxWidth: .infinity, maxHeight: isWide ? .infinity : nil, alignment: .topLeading)
+                    if model.command != .url {
+                        VStack(alignment: .leading, spacing: 14) { resultArea(isWide: isWide) }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
-                    // A long list of parameters must not push the rebuilt URL out of sight.
-                    if model.command == .url { resultArea }
-                    extraControls
-                    if model.command != .url { resultArea }
                 }.padding(16)
                     // The result takes the height that is left; more scrolls.
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
@@ -54,6 +62,13 @@ struct UtilityWorkbenchView: View {
             .onChange(of: model.result?.id) { _ in
                 if let result = model.result { lastResult = result }
             }
+    }
+
+    /// In a wide window the result stands beside a long input instead of under it.
+    private func usesColumns(at width: CGFloat) -> Bool {
+        guard width >= 960 else { return false }
+        if let tool = model.command.additionalTool { return tool.multiline && tool.secondInputLabel == nil }
+        return [.json, .convert, .jwt, .snippets, .http].contains(model.command)
     }
 
     @ViewBuilder private var controls: some View {
@@ -103,7 +118,7 @@ struct UtilityWorkbenchView: View {
                 }
                 if model.fromFormat == .csv || model.toFormat == .csv {
                     HStack {
-                        ToolMenuPicker("Delimiter", value: model.delimiter == "," ? "Comma" : model.delimiter == "\t" ? "Tab" : "Semicolon", selection: $model.delimiter) { Text("Comma").tag(","); Text("Tab").tag("\t"); Text("Semicolon").tag(";") }
+                        ToolMenuPicker("Separator", value: CSVCodec.separators.first { $0.symbol == model.delimiter }?.name ?? "Auto", selection: $model.delimiter) { ForEach(CSVCodec.separators, id: \.symbol) { Text($0.name).tag($0.symbol) } }
                         if model.fromFormat == .csv { Toggle("Infer numbers, booleans, and null", isOn: $model.inferTypes) }
                     }
                     Text("The first CSV row contains column names. Values remain strings unless inference is enabled.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
@@ -112,14 +127,16 @@ struct UtilityWorkbenchView: View {
         case .snippets: snippetControls
         case .generate:
             VStack(alignment: .leading, spacing: 12) {
-                ToolChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0.rawValue) }, label: "Generate", numberedShortcuts: true)
+                ToolChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0.shortName) }, label: "Generate", numberedShortcuts: true)
                 HStack {
                     Stepper("\(model.generatorCount) items", value: $model.generatorCount, in: 1...1_000)
-                    if model.generatorKind == .random { Stepper("Length \(model.generatorLength)", value: $model.generatorLength, in: 1...256) }
+                    if model.generatorKind.hasLength { Stepper("Length \(model.generatorKind == .password ? min(128, max(8, model.generatorLength)) : model.generatorLength)", value: $model.generatorLength, in: model.generatorKind == .password ? 8...128 : 1...256) }
                     ToolMenuPicker("Output", value: model.generatorFormat.rawValue, selection: $model.generatorFormat) { ForEach(GeneratorFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     Button("Regenerate", action: model.schedule).buttonStyle(SecondaryButtonStyle())
                         .keyboardShortcut("r", modifiers: .command).help("Make new values (⌘R)")
                 }
+                if model.generatorKind == .uuid7 || model.generatorKind == .ulid { Text("Starts with the time, so new ones sort after older ones.").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
+                if model.generatorKind == .password { Text("Lowercase, capitals, digits and symbols, without look-alikes such as l and 1. Never saved.").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
                 if model.generatorKind == .timestamps { Text("Unix seconds, starting now, one second apart.").font(.caption).foregroundStyle(BoxTheme.secondaryText) }
             }
         default: EmptyView()
@@ -136,7 +153,7 @@ struct UtilityWorkbenchView: View {
             }.toolMenuButton()
         }
     }
-    @ViewBuilder private var inputArea: some View {
+    @ViewBuilder private func inputArea(fillsHeight: Bool) -> some View {
         if model.command != .generate {
             if let notice = model.inputNotice, model.input.isEmpty {
                 Label(notice, systemImage: "text.badge.minus").font(.caption).foregroundStyle(BoxTheme.secondaryText)
@@ -158,11 +175,35 @@ struct UtilityWorkbenchView: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     inputLabel(model.command == .snippets ? "Template" : model.command == .http ? "Import cURL or URL" : "Input", second: false)
-                    editor(model.command == .snippets ? "Snippet template" : "\(model.command.title) input", text: $model.input, height: inputHeight)
+                    editor(model.command == .snippets ? "Snippet template" : "\(model.command.title) input", text: $model.input, height: inputHeight, fillsHeight: fillsHeight && model.command != .http)
+                    if model.command == .jwt { signatureKey }
                     if model.command == .time { ToolField("Optional second timestamp to compare", text: $model.secondInput) }
                 }
             }
         }
+    }
+    private var signatureKey: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "key.horizontal").foregroundStyle(BoxTheme.accent)
+            SecureField("Secret or public key (PEM, JWK) to check the signature · never saved", text: $model.secondInput)
+                .textFieldStyle(ToolTextFieldStyle()).font(.system(size: 13, design: .monospaced))
+                .accessibilityLabel("Key to check the signature with").disableAutocorrection(true)
+            Button("Paste") { model.pasteInput(second: true) }.buttonStyle(LauncherChipButtonStyle()).accessibilityLabel("Paste key")
+            Button("Clear") { model.clearInput(second: true) }.buttonStyle(LauncherChipButtonStyle()).accessibilityLabel("Clear key").disabled(model.secondInput.isEmpty)
+        }
+    }
+    private func signatureBanner(_ outcome: JWTSignature.Outcome) -> some View {
+        let (text, symbol, tint): (String, String, Color) = {
+            switch outcome {
+            case .valid(let detail): return ("Signature valid · \(detail). The token was made with this key and has not been changed.", "checkmark.seal.fill", BoxTheme.success)
+            case .mismatch(let reason): return ("Signature does not match. \(reason)", "xmark.seal.fill", BoxTheme.danger)
+            case .unusable(let reason): return ("Signature not checked. \(reason)", "seal", BoxTheme.warning)
+            }
+        }()
+        return Label { Text(text).foregroundStyle(BoxTheme.primaryText) } icon: { Image(systemName: symbol).foregroundStyle(tint) }
+            .font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.09)))
     }
     private var inputHeight: CGFloat {
         switch model.command {
@@ -187,14 +228,14 @@ struct UtilityWorkbenchView: View {
         guard model.command == .compare else { return nil }
         return !model.input.isEmpty && model.secondInput.isEmpty ? "Second text" : "First text"
     }
-    private func editor(_ title: String, text: Binding<String>, height: CGFloat) -> some View {
+    private func editor(_ title: String, text: Binding<String>, height: CGFloat, fillsHeight: Bool = false) -> some View {
         LiteralTextEditor(text: text, label: title, monospaced: true,
                           focusesWhenAttached: model.command != .regex && !model.startsInFields && (firstEditor.map { $0 == title } ?? !title.hasPrefix("Request ")),
                           // A form, or a value on one line: Tab is for moving on.
                           tabMovesFocus: [.http, .time, .cron].contains(model.command))
             .font(.system(size: 12, design: .monospaced))
             .scrollContentBackground(.hidden)
-            .padding(9).frame(height: height)
+            .padding(9).frame(minHeight: height, maxHeight: fillsHeight ? .infinity : height)
             .toolSurface(.input, cornerRadius: 10)
             .accessibilityLabel(title)
     }
@@ -221,7 +262,8 @@ struct UtilityWorkbenchView: View {
             }
         }
     }
-    @ViewBuilder private var resultArea: some View {
+    private var visualHeight: CGFloat { [.markdown, .csvExplore].contains(model.command) ? 300 : model.command == .bezier ? 220 : 140 }
+    @ViewBuilder private func resultArea(isWide: Bool = false) -> some View {
         if let error = model.error {
             Label(error, systemImage: model.isIncomplete ? "arrow.turn.left.up" : "exclamationmark.circle").font(.callout)
                 .foregroundStyle(model.isIncomplete ? BoxTheme.secondaryText : BoxTheme.danger).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -229,7 +271,7 @@ struct UtilityWorkbenchView: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(model.isIncomplete ? Color.primary.opacity(0.035) : BoxTheme.danger.opacity(0.07)))
         }
         if let result = shownResult {
-            if let visual = result.visual { AdditionalUtilityVisualView(visual: visual, compact: false, onBezierChange: { model.input = $0.map(MathTool.display).joined(separator: ", ") }).frame(height: [.markdown, .csvExplore].contains(model.command) ? 300 : model.command == .bezier ? 220 : 140) }
+            if let visual = result.visual { AdditionalUtilityVisualView(visual: visual, compact: false, onBezierChange: { model.input = $0.map(MathTool.display).joined(separator: ", ") }).frame(minHeight: visualHeight, maxHeight: isWide && [.markdown, .csvExplore].contains(model.command) ? .infinity : visualHeight) }
             if let table = result.table { tablePreview(table) }
             if let response = result.http {
                 HStack {
@@ -240,8 +282,15 @@ struct UtilityWorkbenchView: View {
                 }
                 if result.text.isEmpty { Text("The response has no \(model.responsePart.rawValue.lowercased()).").font(.callout).foregroundStyle(BoxTheme.secondaryText) }
             }
+            if let signature = result.signature { signatureBanner(signature) }
+            if let notice = result.notice {
+                Label(notice, systemImage: "wand.and.stars").font(.callout).foregroundStyle(BoxTheme.primaryText)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(BoxTheme.warning.opacity(0.1)))
+            }
             if !result.text.isEmpty {
-                if result.http == nil { ToolSectionHeading(title: "Result", detail: result.status, isWarning: result.warning && model.command == .jwt) }
+                if result.http == nil { ToolSectionHeading(title: model.command == .markdown ? "HTML" : "Result", detail: result.status, isWarning: result.warning && model.command == .jwt) }
                 if model.command.additionalTool != nil {
                     LauncherOutputText(text: result.text, label: model.command.title + " result", fontSize: model.command == .calculator ? 28 : 12)
                         .frame(minHeight: 150, maxHeight: .infinity).padding(6).toolSurface(.input, cornerRadius: 10)
@@ -253,7 +302,7 @@ struct UtilityWorkbenchView: View {
                             ForEach(comparison.rows) { row in
                                 HStack(alignment: .top, spacing: 10) {
                                     Text(row.kind == .added ? "+" : row.kind == .removed ? "−" : " ").frame(width: 14)
-                                    Text(row.text.isEmpty ? " " : row.text).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                                    Text(highlighted(row)).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                                 }.font(.system(size: 12, design: .monospaced)).padding(.horizontal, 10).padding(.vertical, 4)
                                     .background(diffColor(row.kind).opacity(0.1))
                             }
@@ -290,7 +339,12 @@ struct UtilityWorkbenchView: View {
             if model.canChain {
                 Button("Use as Input", action: model.useOutputAsInput).buttonStyle(SecondaryButtonStyle())
             }
-            Button(action: model.copyOutput) { Label("Copy Result", systemImage: "doc.on.doc") }
+            if model.command == .markdown {
+                Button("Copy Formatted", action: model.copyFormatted).buttonStyle(SecondaryButtonStyle())
+                    .help("Copy the page as it looks, to paste into mail, notes or a document")
+                    .disabled(model.output.isEmpty || model.busy || model.error != nil)
+            }
+            Button(action: model.copyOutput) { Label(model.command == .markdown ? "Copy HTML" : "Copy Result", systemImage: "doc.on.doc") }
                 .buttonStyle(SecondaryButtonStyle()).help("Copy result (⌘⇧C)")
                 .disabled(model.output.isEmpty || model.busy || model.error != nil)
             if model.selection.pid != nil {
@@ -382,7 +436,8 @@ struct UtilityWorkbenchView: View {
             HStack {
                 Text("Redirects are shown for inspection. Requests and responses are not saved to history.").font(.caption).foregroundStyle(BoxTheme.secondaryText)
                 Spacer()
-                Button("Copy as cURL", action: model.copyAsCurl).buttonStyle(LauncherChipButtonStyle()).disabled(model.request.url.isEmpty)
+                Menu("Copy as") { ForEach(HTTPCode.allCases, id: \.self) { code in Button(code.rawValue) { model.copyRequest(as: code) } } }
+                    .toolMenuButton().disabled(model.request.url.isEmpty).help("Copy this request as a cURL command or as code")
             }
         }
     }
@@ -429,6 +484,14 @@ struct UtilityWorkbenchView: View {
         return text
     }
     private func diffColor(_ kind: ComparisonRow.Kind) -> Color { kind == .added ? BoxTheme.success : kind == .removed ? BoxTheme.danger : .clear }
+    private func highlighted(_ row: ComparisonRow) -> AttributedString {
+        var line = AttributedString(row.text.isEmpty ? " " : row.text)
+        for range in row.highlights {
+            guard let bounds = Range(range, in: row.text), let part = Range(bounds, in: line) else { continue }
+            line[part].backgroundColor = diffColor(row.kind).opacity(0.28)
+        }
+        return line
+    }
     private func wordDiff(_ result: ComparisonResult) -> AttributedString {
         var output = AttributedString()
         for row in result.rows {

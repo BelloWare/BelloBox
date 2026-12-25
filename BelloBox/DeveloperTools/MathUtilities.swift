@@ -140,9 +140,31 @@ enum UnitTool {
 }
 
 enum NumberBaseTool {
+    private static func prefixBase(_ text: String) -> Int? {
+        LauncherQuickAnswer.match(#"^\s*[-+]?0([xXbBoO])[0-9a-fA-F]"#, text).flatMap { ["x": 16, "b": 2, "o": 8][$0[0].lowercased()] }
+    }
+    /// "0xff", "255 in hex" or "0b1010 to decimal", typed into the palette.
+    static func answer(_ text: String) -> LauncherQuickAnswer? {
+        let bases = ["hex": 16, "hexadecimal": 16, "binary": 2, "bin": 2, "octal": 8, "oct": 8, "decimal": 10, "dec": 10]
+        guard let parts = LauncherQuickAnswer.match(#"^([-+]?(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_,]*))(?:\s+(?:to|in|as)\s+([a-zA-Z]+))?$"#, text) else { return nil }
+        let written = prefixBase(parts[0])
+        guard parts.count > 1 && !parts[1].isEmpty ? bases[parts[1].lowercased()] != nil : written != nil else { return nil }
+        let target = parts.count > 1 ? bases[parts[1].lowercased()] ?? 10 : 10
+        func format(_ base: Int) -> String? {
+            guard let digits = (try? convert(parts[0], base: written ?? 10, outputBase: base))?.text else { return nil }
+            let prefix = [16: "0x", 2: "0b", 8: "0o"][base] ?? ""
+            return digits.hasPrefix("-") ? "-" + prefix + digits.dropFirst() : prefix + digits
+        }
+        guard let result = format(target) else { return nil }
+        return .init(kind: .math, text: result, detail: [10, 16, 2, 8].filter { $0 != target }.compactMap(format).joined(separator: " · "))
+    }
     static func convert(_ input: String, base: Int, outputBase: Int? = nil) throws -> WorkbenchResult {
         guard [2, 8, 10, 16].contains(base) else { throw UtilityError("Choose base 2, 8, 10, or 16.") }
+        // 0xFF says its base itself. (In base 16, 0b1 is a plain number.)
+        let written = prefixBase(input), base = written.map { $0 == 2 && base == 16 ? 16 : $0 } ?? base
         var raw = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // Digits are often grouped: 1_000_000, 1111 0000, 1,000.
+        raw.removeAll { $0 == "_" || $0 == " " || (base == 10 && $0 == ",") }
         let negative = raw.hasPrefix("-")
         if raw.hasPrefix("-") || raw.hasPrefix("+") { raw.removeFirst() }
         let prefix = base == 2 ? "0b" : base == 8 ? "0o" : base == 16 ? "0x" : ""

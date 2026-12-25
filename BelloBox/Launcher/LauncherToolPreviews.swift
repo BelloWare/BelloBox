@@ -51,6 +51,7 @@ struct LauncherWorkbenchPreviewView: View {
     private var headerSubtitle: String? {
         if model.isIncomplete { return "Add the missing part below" }
         if model.error != nil { return model.command.additionalTool == nil ? "Edit the input in the full tool ↵" : "Edit the draft below or try the example" }
+        if let notice = model.result?.notice, model.command == .json || model.command == .http { return notice }
         switch model.command {
         case .json: return model.result.map { "\($0.text.count.formatted()) characters · complete output below" }
         case .jwt: return nil
@@ -60,7 +61,8 @@ struct LauncherWorkbenchPreviewView: View {
         case .convert: return model.result?.table.map { "\($0.totalRows) rows · \($0.columns.count) columns" }
         case .snippets: return model.customFields.isEmpty ? "No {{fields}} to fill" : "\(model.customFields.count) field\(model.customFields.count == 1 ? "" : "s") to fill"
         case .http: return "Nothing is sent until you choose Send"
-        case .generate: return "The selection is not needed"
+        // Eight kinds leave no room beside the title.
+        case .generate: return nil
         default: return nil
         }
     }
@@ -75,7 +77,7 @@ struct LauncherWorkbenchPreviewView: View {
             } else if model.command == .http, model.result?.http != nil {
                 LauncherChoiceBar(selection: $model.responsePart, choices: HTTPResponsePart.allCases.map { ($0, $0.rawValue) }, label: "Response")
             } else if model.command == .generate {
-                LauncherChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0 == .random ? "Random" : $0 == .records ? "Records" : $0.rawValue) }, label: "Generate")
+                LauncherChoiceBar(selection: $model.generatorKind, choices: GeneratorKind.allCases.map { ($0, $0.shortName) }, label: "Generate")
             }
         }
     }
@@ -192,8 +194,8 @@ struct LauncherWorkbenchPreviewView: View {
     private var timeControls: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                LauncherPreviewField(text: $model.input, placeholder: "Unix seconds, milliseconds, or an ISO date", label: "Timestamp", onEscape: onEscape)
-                LauncherChoiceBar(selection: $model.epochUnit, choices: EpochUnit.allCases.map { ($0, $0 == .milliseconds ? "ms" : $0 == .seconds ? "s" : "Auto") }, label: "Numeric input")
+                LauncherPreviewField(text: $model.input, placeholder: "Unix time, or a date from a log or a page", label: "Timestamp", onEscape: onEscape)
+                LauncherChoiceBar(selection: $model.epochUnit, choices: EpochUnit.allCases.map { ($0, $0.short) }, label: "Numeric input")
                 Button("Now", action: model.useCurrentTime)
                     .buttonStyle(LauncherChipButtonStyle()).help("Use the current time")
             }
@@ -232,11 +234,9 @@ struct LauncherWorkbenchPreviewView: View {
             LauncherChoiceBar(selection: $model.toFormat, choices: DataFormat.allCases.map { ($0, $0.rawValue) }, label: "To")
             if model.fromFormat == .csv || model.toFormat == .csv {
                 Menu {
-                    Button("Comma") { model.delimiter = "," }
-                    Button("Tab") { model.delimiter = "\t" }
-                    Button("Semicolon") { model.delimiter = ";" }
+                    ForEach(CSVCodec.separators, id: \.symbol) { item in Button(item.name) { model.delimiter = item.symbol } }
                 } label: {
-                    Text(model.delimiter == "\t" ? "Tab" : model.delimiter == ";" ? "Semicolon" : "Comma").font(.system(size: 10))
+                    Text(CSVCodec.separators.first { $0.symbol == model.delimiter }?.name ?? "Auto").font(.system(size: 10))
                 }.toolMenuStyle().fixedSize().help("CSV delimiter")
                 if model.fromFormat == .csv {
                     Toggle("Infer types", isOn: $model.inferTypes).toggleStyle(.checkbox).controlSize(.mini).previewCaption().fixedSize()
@@ -304,7 +304,7 @@ struct LauncherWorkbenchPreviewView: View {
     private var generateControls: some View {
         HStack(spacing: 8) {
             counter("items", value: $model.generatorCount, range: 1...1_000, step: model.generatorCount >= 100 ? 50 : model.generatorCount >= 10 ? 5 : 1)
-            if model.generatorKind == .random { counter("chars", value: $model.generatorLength, range: 1...256, step: 4) }
+            if model.generatorKind.hasLength { counter("chars", value: $model.generatorLength, range: model.generatorKind == .password ? 8...128 : 1...256, step: 4) }
             LauncherChoiceBar(selection: $model.generatorFormat, choices: GeneratorFormat.allCases.map { ($0, $0.rawValue) }, label: "Output")
             Spacer(minLength: 0)
             Button { model.schedule() } label: { Label("Regenerate", systemImage: "arrow.clockwise") }
@@ -512,7 +512,11 @@ struct LauncherDiffOutput: View {
             if row.kind == .removed, mode == .words { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             let prefix = mode == .words ? "" : (row.kind == .added ? "+ " : row.kind == .removed ? "− " : "  ")
             let separator = mode == .words ? (index == comparison.rows.count - 1 ? "" : " ") : "\n"
-            output.append(NSAttributedString(string: prefix + row.text, attributes: attributes))
+            let line = NSMutableAttributedString(string: prefix + row.text, attributes: attributes)
+            for range in row.highlights where color != nil {
+                line.addAttribute(.backgroundColor, value: (row.kind == .added ? NSColor.systemGreen : .systemRed).withAlphaComponent(0.42), range: NSRange(location: range.location + prefix.utf16.count, length: range.length))
+            }
+            output.append(line)
             output.append(NSAttributedString(string: separator, attributes: [.font: font]))
         }
         return output

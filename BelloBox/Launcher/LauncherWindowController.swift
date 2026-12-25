@@ -230,6 +230,16 @@ final class LauncherWindowController: NSObject, NSWindowDelegate {
             if modifiers.contains(.shift) { model.clockPreview?.moveDay(by: direction) } else { model.nudgeClock(by: direction, step: step) }
             return true
         }
+        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "v", isSearchFieldFocused, model.query.isEmpty,
+           let text = NSPasteboard.general.string(forType: .string), LauncherSelectionContext.readsAsInput(text) {
+            // Nobody searches for a paragraph or a JSON document: work on it instead.
+            model.useClipboard(text)
+            return true
+        }
+        if modifiers == .command, [36, 76].contains(event.keyCode), model.canReplaceSelection {
+            model.replaceWithSelected()
+            return true
+        }
         guard modifiers.isEmpty else { return false }
         if event.keyCode == 53 {
             close()

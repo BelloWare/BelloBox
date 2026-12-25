@@ -18,10 +18,10 @@ enum DataWorkshop {
                 try spend(&budget)
                 switch value {
                 case .object(let object):
-                    return .object(try object.mapValuesWithKeys { key, value in
-                        if names.contains(key.lowercased()) { count += 1; return .string("[REDACTED]") }
-                        return try redact(value)
-                    })
+                    return .object(JSONObject(uniqueKeysWithValues: try object.map { key, value in
+                        if names.contains(key.lowercased()) { count += 1; return (key, .string("[REDACTED]")) }
+                        return (key, try redact(value))
+                    }))
                 case .array(let array): return .array(try array.map(redact))
                 default: return value
                 }
@@ -70,10 +70,10 @@ enum DataWorkshop {
     static func merge(_ target: DeveloperJSON, patch: DeveloperJSON, budget: inout Int) throws -> DeveloperJSON {
         try spend(&budget)
         guard case .object(let changes) = patch else { return patch }
-        var object: [String: DeveloperJSON] = [:]
+        var object = JSONObject()
         if case .object(let current) = target { object = current }
         for (key, value) in changes {
-            if value == .null { object.removeValue(forKey: key) }
+            if value == .null { object[key] = nil }
             else { object[key] = try merge(object[key] ?? .null, patch: value, budget: &budget) }
         }
         return .object(object)
@@ -82,12 +82,12 @@ enum DataWorkshop {
         let all = try CSVCodec.rows(input, delimiter: delimiter)
         guard let headers = all.first, !headers.isEmpty, headers.count <= 200,
               headers.allSatisfy({ !$0.isEmpty }), Set(headers).count == headers.count else { throw UtilityError("The first row needs 1–200 unique, non-empty column names.") }
-        guard all.count <= 5_001, all.count * headers.count <= 50_000 else { throw UtilityError("Use up to 5,000 rows and 50,000 cells.") }
+        guard all.count * headers.count <= 500_000 else { throw UtilityError("Use up to 500,000 cells.") }
         for (i, row) in all.dropFirst().enumerated() where row.count != headers.count { throw UtilityError("Row \(i + 2) has \(row.count) cells; expected \(headers.count).") }
         return (headers, Array(all.dropFirst()))
     }
     static func exploreCSV(_ input: String, options: [String: String]) throws -> WorkbenchResult {
-        let delimiter: Character = options["delimiter"] == "Tab" ? "\t" : options["delimiter"] == "Semicolon" ? ";" : ","
+        let delimiter = CSVCodec.delimiter(named: options["delimiter"], in: input)
         let source = try csv(input, delimiter: delimiter)
         let requested = options["columns", default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
         // Quoted CSV column names can themselves contain commas.
@@ -114,7 +114,7 @@ enum DataWorkshop {
     static func environment(_ input: String, reverse: Bool) throws -> WorkbenchResult {
         if reverse {
             guard case .object(let object) = try DeveloperJSON.parse(input), object.count <= 5_000 else { throw UtilityError("Enter a JSON object of up to 5,000 string values.") }
-            let output = try object.keys.sorted().map { key -> String in
+            let output = try object.keys.map { key -> String in
                 guard envKey(key), case .string(let value) = object[key]! else { throw UtilityError("Environment keys must be identifiers and values must be strings.") }
                 return key + "=" + DeveloperJSON.quoted(value)
             }.joined(separator: "\n")
@@ -122,7 +122,7 @@ enum DataWorkshop {
         }
         let lines = normalizedLines(input)
         guard lines.count <= 5_000 else { throw UtilityError("Use up to 5,000 environment lines.") }
-        var object: [String: DeveloperJSON] = [:]
+        var object = JSONObject()
         for (index, raw) in lines.enumerated() {
             try Task.checkCancellation()
             var line = raw.trimmingCharacters(in: .whitespaces)
@@ -165,7 +165,7 @@ enum DataWorkshop {
         return !bytes.isEmpty && bytes.count <= 256 && letter(bytes[0]) && bytes.allSatisfy { letter($0) || (48...57).contains($0) }
     }
     static func textTable(_ input: String, options: [String: String]) throws -> WorkbenchResult {
-        let data = try csv(input)
+        let data = try csv(input, delimiter: CSVCodec.delimiter(of: input) ?? ",")
         guard data.headers.count <= 30, data.rows.count <= 1_000 else { throw UtilityError("Text tables support up to 30 columns and 1,000 rows.") }
         let rows = [data.headers] + data.rows, format = options["format"] ?? "Markdown", alignment = options["alignment"] ?? "Left"
         let output: String
@@ -195,11 +195,5 @@ enum DataWorkshop {
             output = ([row(sanitized[0]), rule] + sanitized.dropFirst().map(row)).joined(separator: "\n")
         }
         return .init(text: output, status: "\(counted(data.rows.count, "row")) × \(counted(data.headers.count, "column")) · \(format)")
-    }
-}
-
-private extension Dictionary {
-    func mapValuesWithKeys<T>(_ transform: (Key, Value) throws -> T) rethrows -> [Key: T] {
-        try Dictionary<Key, T>(uniqueKeysWithValues: map { (key, value) in (key, try transform(key, value)) })
     }
 }

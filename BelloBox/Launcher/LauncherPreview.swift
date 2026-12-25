@@ -98,7 +98,7 @@ struct LauncherPreview: Equatable {
             return Self(title: "URL recognized", subtitle: "\(url.scheme.uppercased()) · \(url.parameters.count) query parameters",
                         content: .fields(bounded(fields)))
         case .http:
-            if input.hasPrefix("curl") {
+            if CurlImporter.recognizes(input) {
                 let draft = try CurlImporter.parse(input)
                 let headers = draft.headers.split(separator: "\n").count
                 return Self(title: "cURL request recognized", subtitle: "Review in the editor before sending",
@@ -119,8 +119,8 @@ struct LauncherPreview: Equatable {
                 content: fields.isEmpty ? .notice("No matching run in the next 8 years. Open the schedule to inspect its fields.") : .fields(fields))
         case .convert:
             let format = DataConversion.detectFormat(input)
-            let delimiter: Character = input.contains("\t") && !input.contains(",") ? "\t" : ","
-            let (output, table) = try DataConversion.convert(input, from: format, to: .json, delimiter: delimiter)
+            let delimiter = CSVCodec.delimiter(of: input) ?? ","
+            let (output, table, _) = try DataConversion.convert(input, from: format, to: .json, delimiter: delimiter)
             let detail = table.map { "\($0.totalRows) rows · \($0.columns.count) columns" } ?? "JSON preview"
             return code(output, title: "\(format.rawValue) recognized", subtitle: detail)
         case .qr:

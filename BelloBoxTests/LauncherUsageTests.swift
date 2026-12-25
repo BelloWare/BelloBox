@@ -12,6 +12,12 @@ final class LauncherUsageTests: XCTestCase {
     }
     override func tearDown() { defaults.removePersistentDomain(forName: suite) }
 
+    @MainActor
+    func testTestsNeverCheckForUpdatesInThePersonsPreferences() {
+        XCTAssertTrue(AppDelegate.hasValidSparkleConfiguration(), "The test host carries the real feed, so only the rule keeps it quiet")
+        XCTAssertFalse(AppDelegate.mayCheckForUpdates)
+    }
+
     func testReviewLearningCannotOverrideAnIsolatedPreferenceSuite() {
         let review = LauncherUsageStore()
         defer { review.reset() }

@@ -6,6 +6,8 @@ struct ComparisonRow: Identifiable, Equatable {
     let id: Int
     let kind: Kind
     let text: String
+    /// The parts of a changed line that differ from the line it replaced or became.
+    var highlights: [NSRange] = []
 }
 struct ComparisonResult {
     let rows: [ComparisonRow]
@@ -49,7 +51,57 @@ enum TextComparison {
             else if i < a.count && j < b.count { append(a[i], .same); i += 1; j += 1 }
             else { break }
         }
+        if mode == .lines { try highlightChanges(in: &rows) }
         return ComparisonResult(rows: rows)
+    }
+
+    /// Lines removed and added in one place are paired in order; what changed inside
+    /// a pair is marked when the two still have a good part in common.
+    private static func highlightChanges(in rows: inout [ComparisonRow]) throws {
+        var index = 0, budget = 400_000
+        while index < rows.count {
+            guard rows[index].kind == .removed else { index += 1; continue }
+            let removed = index
+            while index < rows.count, rows[index].kind == .removed { index += 1 }
+            let added = index
+            while index < rows.count, rows[index].kind == .added { index += 1 }
+            for offset in 0..<min(added - removed, index - added) {
+                try Task.checkCancellation()
+                let old = pieces(rows[removed + offset].text), new = pieces(rows[added + offset].text)
+                budget -= (old.count + new.count) * 8
+                guard budget > 0 else { return }
+                guard old.count + new.count <= 1_000 else { continue }
+                let (removals, insertions) = MyersDifference.changes(from: old, to: new, by: ==)
+                func marked(_ pieces: [Substring], _ changed: [Bool]) -> (ranges: [NSRange], share: Double) {
+                    var ranges: [NSRange] = [], position = 0, words = 0, same = 0
+                    for (piece, isChanged) in zip(pieces, changed) {
+                        let length = piece.utf16.count, isWord = piece.first.map { !$0.isWhitespace } ?? false
+                        if isWord { words += length; if !isChanged { same += length } }
+                        if isChanged {
+                            if let last = ranges.last, NSMaxRange(last) == position { ranges[ranges.count - 1].length += length } else { ranges.append(NSRange(location: position, length: length)) }
+                        }
+                        position += length
+                    }
+                    return (ranges, words == 0 ? 0 : Double(same) / Double(words))
+                }
+                let left = marked(old, Array(removals)), right = marked(new, Array(insertions))
+                guard max(left.share, right.share) >= 0.35 else { continue }
+                rows[removed + offset].highlights = left.ranges
+                rows[added + offset].highlights = right.ranges
+            }
+        }
+    }
+    /// Words, runs of spaces and single signs.
+    private static func pieces(_ line: String) -> [Substring] {
+        var pieces: [Substring] = [], start = line.startIndex
+        func kind(_ character: Character) -> Int { character.isLetter || character.isNumber || character == "_" ? 0 : character.isWhitespace ? 1 : 2 }
+        var index = line.startIndex
+        while index < line.endIndex {
+            let next = line.index(after: index)
+            if next == line.endIndex || kind(line[index]) == 2 || kind(line[next]) != kind(line[index]) { pieces.append(line[start..<next]); start = next }
+            index = next
+        }
+        return pieces
     }
 }
 
@@ -59,10 +111,12 @@ enum JWTInspector {
         /// "Expires in 3 hours", or nil for a token without an expiry.
         var expiry: String?
         var isExpired = false
+        /// Nil until a key is given to check the token with.
+        var signature: JWTSignature.Outcome?
     }
     static func inspect(_ raw: String, now: Date = Date()) throws -> String { try read(raw, now: now).text }
 
-    static func read(_ raw: String, now: Date = Date()) throws -> Reading {
+    static func read(_ raw: String, key: String = "", now: Date = Date()) throws -> Reading {
         try UtilityLimits.check(raw)
         var token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if token.lowercased().hasPrefix("bearer ") { token = String(token.dropFirst(7)) }
@@ -99,9 +153,17 @@ enum JWTInspector {
                 }
             }
         }
-        let lines = ["DECODED · SIGNATURE NOT VERIFIED", ""] + (times.isEmpty ? [] : ["TIMES (UTC)"] + times + [""])
+        var signature: JWTSignature.Outcome?
+        if case .object(let fields) = header.json, !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { signature = JWTSignature.check(token: token, header: fields, key: key) }
+        let verdict: String
+        switch signature {
+        case .valid(let detail)?: verdict = "DECODED · SIGNATURE VALID (\(detail))"
+        case .mismatch?: verdict = "DECODED · SIGNATURE DOES NOT MATCH THIS KEY"
+        default: verdict = "DECODED · SIGNATURE NOT VERIFIED"
+        }
+        let lines = [verdict, ""] + (times.isEmpty ? [] : ["TIMES (UTC)"] + times + [""])
             + ["PAYLOAD", payload.text, "", "HEADER", header.text]
-        return Reading(text: lines.joined(separator: "\n"), expiry: reading?.expiry, isExpired: reading?.isExpired == true)
+        return Reading(text: lines.joined(separator: "\n"), expiry: reading?.expiry, isExpired: reading?.isExpired == true, signature: signature)
     }
 }
 

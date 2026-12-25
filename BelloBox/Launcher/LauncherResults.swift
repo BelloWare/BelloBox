@@ -7,6 +7,8 @@ enum LauncherResult: Identifiable, Equatable {
     case application(AppShortcut)
     /// Something worked out from the search text itself; Return copies it.
     case answer(LauncherQuickAnswer)
+    /// A step done right here, on the selection or on what is typed after its name.
+    case action(LauncherActionResult)
     /// A saved snippet found by its name; Return copies it, or asks for its fields.
     case snippet(DeveloperSnippet)
 
@@ -15,6 +17,7 @@ enum LauncherResult: Identifiable, Equatable {
         case .tool(let command): return command.id
         case .application(let app): return "app:" + app.id
         case .answer: return "answer"
+        case .action(let result): return "action:" + result.action.id
         case .snippet(let snippet): return "snippet:" + snippet.id.uuidString
         }
     }

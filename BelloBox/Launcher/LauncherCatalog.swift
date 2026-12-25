@@ -57,7 +57,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         case .convert: return "Convert structured data and preview rows as a table"
         case .snippets: return "Save reusable text with fields you fill in"
         case .http: return "Import a cURL command, edit the request, then send"
-        case .generate: return "UUIDs, random strings, timestamps, and sample records"
+        case .generate: return "UUIDs, ULIDs, passwords, sample text, and records"
         case .transcribe: return "Turn microphone speech into text and replay the audio"
         case .ai: return "Rewrite, explain, summarize, or ask about text"
         case .screenshot: return "Capture an area, window, or screen and annotate"
@@ -134,7 +134,7 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
         let firstLines = DataWorkshop.normalizedLines(text).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         if firstLines.count >= 2, firstLines.prefix(2).allSatisfy({ $0.hasPrefix("{") && $0.hasSuffix("}") && (try? DeveloperJSON.parse($0)) != nil }) { return [.jsonLines, .json] }
         if text.hasPrefix("{") || text.hasPrefix("[") { return [.json, .compare, .convert] }
-        if text.hasPrefix("curl ") || text.hasPrefix("curl\n") { return [.http] }
+        if CurlImporter.recognizes(text) { return [.http] }
         if text.split(separator: ".", omittingEmptySubsequences: false).count == 3 && !text.contains(where: \.isWhitespace), text.hasPrefix("eyJ") { return [.jwt] }
         if text.lowercased().hasPrefix("bearer eyj") { return [.jwt] }
         if text.lowercased().hasPrefix("https://") || text.lowercased().hasPrefix("http://") { return [.url, .qr, .http] }
@@ -145,59 +145,12 @@ enum LauncherCommand: String, CaseIterable, Identifiable {
 
             if UnitTool.reading(text)?.unit != nil { return [.units, .calculator] }
             if TimestampSummary.make(from: text) != nil { return [.worldClock, .time] }
-            if (try? CronSchedule(text)) != nil { return [.cron] }
+            if text.contains("*") || text.hasPrefix("@") || text.split(whereSeparator: \.isWhitespace).count == 5, (try? CronSchedule(text)) != nil { return [.cron] }
         }
         if text.hasPrefix("<?xml") || text.hasPrefix("<") && text.contains("</") { return [.xmlJSON, .textTools] }
         if text.hasPrefix("# ") || text.hasPrefix("## ") || text.hasPrefix("```") { return [.markdown, .textTools] }
         if text.utf8.count <= 256, text.contains(where: { "+*/^".contains($0) }), (try? MathTool.calculate(text)) != nil { return [.calculator] }
         if text.contains("\n") && (text.contains(": ") || text.contains(",") || text.contains("\t")) { return [.convert, .compare] }
         return [.textTools, .compare, .snippets]
-    }
-    static func search(_ query: String, input: String, favorites: Set<String>, recents: [String], suggested: [LauncherCommand]? = nil, learnedScores: [String: Int] = [:]) -> [LauncherCommand] {
-        ranked(query, favorites: favorites, recents: recents,
-               suggested: suggested ?? suggestions(for: input), learnedScores: learnedScores).map(\.command)
-    }
-
-    static func ranked(_ query: String, favorites: Set<String>, recents: [String],
-                       suggested: [LauncherCommand], learnedScores: [String: Int]) -> [(command: Self, score: Int)] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
-        return allCases.filter { command in
-            let haystack = (command.title + " " + command.keywords).lowercased()
-            return terms.allSatisfy { haystack.contains($0) } || command.isNamedWithoutSpaces(query)
-        }.map { command in
-            var score = favorites.contains(command.id) ? 100 : 0
-            // A favorite must not displace the best interpretation of the
-            // selection. Explicit search prefixes still take precedence.
-            if let i = suggested.firstIndex(of: command) { score += 1_000 - i * 200 }
-            if let i = recents.firstIndex(of: command.id) { score += 40 - i }
-            // Between equal matches the everyday tool comes first: "a" means Ask
-            // AI. Less than a favorite or a recent tool is worth.
-            if !query.isEmpty, !command.isDeveloperTool { score += 20 }
-            score += min(LauncherUsageStore.maximumBonus, max(0, learnedScores[command.id] ?? 0))
-            let title = command.title.lowercased()
-            if !query.isEmpty && title.hasPrefix(query.lowercased()) {
-                score += 10_000
-            } else if !terms.isEmpty && terms.allSatisfy({ term in title.split(whereSeparator: \.isWhitespace).contains { $0.hasPrefix(term) } }) {
-                // Whole title words beat incidental substrings: "ai" means
-                // Ask AI before the "ai" inside Emails in the larger catalog.
-                score += 6_500
-            } else if !terms.isEmpty && terms.allSatisfy({ title.contains($0) }) {
-                // Every term names the tool itself ("gif" → Video to GIF), which
-                // outranks tools that only mention it in their keywords or subtitle.
-                score += 5_000
-            } else if command.isNamedWithoutSpaces(query) {
-                score += 6_500
-            }
-            return (command: command, score: score)
-        }.sorted { $0.score > $1.score }
-    }
-
-    /// "worldclock", "texttools": the name typed in one go, from the start of any of its words.
-    private func isNamedWithoutSpaces(_ query: String) -> Bool {
-        let joined = LauncherAppIndex.words(query).joined()
-        guard joined.count >= 3 else { return false }
-        let words = LauncherAppIndex.words(title)
-        return words.indices.contains { words[$0...].joined().hasPrefix(joined) }
     }
 }

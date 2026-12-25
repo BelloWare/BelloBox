@@ -24,7 +24,7 @@ struct LauncherQuickAnswer: Equatable {
     static func make(_ query: String, zone: TimeZone = .current, now: Date = Date()) -> LauncherQuickAnswer? {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (2...200).contains(text.count) else { return nil }
-        return color(text) ?? time(text, zone: zone) ?? LauncherDateAnswer(zone: zone, now: now).answer(text)
+        return color(text) ?? NumberBaseTool.answer(text) ?? time(text, zone: zone) ?? LauncherDateAnswer(zone: zone, now: now).answer(text)
             ?? unit(text) ?? LauncherPlaceTimeAnswer(zone: zone, now: now).answer(text) ?? math(text)
     }
 

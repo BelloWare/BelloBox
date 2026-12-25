@@ -25,6 +25,15 @@ struct LauncherSelectionContext {
         suggestions = exceedsLimit ? [] : LauncherCommand.suggestions(for: text)
     }
 
+    /// Whether pasted text is something to work on rather than something to search for.
+    static func readsAsInput(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if trimmed.utf8.count > 80 || trimmed.contains(where: \.isNewline) { return true }
+        // A short address, token or JSON document is recognized; a word or two is a search.
+        return LauncherCommand.suggestions(for: trimmed).first.map { ![.textTools, .calculator, .units, .color, .worldClock, .cron, .semver].contains($0) } ?? false
+    }
+
     static let limitNotice = "This selection exceeds 500 KB. Select a smaller passage or paste a smaller input below. No text was truncated."
 
     func usableSelection(_ original: TextSelection) -> TextSelection {
