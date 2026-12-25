@@ -45,7 +45,7 @@ private enum TestSuiteFiles {
         for start in stride(from: 0, to: files.count, by: 500) {
             let helper = Process()
             helper.executableURL = URL(fileURLWithPath: "/bin/sh")
-            helper.arguments = ["-c", "for pause in 1 3 6 15; do sleep $pause; /bin/rm -f -- \"$@\"; done", "tidy-test-settings"] + files[start..<min(start + 500, files.count)]
+            helper.arguments = ["-c", "for pause in 1 3 6 15 35; do sleep $pause; /bin/rm -f -- \"$@\"; done", "tidy-test-settings"] + files[start..<min(start + 500, files.count)]
             helper.standardOutput = nil
             helper.standardError = nil
             try? helper.run()
