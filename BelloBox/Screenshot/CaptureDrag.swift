@@ -52,6 +52,35 @@ struct CaptureDrag: Equatable {
     }
 }
 
+/// A corner dragged close to the edge of a window lands exactly on it.
+enum CaptureSnapping {
+    static let distance: CGFloat = 5
+
+    /// `windows` are frames in front-to-back order. Only an edge that can be seen at the
+    /// pointer counts; one hidden under another window would pull without a visible reason.
+    static func snapped(_ point: CGPoint, windows: [CGRect], bounds: CGRect) -> CGPoint {
+        func visible(_ index: Int, at inside: CGPoint) -> Bool { windows.firstIndex { $0.contains(inside) } == index }
+        var best = (x: point.x, y: point.y, dx: distance, dy: distance)
+        for (index, frame) in windows.enumerated() {
+            if point.y >= frame.minY - distance, point.y <= frame.maxY + distance {
+                let y = min(max(point.y, frame.minY + 1), frame.maxY - 1)
+                for (edge, inside) in [(frame.minX, frame.minX + 1), (frame.maxX, frame.maxX - 1)] where edge > bounds.minX && edge < bounds.maxX {
+                    let away = abs(edge - point.x)
+                    if away < best.dx, visible(index, at: CGPoint(x: inside, y: y)) { best.x = edge; best.dx = away }
+                }
+            }
+            if point.x >= frame.minX - distance, point.x <= frame.maxX + distance {
+                let x = min(max(point.x, frame.minX + 1), frame.maxX - 1)
+                for (edge, inside) in [(frame.minY, frame.minY + 1), (frame.maxY, frame.maxY - 1)] where edge > bounds.minY && edge < bounds.maxY {
+                    let away = abs(edge - point.y)
+                    if away < best.dy, visible(index, at: CGPoint(x: x, y: inside)) { best.y = edge; best.dy = away }
+                }
+            }
+        }
+        return CGPoint(x: best.x, y: best.y)
+    }
+}
+
 /// The last area that was picked, so it can be picked again with Return.
 struct LastCaptureArea: Codable, Equatable {
     /// Flipped local points on the display.

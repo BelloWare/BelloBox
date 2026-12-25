@@ -118,4 +118,16 @@ final class CaptureDragTests: XCTestCase {
         XCTAssertTrue(try press(repeated: true), "A held key must not finish the screenshot")
         XCTAssertFalse(try press(repeated: false), "The next press belongs to the editor")
     }
+
+    func testACornerLandsOnAWindowEdgeThatCanBeSeen() {
+        let front = CGRect(x: 100, y: 100, width: 200, height: 200), back = CGRect(x: 200, y: 50, width: 400, height: 400)
+        func snapped(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CaptureSnapping.snapped(CGPoint(x: x, y: y), windows: [front, back], bounds: bounds) }
+        XCTAssertEqual(snapped(103, 97), CGPoint(x: 100, y: 100), "Both edges of a corner")
+        XCTAssertEqual(snapped(97, 200), CGPoint(x: 100, y: 200))
+        XCTAssertEqual(snapped(107, 200), CGPoint(x: 107, y: 200), "Too far away")
+        XCTAssertEqual(snapped(203, 200), CGPoint(x: 203, y: 200), "The edge behind the front window can't be seen")
+        XCTAssertEqual(snapped(203, 400), CGPoint(x: 200, y: 400))
+        let full = CaptureSnapping.snapped(CGPoint(x: 997, y: 300), windows: [bounds], bounds: bounds)
+        XCTAssertEqual(full, CGPoint(x: 997, y: 300), "A full-screen window has no edge to land on")
+    }
 }

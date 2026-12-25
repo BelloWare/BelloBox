@@ -518,7 +518,7 @@ BelloBox/
   A step's number is its place among the steps, never stored. Letters pick tools (`AnnotationTool.letter`);
   a new tool needs a free letter and digit, and the old digits stay where they are.
 - **Picking an area.** `CaptureDrag` holds the rules for Space, ⇧ and ⌥; Return picks `LastCaptureArea`
-  (a rectangle and a display, nothing else). With nothing picked in the editor, the arrows move the area.
+  (a rectangle and a display, nothing else). `CaptureSnapping` pulls a corner onto a visible window edge; ⌘ turns it off. With nothing picked in the editor, the arrows move the area.
   The magnifier shows the frozen snapshot, so it does not exist while recording is being set up.
 - **Number keys.** ⌘1–⌘9 pick a mode (`ToolChoiceBar(numberedShortcuts:)`) or an AI action
   (`ToolNumberShortcut`); ⌘R retries an answer or generates again. Name a new shortcut in the

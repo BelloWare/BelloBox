@@ -227,14 +227,14 @@ final class CaptureOverlayView: NSView {
         guard !interactionLocked else { return }
         let point = localPoint(for: event)
         updateHover(at: point)
-        drag = CaptureDrag(at: point, bounds: bounds)
+        drag = CaptureDrag(at: areaPoint(for: event), bounds: bounds)
         updateModifiers(event.modifierFlags)
         refreshChrome()
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard !interactionLocked else { return }
-        drag?.drag(to: localPoint(for: event))
+        drag?.drag(to: areaPoint(for: event))
         updateModifiers(event.modifierFlags)
         refreshChrome()
     }
@@ -247,6 +247,17 @@ final class CaptureOverlayView: NSView {
         guard drag != self.drag else { return }
         self.drag = drag
         refreshChrome()
+    }
+
+    /// The pointer, or the window edge right next to it; ⌘ lets go of edges.
+    private func areaPoint(for event: NSEvent) -> CGPoint {
+        let point = localPoint(for: event)
+        guard !event.modifierFlags.contains(.command), drag?.isMoving != true else { return point }
+        return CaptureSnapping.snapped(point, windows: windowFrames, bounds: bounds)
+    }
+
+    private lazy var windowFrames: [CGRect] = windows.compactMap(\.frame).map {
+        RegionCaptureGeometry.globalCocoaRectToLocalFlipped($0, screenFrame: screen.frame)
     }
 
     /// While Space is held, the pointer moves the area instead of its corner.
@@ -265,7 +276,7 @@ final class CaptureOverlayView: NSView {
     private func updateHint() {
         guard showsHint, !interactionLocked else { dimmingView.hint = nil; return }
         if visibleDragRect != nil {
-            dimmingView.hint = "Hold Space to move   ⇧ square   ⌥ from the middle"
+            dimmingView.hint = "Hold Space to move   ⇧ square   ⌥ from the middle   ⌘ no snapping"
             return
         }
         var parts: [String]
@@ -283,7 +294,7 @@ final class CaptureOverlayView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard !interactionLocked else { return }
         let point = localPoint(for: event)
-        drag?.drag(to: point)
+        drag?.drag(to: areaPoint(for: event))
         updateModifiers(event.modifierFlags)
         let picked = drag?.rect ?? CGRect(origin: point, size: .zero)
         guard let displayID = ScreenCoordinateSpace.displayID(for: screen),
