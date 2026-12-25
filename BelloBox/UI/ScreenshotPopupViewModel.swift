@@ -413,6 +413,31 @@ final class ScreenshotPopupViewModel: ObservableObject {
         tweak(id, "move") { document.annotations[index] = document.annotations[index].offset(dx: step.width, dy: step.height) }
     }
 
+    /// With nothing picked, the arrows move the captured area by a point, and with ⌥ its
+    /// right and bottom edges; ⇧ makes the step ten.
+    private func adjustSelection(_ keyCode: UInt16, _ modifiers: NSEvent.ModifierFlags) -> Bool {
+        let steps: [UInt16: CGVector] = [123: CGVector(dx: -1, dy: 0), 124: CGVector(dx: 1, dy: 0), 125: CGVector(dx: 0, dy: 1), 126: CGVector(dx: 0, dy: -1)]
+        guard allowsSelectionAdjustment, let step = steps[keyCode] else { return false }
+        let size = modifiers.contains(.shift) ? 10 * pointScale : pointScale
+        let dx = step.dx * size, dy = step.dy * size, image = document.imageSize
+        var rect = selectionCropRect
+        if modifiers.contains(.option) {
+            rect.size.width = min(max(rect.width + dx, minimumSelectionPixelSize.width), image.width - rect.minX)
+            rect.size.height = min(max(rect.height + dy, minimumSelectionPixelSize.height), image.height - rect.minY)
+        } else {
+            rect.origin.x = min(max(rect.minX + dx, 0), image.width - rect.width)
+            rect.origin.y = min(max(rect.minY + dy, 0), image.height - rect.height)
+        }
+        guard rect != selectionCropRect else { return true }
+        let continues = lastTweak?.kind == "area" && lastTweak?.revision == documentRevision
+        beginSelectionAdjustment()
+        selectionAdjustmentUndoPushed = continues
+        setSelectionCropRect(rect)
+        endSelectionAdjustment()
+        lastTweak = (document.id, "area", documentRevision)
+        return true
+    }
+
     private func tweak(_ id: UUID, _ kind: String, _ change: () -> Void) {
         if let lastTweak, lastTweak.id == id, lastTweak.kind == kind, lastTweak.revision == documentRevision { documentRevision += 1 } else { pushUndo() }
         change()
@@ -521,13 +546,13 @@ final class ScreenshotPopupViewModel: ObservableObject {
             duplicateSelectedAnnotation()
             return true
         }
-        guard modifiers.isSubset(of: .shift) else { return false }
         if modifiers.isEmpty, let letter = event.charactersIgnoringModifiers?.lowercased().first,
            let tool = AnnotationTool.allCases.first(where: { $0.letter == letter }) {
             activeTool = tool
             return true
         }
-        guard selectedAnnotationID != nil else { return false }
+        if selectedAnnotationID == nil, activeTool == .select, modifiers.isSubset(of: [.shift, .option]), adjustSelection(event.keyCode, modifiers) { return true }
+        guard modifiers.isSubset(of: .shift), selectedAnnotationID != nil else { return false }
         let step = (modifiers.contains(.shift) ? 10 : 1) * max(document.scale, 1).rounded()
         switch event.keyCode {
         case 51, 117: deleteSelectedAnnotation()

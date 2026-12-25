@@ -535,6 +535,11 @@ final class SelectionOverlayController: NSObject {
 
     /// `animated: false` drops the utility-window fade so a capture that starts right
     /// after this call never freezes a half-transparent toolbar ghost into the snapshot.
+    var hasPanelsInTheWay: Bool {
+        popupPanel?.isVisible == true || toolbarPanel?.isVisible == true || toolbarTooltipPanel?.isVisible == true
+            || screenTextHUD?.panel.isVisible == true || launcher.isVisible
+    }
+
     func hideToolbar(animated: Bool = true) {
         if let monitor = toolbarDismissMonitor {
             NSEvent.removeMonitor(monitor)

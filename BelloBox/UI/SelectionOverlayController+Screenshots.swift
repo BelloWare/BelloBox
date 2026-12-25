@@ -25,12 +25,14 @@ extension SelectionOverlayController {
         if writeE2EHotkeyMarkerIfNeeded(kind: "screenshot") { return }
 #endif
         guard !isCaptureSurfaceActive else { NSSound.beep(); return }
+        // The wait before the displays are frozen is only for our own panels to go away.
+        let snapshotDelay = hasPanelsInTheWay ? CaptureOverlayController.defaultSnapshotDelay : 0
         hideToolbar(animated: false)
         guard ScreenCapturePermission.isTrusted else {
             showScreenshotChooser(anchorRect: nil, initialMode: screenshotCaptureMode(from: settings.screenshotDefaultMode))
             return
         }
-        beginUnifiedScreenshotCapture(anchorRect: nil)
+        beginUnifiedScreenshotCapture(anchorRect: nil, snapshotDelay: snapshotDelay)
     }
 
     // MARK: Copy Text from Screen

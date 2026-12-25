@@ -47,8 +47,9 @@ final class CaptureOverlayView: NSView {
     var onCancel: (() -> Void)?
 
     private let dimmingView: CaptureDimmingView
-    private var startPoint: CGPoint?
-    private var currentPoint: CGPoint?
+    private var drag: CaptureDrag?
+    /// What Return would pick again, in flipped local points.
+    var lastArea: CGRect? { didSet { updateHint() } }
     private var hoveredWindow: CaptureWindow?
     private var lockedSelection: CaptureSelection?
     private var lockedLocalRect: CGRect?
@@ -117,9 +118,9 @@ final class CaptureOverlayView: NSView {
         lockedSelection = selection
         lockedLocalRect = selection.map { localRect(for: $0.cocoaRect) }
         interactionLocked = true
-        startPoint = nil
-        currentPoint = nil
+        drag = nil
         hoveredWindow = nil
+        showsHint = false
         window?.invalidateCursorRects(for: self)
         refreshChrome()
     }
@@ -226,31 +227,76 @@ final class CaptureOverlayView: NSView {
         guard !interactionLocked else { return }
         let point = localPoint(for: event)
         updateHover(at: point)
-        startPoint = point
-        currentPoint = point
+        drag = CaptureDrag(at: point, bounds: bounds)
+        updateModifiers(event.modifierFlags)
         refreshChrome()
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard !interactionLocked else { return }
-        currentPoint = localPoint(for: event)
+        drag?.drag(to: localPoint(for: event))
+        updateModifiers(event.modifierFlags)
         refreshChrome()
+    }
+
+    /// ⇧ and ⌥ change the area at once, without waiting for the next move.
+    func updateModifiers(_ flags: NSEvent.ModifierFlags) {
+        guard var drag, !interactionLocked else { return }
+        drag.isSquare = flags.contains(.shift)
+        drag.isCentered = flags.contains(.option)
+        guard drag != self.drag else { return }
+        self.drag = drag
+        refreshChrome()
+    }
+
+    /// While Space is held, the pointer moves the area instead of its corner.
+    func setMovesArea(_ moves: Bool) { drag?.isMoving = moves }
+    var isDragging: Bool { drag != nil }
+
+    /// Picks an area as if it had been dragged out.
+    func pick(area: CGRect) {
+        guard !interactionLocked, let displayID = ScreenCoordinateSpace.displayID(for: screen) else { return }
+        onSelection?(.area(CaptureArea(cocoaRect: RegionCaptureGeometry.localFlippedRectToGlobalCocoa(area, screenFrame: screen.frame), displayID: displayID)))
+    }
+
+    /// Shown on the display the pointer is on, until something is picked.
+    var showsHint = false { didSet { if showsHint != oldValue { updateHint() } } }
+
+    private func updateHint() {
+        guard showsHint, !interactionLocked else { dimmingView.hint = nil; return }
+        if visibleDragRect != nil {
+            dimmingView.hint = "Hold Space to move   ⇧ square   ⌥ from the middle"
+            return
+        }
+        var parts: [String]
+        switch policy {
+        case .any: parts = ["Drag an area", "Click a window or the desktop"]
+        case .areaOrWindow: parts = ["Drag an area", "Click a window"]
+        case .areaOnly: parts = ["Drag an area"]
+        case .windowOnly: parts = ["Click a window"]
+        case .displayOnly: parts = ["Click a display"]
+        }
+        if lastArea != nil { parts.append("Return for the last area") }
+        dimmingView.hint = (parts + ["Esc to cancel"]).joined(separator: "   ·   ")
     }
 
     override func mouseUp(with event: NSEvent) {
         guard !interactionLocked else { return }
-        currentPoint = localPoint(for: event)
+        let point = localPoint(for: event)
+        drag?.drag(to: point)
+        updateModifiers(event.modifierFlags)
+        let picked = drag?.rect ?? CGRect(origin: point, size: .zero)
         guard let displayID = ScreenCoordinateSpace.displayID(for: screen),
               let selection = CaptureSelectionResolver.resolve(
-                startLocal: startPoint,
-                endLocal: currentPoint ?? localPoint(for: event),
+                startLocal: picked.origin,
+                endLocal: CGPoint(x: picked.maxX, y: picked.maxY),
                 hoveredWindow: hoveredWindow,
                 screenFrame: screen.frame,
                 displayID: displayID,
                 policy: policy
               )
         else {
-            resetInteraction(at: currentPoint ?? localPoint(for: event))
+            resetInteraction(at: point)
             return
         }
         onSelection?(selection)
@@ -278,8 +324,7 @@ final class CaptureOverlayView: NSView {
     }
 
     private var selectionRect: CGRect? {
-        guard let startPoint, let currentPoint else { return nil }
-        return RegionCaptureGeometry.clampedSelectionRect(from: startPoint, to: currentPoint, bounds: bounds)
+        drag?.rect
     }
 
     private var visibleDragRect: CGRect? {
@@ -304,6 +349,9 @@ final class CaptureOverlayView: NSView {
             label: isLiveSelection ? nil : label,
             showsLiveContentInSelection: isLiveSelection
         )
+        // The magnifier is for exact edges: only while an area is being dragged out.
+        dimmingView.loupePoint = visibleDragRect == nil || interactionLocked ? nil : drag.map { CGPoint(x: $0.current.x, y: bounds.height - $0.current.y) }
+        updateHint()
     }
 
     private func localPoint(for event: NSEvent) -> CGPoint {
@@ -317,7 +365,7 @@ final class CaptureOverlayView: NSView {
     }
 
     private func updateHover(at point: CGPoint) {
-        guard startPoint == nil else { return }
+        guard drag == nil else { return }
         guard policy == .any || policy == .windowOnly || policy == .areaOrWindow else {
             if hoveredWindow != nil {
                 hoveredWindow = nil
@@ -350,8 +398,7 @@ final class CaptureOverlayView: NSView {
     }
 
     private func resetInteraction(at point: CGPoint) {
-        startPoint = nil
-        currentPoint = nil
+        drag = nil
         hoveredWindow = nil
         updateHover(at: point)
         refreshChrome()

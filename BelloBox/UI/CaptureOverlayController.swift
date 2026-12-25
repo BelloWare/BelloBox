@@ -326,6 +326,9 @@ final class CaptureOverlayController {
             overlayView.onCancel = { [weak self] in
                 self?.handleEscape()
             }
+            if policy != .windowOnly, policy != .displayOnly, let last = settings.lastCaptureArea, last.displayID == displayID {
+                overlayView.lastArea = last.rect(in: overlayView.bounds)
+            }
             window.contentView = overlayView
             window.orderFrontRegardless()
             windows.append(window)
@@ -377,17 +380,40 @@ final class CaptureOverlayController {
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
         }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             self?.handleKeyEvent(event) == true ? nil : event
         }
     }
 
     func handleKeyEvent(_ event: NSEvent) -> Bool {
-        guard event.keyCode == 53, !hasOwnDialog, !event.belongsToInputMethod else { return false }
+        if handlePickingKey(event) { return true }
+        guard event.type == .keyDown, event.keyCode == 53, !hasOwnDialog, !event.belongsToInputMethod else { return false }
         if let window = event.window ?? NSApp.keyWindow,
            !windows.contains(where: { $0 === window }), scrollCapture?.panel !== window { return false }
         handleEscape()
         return true
+    }
+
+    /// Return, Space, ⇧ and ⌥ while an area is still being chosen.
+    private func handlePickingKey(_ event: NSEvent) -> Bool {
+        guard purpose != nil, !overlayViews.isEmpty, !hasOwnDialog, overlayViews.allSatisfy({ !$0.hasLockedSelection }) else { return false }
+        if event.type == .flagsChanged {
+            for view in overlayViews { view.updateModifiers(event.modifierFlags) }
+            return false
+        }
+        let dragging = overlayViews.first(where: \.isDragging)
+        switch event.keyCode {
+        case 49:
+            dragging?.setMovesArea(event.type == .keyDown)
+            return true
+        case 36, 76:
+            guard event.type == .keyDown, !event.isARepeat, dragging == nil,
+                  let view = overlayViews.first(where: { $0.lastArea != nil }), let area = view.lastArea else { return false }
+            view.pick(area: area)
+            return true
+        default:
+            return false
+        }
     }
 
     private var hasOwnDialog: Bool {
@@ -431,6 +457,7 @@ final class CaptureOverlayController {
         let point = NSEvent.mouseLocation
         for overlayView in overlayViews {
             overlayView.updateHoverFromGlobalMouseLocation(point)
+            if !overlayView.hasLockedSelection { overlayView.showsHint = NSMouseInRect(point, overlayView.screen.frame, false) }
         }
         // Cursor rects only apply to the key window, so keep the crosshair on every
         // display while the user is still choosing a selection.
@@ -483,6 +510,7 @@ final class CaptureOverlayController {
             overlayView.lock(selection: overlayView === selectedView ? selection : nil)
         }
         NSCursor.arrow.set()
+        if case .area = selection { rememberArea(in: selectedView) }
 
         switch purpose {
         case .screenshot:
@@ -506,6 +534,11 @@ final class CaptureOverlayController {
                 }
             )
         }
+    }
+
+    private func rememberArea(in view: CaptureOverlayView) {
+        guard let rect = view.visibleSelectionFrame, let displayID = ScreenCoordinateSpace.displayID(for: view.screen) else { return }
+        settings.lastCaptureArea = LastCaptureArea(rect: rect, displayID: displayID)
     }
 
     /// Cuts the selection from the frozen displays, closes the overlay, and hands it on.
@@ -567,7 +600,11 @@ final class CaptureOverlayController {
             allowsSelectionAdjustment: Self.selectionIsAdjustable(selection)
         )
         activeScreenshotViewModel = viewModel
-        viewModel.onClose = { [weak self, weak viewModel] in
+        let isArea: Bool
+        if case .area = selection { isArea = true } else { isArea = false }
+        viewModel.onClose = { [weak self, weak viewModel, weak selectedView] in
+            // As it was adjusted, not as it was first dragged.
+            if isArea, let selectedView { self?.rememberArea(in: selectedView) }
             if self?.activeScreenshotViewModel === viewModel {
                 self?.activeScreenshotViewModel = nil
             }

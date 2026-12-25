@@ -121,6 +121,10 @@ final class AppSettings: ObservableObject {
     """
 
     private let defaults: UserDefaults
+    var lastCaptureArea: LastCaptureArea? {
+        get { LastCaptureArea.load(from: defaults) }
+        set { newValue?.save(to: defaults) }
+    }
     var annotationMemory: AnnotationMemory {
         get { AnnotationMemory.load(from: defaults) }
         set { newValue.save(to: defaults) }
