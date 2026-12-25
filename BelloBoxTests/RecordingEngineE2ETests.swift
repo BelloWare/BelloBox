@@ -4,6 +4,50 @@ import AVFoundation
 import XCTest
 
 final class RecordingEngineE2ETests: XCTestCase {
+    /// The capture file is copied while it is still being written, as a crash would leave it.
+    func testAnInterruptedRecordingIsPlayableAndOfferedOnce() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("BelloBoxRecovery-\(UUID().uuidString)")
+        let left = folder.appendingPathComponent("left")
+        try FileManager.default.createDirectory(at: left, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var options = RecordingOptions.default
+        options.audioSource = .none
+        let engine = RecordingEngine(target: .display(displayID: 1), options: options, outputURL: folder.appendingPathComponent("Recording.mov"))
+        engine.fragmentInterval = CMTime(seconds: 0.4, preferredTimescale: 600)
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(kCFAllocatorDefault, 320, 200, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey as String: [:]] as CFDictionary, &buffer)
+        try engine.debugStartWithFrame(try XCTUnwrap(buffer), output: RecordingOutputSettings.make(for: CGSize(width: 320, height: 200), quality: .compact))
+        defer { engine.cancel() }
+        try await Task.sleep(nanoseconds: 2_600_000_000)
+        let capture = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first { $0.lastPathComponent.contains(RecordingRecovery.marker) })
+        try FileManager.default.copyItem(at: capture, to: left.appendingPathComponent(capture.lastPathComponent))
+        try Data("not a movie".utf8).write(to: left.appendingPathComponent("Recording\(RecordingRecovery.marker)broken.mov"))
+
+        let notYet = await RecordingRecovery.recover(in: left, before: .distantPast)
+        XCTAssertNil(notYet, "A file written after the start belongs to a running recording")
+        let found = await RecordingRecovery.recover(in: left, before: .distantFuture)
+        let movie = try XCTUnwrap(found)
+        XCTAssertEqual(movie.lastPathComponent, "Recording.mov")
+        let duration = try await AVURLAsset(url: movie).load(.duration).seconds
+        XCTAssertGreaterThan(duration, 1)
+        let again = await RecordingRecovery.recover(in: left, before: .distantFuture)
+        XCTAssertNil(again)
+
+        // Finished normally, the movie is whole and an ordinary one.
+        let whole = try await engine.stop()
+        let length = try await AVURLAsset(url: whole).load(.duration).seconds
+        XCTAssertGreaterThan(length, 2.3)
+        let data = try Data(contentsOf: whole)
+        var atoms: [String] = [], offset = 0
+        while offset + 8 <= data.count {
+            let size = data[offset..<offset + 4].reduce(0) { $0 << 8 | Int($1) }
+            atoms.append(String(decoding: data[offset + 4..<offset + 8], as: UTF8.self))
+            guard size >= 8 else { break }
+            offset += size
+        }
+        XCTAssertTrue(atoms.contains("moov") && !atoms.contains("moof"), "Finished movies have no fragments: \(atoms)")
+    }
+
     func testStaticScreenMovieKeepsDurationAndLiveKeyboardToggle() async throws {
         let temporaryDirectory = ProcessInfo.processInfo.environment["BELLOBOX_TEST_TMP_DIR"]
             .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.temporaryDirectory

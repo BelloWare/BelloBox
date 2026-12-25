@@ -27,6 +27,30 @@ final class RecordingCoordinatorTests: XCTestCase {
         coordinator.cancel()
     }
 
+    /// macOS ends a capture when its own Stop is used, the window closes or the display goes.
+    func testARecordingEndedFromOutsideIsKept() async {
+        let movie = temporaryRecordingURL()
+        for (error, warned) in [(RecordingEngineError.streamFailed("The display is gone."), true), (.stoppedInSystemMenu, false)] {
+            let engine = MockRecordingEngine(label: "Interrupted")
+            let coordinator = RecordingCoordinator(settings: AppSettings(defaults: temporaryDefaults()),
+                makeEngine: { _, _ in engine }, permissionProvider: { _ in .grantedForTests })
+            var options = RecordingOptions.default
+            options.countdownSeconds = 0
+            await coordinator.start(target: .display(displayID: 1), options: options)
+            let reviewing = expectation(description: "The movie is shown")
+            coordinator.onStateChange = { if case .reviewing = $0 { reviewing.fulfill() } }
+            engine.onFailure?(error)
+            engine.onFailure?(error)
+            await fulfillment(of: [engine.stopStarted], timeout: 1)
+            engine.completeStop(with: movie)
+            await fulfillment(of: [reviewing], timeout: 1)
+            guard case let .reviewing(url, warning, _) = coordinator.state else { return XCTFail("Expected the review") }
+            XCTAssertEqual(url, movie)
+            XCTAssertEqual(warning?.contains("The display is gone.") ?? false, warned)
+            XCTAssertFalse(engine.didCancel, "Cancelling deletes the movie")
+        }
+    }
+
     func testQuittingAsksAboutARunningRecordingAndCanStopIt() async {
         let engine = MockRecordingEngine(label: "Quit")
         let overlay = SelectionOverlayController(settings: AppSettings(defaults: temporaryDefaults()))

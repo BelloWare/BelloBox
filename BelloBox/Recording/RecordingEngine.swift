@@ -11,6 +11,7 @@ enum RecordingEngineError: LocalizedError, Equatable {
     case noWindowFound
     case cannotCreateOutput
     case writerFailed(String)
+    case stoppedInSystemMenu
     case streamFailed(String)
     case noFramesWritten
     case recoverableExportFailure(URL, String)
@@ -29,6 +30,8 @@ enum RecordingEngineError: LocalizedError, Equatable {
             return "The recording couldn't be saved. \(message)"
         case let .streamFailed(message):
             return "The recording stopped. \(message)"
+        case .stoppedInSystemMenu:
+            return "The recording was stopped from the menu bar."
         case .noFramesWritten:
             return "The recording did not receive any video frames."
         case let .recoverableExportFailure(_, message):
@@ -91,6 +94,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     private var debugLastVideoDropReason = "none"
 #endif
 
+    var fragmentInterval = CMTime(seconds: 5, preferredTimescale: 600)
     var onFailure: ((Error) -> Void)?
     var onSecureFieldHiddenChange: ((Bool) -> Void)?
 
@@ -234,7 +238,8 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         guard !isFinishing else { return }
-        onFailure?(RecordingEngineError.streamFailed(error.localizedDescription))
+        let stopped = (error as? SCStreamError)?.code == .userStopped
+        onFailure?(stopped ? RecordingEngineError.stoppedInSystemMenu : .streamFailed(error.localizedDescription))
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of outputType: SCStreamOutputType) {
@@ -300,6 +305,8 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         try FileManager.default.createDirectory(at: captureURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
         let writer = try AVAssetWriter(outputURL: captureURL, fileType: .mov)
+        // Keeps the file readable up to a few seconds ago if the app or the Mac goes down.
+        writer.movieFragmentInterval = fragmentInterval
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: output.width,
@@ -415,6 +422,11 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         guard !isFinishing, pts.isValid,
               lastVideoSourceTime.map({ CMTimeCompare(pts, $0) > 0 }) ?? true,
               let videoInput, let adaptor = pixelBufferAdaptor else { return }
+        // A writer that gave up (a full disk) takes no more frames; say so instead of filming nothing.
+        if startedWriting, let writer, writer.status == .failed {
+            onFailure?(RecordingEngineError.writerFailed(writer.error?.localizedDescription ?? "Unknown writer error."))
+            return
+        }
 #if DEBUG
         debugWriterReadyFrameCount += 1
 #endif
@@ -558,7 +570,17 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     private func finishWriting() async throws -> URL {
-        let capturedURL = try await finishWriter()
+        let capturedURL: URL
+        do {
+            capturedURL = try await finishWriter()
+        } catch let RecordingEngineError.writerFailed(message) {
+            // A full disk, for example. What was written before is still a movie.
+            if !output.isCancelled, await RecordingRecovery.isPlayable(captureURL) {
+                throw RecordingEngineError.recoverableExportFailure(captureURL, message)
+            }
+            output.discard()
+            throw RecordingEngineError.writerFailed(message)
+        }
         var completedURL = capturedURL
         do {
             try output.checkActive()
@@ -597,7 +619,6 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
                         continuation.resume(throwing: CancellationError())
                         return
                     case .failed:
-                        self.removeOutputFiles()
                         continuation.resume(
                             throwing: RecordingEngineError.writerFailed(writer.error?.localizedDescription ?? "Unknown writer error.")
                         )
@@ -633,7 +654,7 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
                                 self.removeOutputFiles()
                                 continuation.resume(throwing: CancellationError())
                             default:
-                                self.removeOutputFiles()
+                                if shouldDiscard { self.removeOutputFiles() }
                                 continuation.resume(
                                     throwing: RecordingEngineError.writerFailed(writer.error?.localizedDescription ?? "Unknown writer error.")
                                 )
@@ -829,12 +850,13 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         NSScreen.screens.first { ScreenCoordinateSpace.displayID(for: $0) == displayID }
     }
 
+    static let recordingsFolder = FileManager.default.temporaryDirectory.appendingPathComponent("BelloBoxRecordings", isDirectory: true)
+
     private static func defaultOutputURL() -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("BelloBoxRecordings", isDirectory: true)
         let name = "Recording \(ImageExportService.stamp(Date()))"
-        let url = folder.appendingPathComponent("\(name).mov")
+        let url = recordingsFolder.appendingPathComponent("\(name).mov")
         // Two recordings in one second would otherwise replace each other.
-        return FileManager.default.fileExists(atPath: url.path) ? folder.appendingPathComponent("\(name) \(UUID().uuidString.prefix(4)).mov") : url
+        return FileManager.default.fileExists(atPath: url.path) ? recordingsFolder.appendingPathComponent("\(name) 2.mov") : url
     }
 
     private func removeOutputFiles() {

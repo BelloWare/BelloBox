@@ -147,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.openWorldClock = { [weak self] handoff in self?.showWorldClock(handoff) }
         overlay.start()
         self.overlay = overlay
+        overlay.offerInterruptedRecording()
 
         settings.$floatingButtonEnabled
             .receive(on: RunLoop.main)

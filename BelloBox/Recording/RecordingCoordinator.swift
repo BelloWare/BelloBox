@@ -113,6 +113,13 @@ final class RecordingCoordinator: ObservableObject {
         engine.onFailure = { [weak self] error in
             Task { @MainActor in
                 guard let self, self.startToken == token else { return }
+                switch self.state {
+                case .recording, .paused:
+                    // What was filmed until now is kept, whoever ended it.
+                    if case RecordingEngineError.stoppedInSystemMenu = error { self.stop() } else { self.stop(after: error) }
+                    return
+                default: break
+                }
                 self.startToken = UUID()
                 self.activeEngine?.cancel()
                 self.activeEngine = nil
@@ -190,7 +197,8 @@ final class RecordingCoordinator: ObservableObject {
         setState(paused ? .paused(runtime) : .recording(runtime))
     }
 
-    func stop() {
+    /// `interruption` is what ended the recording when it wasn't the person.
+    func stop(after interruption: Error? = nil) {
         if case .finishing = state { return }
         if case .convertingToGIF = state { return }
         let token = UUID()
@@ -210,7 +218,9 @@ final class RecordingCoordinator: ObservableObject {
                     self.activeEngine = nil
                 }
                 finishTask = nil
-                if let options, options.outputFormat == .gif {
+                if let interruption {
+                    setState(.reviewing(url, warning: "\(interruption.localizedDescription) Everything recorded until then is here."))
+                } else if let options, options.outputFormat == .gif {
                     convertToGIF(movie: url, options: options.gif, token: token)
                 } else {
                     setState(.reviewing(url))
@@ -227,7 +237,7 @@ final class RecordingCoordinator: ObservableObject {
                     self.activeEngine = nil
                 }
                 finishTask = nil
-                setState(.failed(error.localizedDescription))
+                setState(.failed((interruption ?? error).localizedDescription))
             }
         }
     }
