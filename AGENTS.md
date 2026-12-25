@@ -601,6 +601,14 @@ tests and reviews must point the provider at a loopback address.
   Pass the document's scale so the file carries its resolution. Files are named by `ImageExportService.stamp`.
 - Trimming: `RecordingReviewViewModel.recordingURL` is never changed; `fileURL` is what is on show. A cut
   beginning must be re-encoded (`RecordingTrimmer.preset`): passthrough keeps the hidden pictures in the file.
+- `drag?.change(to: point(for: event))` crashes when `point(for:)` reads `drag`: optional chaining
+  opens the property first. Work the argument out in its own line. Unit tests of the struct can't see
+  it; `testDraggingWithEveryKeyThroughTheOverlay` sends real events through the view.
+- Quitting goes through `SelectionOverlayController.mayQuit`. A new tool that holds work which only
+  exists in the app adds itself to `UnfinishedWork`.
+- Stitched captures keep the frames' own color space, and `ImageStitcher.GrayCache` lives for one
+  join only. `BELLOBOX_E2E_TRANSCRIBE=1|fast` and `BELLOBOX_E2E_DICTATION=hold|fail` show Live
+  Transcribe and Hold to Talk with scripted speech, no microphone and no network.
 - Annotations: `ScreenshotAnnotation.erasures` are per-annotation brush strokes
   in document pixels; `AnnotationRenderer` draws an erased annotation into a
   transparency layer clipped to `paintedRect(for:)` and punches the strokes out
