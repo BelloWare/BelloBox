@@ -22,7 +22,9 @@ enum StitchError: LocalizedError, Equatable {
 }
 
 enum ImageStitcher {
-    static func stitch(_ frames: [CGImage], config: StitchConfig = .default) throws -> StitchResult {
+    /// With `droppingToFit`, frames at the end that would exceed the height limit are left
+    /// out; otherwise too many of them is an error.
+    static func stitch(_ frames: [CGImage], config: StitchConfig = .default, droppingToFit: Bool = false) throws -> StitchResult {
         if Task.isCancelled { throw CancellationError() }
         let orderedFrames = orderedFramesForStitching(frames, direction: config.direction)
         guard let firstEntry = orderedFrames.first else { throw StitchError.noFrames }
@@ -37,7 +39,7 @@ enum ImageStitcher {
 
         var placements = [FramePlacement(frameIndex: firstEntry.frameIndex, y: 0, overlapWithPrevious: 0, confidence: 1, croppedTop: 0, croppedBottom: 0)]
         var y = first.height
-        var warnings: [String] = []
+        var warnings: [(order: Int, text: String)] = []
 
         // Sticky bars repeat on every frame: a header (browser chrome, toolbars) at the
         // top and/or a footer (status bar, input bar) at the bottom. Each frame's bars
@@ -46,13 +48,14 @@ enum ImageStitcher {
         // frame and the footer from every frame but the last, so the content hidden under
         // it is recovered from the next frame.
         let images = normalized.map(\.image)
+        let grays = GrayCache()
         let headers = images.indices.map { index -> Int in
             guard config.removeRepeatedHeaderFooter, index > 0 else { return 0 }
-            return stickyBandHeight(first: images[0], previous: images[index - 1], current: images[index], detect: repeatedHeaderHeight)
+            return stickyBandHeight(first: images[0], previous: images[index - 1], current: images[index], detect: { repeatedHeaderHeight(first: $0, current: $1, grays: grays) })
         }
         var footers = images.indices.map { index -> Int in
             guard config.removeRepeatedHeaderFooter, index > 0 else { return 0 }
-            return stickyBandHeight(first: images[0], previous: images[index - 1], current: images[index], detect: repeatedFooterHeight)
+            return stickyBandHeight(first: images[0], previous: images[index - 1], current: images[index], detect: { repeatedFooterHeight(first: $0, current: $1, grays: grays) })
         }
         if footers.count > 1 {
             footers[0] = footers[1]
@@ -70,16 +73,17 @@ enum ImageStitcher {
                 current: current,
                 config: config,
                 skippingTopRows: header,
-                skippingBottomRows: previousFooter
+                skippingBottomRows: previousFooter,
+                grays: grays
             )
             let overlap = match?.overlap ?? 0
             let confidence = match.map { 1 - $0.score } ?? 0
             if match == nil {
-                warnings.append("Frame \(currentEntry.frameIndex + 1) could not be matched to the frame before it, so the picture may be missing or repeating content at that seam.")
-            } else if appearsUnchanged(previous: previous, current: current) {
-                warnings.append("Frame \(currentEntry.frameIndex + 1) looks almost the same as the frame before it, so it adds little or nothing.")
+                warnings.append((index, "Frame \(currentEntry.frameIndex + 1) could not be matched to the frame before it, so the picture may be missing or repeating content at that seam."))
+            } else if appearsUnchanged(previous: previous, current: current, grays: grays) {
+                warnings.append((index, "Frame \(currentEntry.frameIndex + 1) looks almost the same as the frame before it, so it adds little or nothing."))
             } else if overlap > Int(CGFloat(current.height - header - footers[index]) * 0.88) {
-                warnings.append("Frame \(currentEntry.frameIndex + 1) looks almost the same as the frame before it, so it adds little or nothing.")
+                warnings.append((index, "Frame \(currentEntry.frameIndex + 1) looks almost the same as the frame before it, so it adds little or nothing."))
             }
 
             // The seam rows are drawn from the current frame rather than the previous one:
@@ -101,8 +105,19 @@ enum ImageStitcher {
                 croppedBottom: 0
             ))
             y += current.height - croppedTop
+            // A later frame can still take back this one's repeated footer, never more.
+            if droppingToFit, y - (current.height + 2) / 3 > config.maxOutputHeightPx { break }
         }
 
+        if droppingToFit {
+            while y > config.maxOutputHeightPx, placements.count > 1 {
+                placements.removeLast()
+                let last = placements.count - 1
+                placements[last].croppedBottom = 0
+                y = placements[last].y + normalized[last].image.height
+            }
+        }
+        let leftOut = normalized.count - placements.count
         guard y <= config.maxOutputHeightPx else { throw StitchError.outputTooTall(y) }
         guard let context = CGContext(
             data: nil,
@@ -110,7 +125,7 @@ enum ImageStitcher {
             height: y,
             bitsPerComponent: 8,
             bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
+            space: rgbSpace(of: first),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {
             throw StitchError.cannotRender
@@ -130,7 +145,29 @@ enum ImageStitcher {
         }
 
         guard let image = context.makeImage() else { throw StitchError.cannotRender }
-        return StitchResult(image: image, placements: placements, warnings: warnings)
+        return StitchResult(image: image, placements: placements,
+                            warnings: warnings.filter { $0.order < placements.count }.map(\.text), leftOut: leftOut)
+    }
+
+    /// The picture's own color space, so a Display P3 screen keeps its colors (and
+    /// comparing two frames needs no conversion).
+    fileprivate static func rgbSpace(of image: CGImage) -> CGColorSpace {
+        if let space = image.colorSpace, space.model == .rgb, space.supportsOutput { return space }
+        return CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    }
+
+    /// Small gray copies of the frames, each made once while they are joined.
+    final class GrayCache {
+        private struct Key: Hashable { let image: ObjectIdentifier; let width: Int }
+        // Keeps the image too: an address must not be reused while it is a key.
+        private var copies: [Key: (CGImage, GrayImage)] = [:]
+        fileprivate func gray(_ image: CGImage, width: Int) -> GrayImage? {
+            let key = Key(image: ObjectIdentifier(image), width: width)
+            if let copy = copies[key] { return copy.1 }
+            guard let gray = GrayImage(image: image, targetWidth: width) else { return nil }
+            copies[key] = (image, gray)
+            return gray
+        }
     }
 
     private static func orderedFramesForStitching(
@@ -146,10 +183,10 @@ enum ImageStitcher {
         }
     }
 
-    static func appearsUnchanged(previous: CGImage, current: CGImage, downsampleWidth: Int = 420, threshold: Double = 0.015) -> Bool {
+    static func appearsUnchanged(previous: CGImage, current: CGImage, downsampleWidth: Int = 420, threshold: Double = 0.015, grays: GrayCache = GrayCache()) -> Bool {
         guard previous.width == current.width, previous.height == current.height,
-              let previousGray = GrayImage(image: previous, targetWidth: downsampleWidth),
-              let currentGray = GrayImage(image: current, targetWidth: downsampleWidth)
+              let previousGray = grays.gray(previous, width: downsampleWidth),
+              let currentGray = grays.gray(current, width: downsampleWidth)
         else { return false }
         return previousGray.meanAbsoluteDifference(fullImageOf: currentGray, sideInset: 8) <= threshold
     }
@@ -164,10 +201,11 @@ enum ImageStitcher {
         current: CGImage,
         config: StitchConfig,
         skippingTopRows header: Int = 0,
-        skippingBottomRows footer: Int = 0
+        skippingBottomRows footer: Int = 0,
+        grays: GrayCache = GrayCache()
     ) -> OverlapMatch? {
-        guard let previousGray = GrayImage(image: previous, targetWidth: config.downsampleWidth),
-              let currentGray = GrayImage(image: current, targetWidth: config.downsampleWidth)
+        guard let previousGray = grays.gray(previous, width: config.downsampleWidth),
+              let currentGray = grays.gray(current, width: config.downsampleWidth)
         else { return nil }
 
         let header = max(0, min(header, current.height - 1))
@@ -270,23 +308,23 @@ enum ImageStitcher {
 
     /// Height of a band at the bottom of `current` that is identical to the bottom of
     /// `first` (a sticky footer such as a status or input bar), or nil when there is none.
-    static func repeatedFooterHeight(first: CGImage, current: CGImage) -> Int? {
-        repeatedBandHeight(first: first, current: current, atTop: false)
+    static func repeatedFooterHeight(first: CGImage, current: CGImage, grays: GrayCache = GrayCache()) -> Int? {
+        repeatedBandHeight(first: first, current: current, grays: grays, atTop: false)
     }
 
     /// Height of a band at the top of `current` that is identical to the top of `first`
     /// (a sticky header), or nil when there is none.
-    static func repeatedHeaderHeight(first: CGImage, current: CGImage) -> Int? {
-        repeatedBandHeight(first: first, current: current, atTop: true)
+    static func repeatedHeaderHeight(first: CGImage, current: CGImage, grays: GrayCache = GrayCache()) -> Int? {
+        repeatedBandHeight(first: first, current: current, grays: grays, atTop: true)
     }
 
     /// Finds a band at the top or bottom of `current` that repeats the same band of
     /// `first`. An 8 px scan on a downsampled copy finds the rough size; the edge is then
     /// walked row by row at full resolution so bars of any height come out exact.
-    private static func repeatedBandHeight(first: CGImage, current: CGImage, atTop: Bool) -> Int? {
+    private static func repeatedBandHeight(first: CGImage, current: CGImage, grays: GrayCache, atTop: Bool) -> Int? {
         guard first.width == current.width, first.height > 0, current.height > 0,
-              let a = GrayImage(image: first, targetWidth: min(first.width, 420)),
-              let b = GrayImage(image: current, targetWidth: min(current.width, 420))
+              let a = grays.gray(first, width: min(first.width, 420)),
+              let b = grays.gray(current, width: min(current.width, 420))
         else { return nil }
         let cap = min(min(first.height, current.height) / 3, 240)
         guard cap >= 24 else { return nil }
@@ -338,7 +376,7 @@ enum ImageStitcher {
             height: height,
             bitsPerComponent: 8,
             bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
+            space: rgbSpace(of: image),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {
             throw StitchError.cannotRender
@@ -371,7 +409,7 @@ private struct GrayImage {
             height: height,
             bitsPerComponent: 8,
             bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
+            space: ImageStitcher.rgbSpace(of: image),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return nil }
         context.interpolationQuality = .low
@@ -380,12 +418,14 @@ private struct GrayImage {
         self.width = width
         self.height = height
         pixels = [UInt8](repeating: 0, count: width * height)
-        for index in 0..<(width * height) {
-            let base = index * 4
-            let red = Double(data[base])
-            let green = Double(data[base + 1])
-            let blue = Double(data[base + 2])
-            pixels[index] = UInt8(max(0, min(255, red * 0.299 + green * 0.587 + blue * 0.114)))
+        data.withUnsafeBufferPointer { data in
+            pixels.withUnsafeMutableBufferPointer { pixels in
+                for index in pixels.indices {
+                    let red = UInt32(data[index * 4]), green = UInt32(data[index * 4 + 1]), blue = UInt32(data[index * 4 + 2])
+                    // 0.299, 0.587 and 0.114 in 1/65536; they add up to exactly one.
+                    pixels[index] = UInt8(truncatingIfNeeded: (red * 19_595 + green * 38_470 + blue * 7_471) >> 16)
+                }
+            }
         }
     }
 
@@ -477,18 +517,24 @@ private struct GrayImage {
         let inset = min(sideInset, compareWidth / 4)
         let startX = inset
         let endX = max(startX + 1, compareWidth - inset)
-        var total = 0.0
+        var total = 0
         var count = 0
-        for row in 0..<rows {
-            let y1 = firstY + row
-            let y2 = secondY + row
-            guard y1 >= 0, y1 < height, y2 >= 0, y2 < second.height else { continue }
-            for x in startX..<endX {
-                total += abs(Double(pixels[y1 * width + x]) - Double(second.pixels[y2 * second.width + x]))
-                count += 1
+        pixels.withUnsafeBufferPointer { a in
+            second.pixels.withUnsafeBufferPointer { b in
+                for row in 0..<rows {
+                    let y1 = firstY + row
+                    let y2 = secondY + row
+                    guard y1 >= 0, y1 < height, y2 >= 0, y2 < second.height else { continue }
+                    var line: Int32 = 0
+                    for x in startX..<endX {
+                        line &+= abs(Int32(a[y1 * width + x]) - Int32(b[y2 * second.width + x]))
+                    }
+                    total += Int(line)
+                    count += endX - startX
+                }
             }
         }
         guard count > 0 else { return 1 }
-        return total / Double(count) / 255.0
+        return Double(total) / Double(count) / 255.0
     }
 }

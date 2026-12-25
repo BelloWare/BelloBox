@@ -270,6 +270,35 @@ final class ImageStitcherTests: XCTestCase {
         XCTAssertEqual(try ImageStitcher.stitch([a, b]).image.height, 500)
     }
 
+    func testWideColorsSurviveAndFramesPastTheLimitAreLeftOut() throws {
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let page = smoothRandomDocument(width: 420, height: 1600, seed: 11)
+        func frame(at offset: Int) throws -> CGImage {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 420, height: 400, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(try XCTUnwrap(page.cropping(to: CGRect(x: 0, y: offset, width: 420, height: 400))), in: CGRect(x: 0, y: 0, width: 420, height: 400))
+            context.setFillColor(try XCTUnwrap(CGColor(colorSpace: space, components: [1, 0, 0, 1])))
+            context.fill(CGRect(x: 0, y: 380 - (offset == 0 ? 0 : 1000), width: 40, height: 20))
+            return try XCTUnwrap(context.makeImage())
+        }
+        let frames = try [0, 200, 400, 600, 800].map(frame)
+        let whole = try ImageStitcher.stitch(frames)
+        XCTAssertEqual(whole.image.height, 1200)
+        XCTAssertEqual(whole.leftOut, 0)
+        XCTAssertEqual(whole.image.colorSpace?.name, CGColorSpace.displayP3)
+        let corner = try XCTUnwrap(whole.image.cropping(to: CGRect(x: 5, y: 5, width: 1, height: 1))?.dataProvider?.data as Data?)
+        XCTAssertEqual(Array(corner.prefix(3)), [255, 0, 0], "Pure Display P3 red stays pure")
+
+        var config = StitchConfig.default
+        config.maxOutputHeightPx = 900
+        XCTAssertThrowsError(try ImageStitcher.stitch(frames, config: config))
+        let fitting = try ImageStitcher.stitch(frames, config: config, droppingToFit: true)
+        XCTAssertEqual(fitting.leftOut, 2)
+        XCTAssertEqual(fitting.placements.map(\.frameIndex), [0, 1, 2])
+        XCTAssertEqual(fitting.image.height, 800)
+        XCTAssertEqual(fitting.image.height, try ImageStitcher.stitch(Array(frames.prefix(3))).image.height)
+    }
+
     func testStitchRespectsCancellationBeforeWork() async {
         let image = ScreenshotTestHelpers.stripedImage(width: 120, height: 180)
         let task = Task {

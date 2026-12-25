@@ -27,24 +27,25 @@ enum ScrollSampleAnalyzer {
         try Task.checkCancellation()
         guard let previous, let first else { return .firstFrame }
         guard sample.width == previous.width, sample.height == previous.height else { return .sizeChanged }
-        if ImageStitcher.appearsUnchanged(previous: previous, current: sample, threshold: configuration.changeThreshold) {
+        let grays = ImageStitcher.GrayCache()
+        if ImageStitcher.appearsUnchanged(previous: previous, current: sample, threshold: configuration.changeThreshold, grays: grays) {
             return .unchanged
         }
         let settled = lastSample.map {
-            ImageStitcher.appearsUnchanged(previous: $0, current: sample, threshold: configuration.settleThreshold)
+            ImageStitcher.appearsUnchanged(previous: $0, current: sample, threshold: configuration.settleThreshold, grays: grays)
         } ?? false
         try Task.checkCancellation()
         let header = configuration.stitch.removeRepeatedHeaderFooter
-            ? ImageStitcher.stickyBandHeight(first: first, previous: previous, current: sample, detect: ImageStitcher.repeatedHeaderHeight) : 0
+            ? ImageStitcher.stickyBandHeight(first: first, previous: previous, current: sample, detect: { ImageStitcher.repeatedHeaderHeight(first: $0, current: $1, grays: grays) }) : 0
         let footer = configuration.stitch.removeRepeatedHeaderFooter
-            ? ImageStitcher.stickyBandHeight(first: first, previous: previous, current: sample, detect: ImageStitcher.repeatedFooterHeight) : 0
+            ? ImageStitcher.stickyBandHeight(first: first, previous: previous, current: sample, detect: { ImageStitcher.repeatedFooterHeight(first: $0, current: $1, grays: grays) }) : 0
         try Task.checkCancellation()
         let previousFooter = frameCount == 1 ? footer : lastAppendedFooter
         let match = ImageStitcher.bestOverlap(previous: previous, current: sample, config: configuration.stitch,
-            skippingTopRows: header, skippingBottomRows: previousFooter)
+            skippingTopRows: header, skippingBottomRows: previousFooter, grays: grays)
         try Task.checkCancellation()
         let reversed = match == nil && ImageStitcher.bestOverlap(previous: sample, current: previous,
-            config: configuration.stitch, skippingTopRows: header, skippingBottomRows: footer) != nil
+            config: configuration.stitch, skippingTopRows: header, skippingBottomRows: footer, grays: grays) != nil
         let difference = match == nil && !reversed
             ? ImageStitcher.meanAbsoluteDifference(previous: previous, current: sample) ?? 0 : 0
         try Task.checkCancellation()
