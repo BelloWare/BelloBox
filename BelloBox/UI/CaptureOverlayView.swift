@@ -234,7 +234,9 @@ final class CaptureOverlayView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         guard !interactionLocked else { return }
-        drag?.drag(to: areaPoint(for: event))
+        // Worked out first: areaPoint reads `drag`, which can't be read while it is being changed.
+        let point = areaPoint(for: event)
+        drag?.drag(to: point)
         updateModifiers(event.modifierFlags)
         refreshChrome()
     }
