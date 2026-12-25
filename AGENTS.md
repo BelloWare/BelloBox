@@ -604,6 +604,10 @@ tests and reviews must point the provider at a loopback address.
 - `drag?.change(to: point(for: event))` crashes when `point(for:)` reads `drag`: optional chaining
   opens the property first. Work the argument out in its own line. Unit tests of the struct can't see
   it; `testDraggingWithEveryKeyThroughTheOverlay` sends real events through the view.
+- `RecordingEngine.cancel()` deletes the movie: only the person may cause it once filming has begun.
+  Whatever else ends a recording goes through `RecordingCoordinator.stop(after:)`, which keeps it.
+  Capture files are written in fragments; `RecordingRecovery` offers one left by a crash at the next
+  start (try it with `BELLOBOX_RECORDINGS_DIR=<folder>`, DEBUG, never the real folder).
 - Quitting goes through `SelectionOverlayController.mayQuit`. A new tool that holds work which only
   exists in the app adds itself to `UnfinishedWork`.
 - Stitched captures keep the frames' own color space, and `ImageStitcher.GrayCache` lives for one

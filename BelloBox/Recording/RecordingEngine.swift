@@ -850,7 +850,12 @@ final class RecordingEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         NSScreen.screens.first { ScreenCoordinateSpace.displayID(for: $0) == displayID }
     }
 
-    static let recordingsFolder = FileManager.default.temporaryDirectory.appendingPathComponent("BelloBoxRecordings", isDirectory: true)
+    static let recordingsFolder: URL = {
+#if DEBUG
+        if let folder = ProcessInfo.processInfo.environment["BELLOBOX_RECORDINGS_DIR"] { return URL(fileURLWithPath: folder, isDirectory: true) }
+#endif
+        return FileManager.default.temporaryDirectory.appendingPathComponent("BelloBoxRecordings", isDirectory: true)
+    }()
 
     private static func defaultOutputURL() -> URL {
         let name = "Recording \(ImageExportService.stamp(Date()))"
